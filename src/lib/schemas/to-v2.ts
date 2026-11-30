@@ -1,6 +1,10 @@
 /**
  * V2-53: any stored config → PageConfigV2 (data-model.md "v1 → v2 conversion"). Pure and deterministic:
- * the same input gives the same output, v1 block ids are kept, and no v1 data is dropped.
+ * the same input gives the same output, v1 block ids and order are kept, and unknown or over-limit
+ * blocks survive as hidden `legacy` elements. Lossy on purpose: ranking fields (pinned/score/
+ * publishedAt), `size`, extra loose keys and invalid theme values are dropped; text is cut to the
+ * v2 limits, socials to 20; unsafe or over-long URLs become "". The first v2 save makes this
+ * permanent; older page_versions rows keep the v1 original.
  */
 import { safeUrl } from "@/lib/renderer/blocks";
 import { templates } from "@/templates";

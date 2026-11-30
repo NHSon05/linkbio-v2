@@ -130,6 +130,8 @@ export function blockLabel(block: Block) {
 export function safeUrl(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const url = value.trim();
+  // Browsers strip tabs/newlines inside URLs, so "/\t/x" would become "//x" (another site).
+  if (/[\u0000-\u001F\u007F]/.test(url)) return undefined;
   // "//x" and "/\\x" are other sites in browsers, not same-site paths.
   if (/^\/(?![/\\])/.test(url)) return url;
   try {

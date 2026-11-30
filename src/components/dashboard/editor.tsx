@@ -85,6 +85,10 @@ export default function Editor({
   const [revisions, setRevisions] = useState<Record<string, number>>(() =>
     bySlug(pages, (p) => p.revision),
   );
+  // Drafts that didn't parse on load (pages.ts shows a stand-in): unsaved until the stand-in is saved.
+  const [invalid, setInvalid] = useState<Record<string, boolean>>(() =>
+    bySlug(pages, (p) => p.invalid),
+  );
   const [live, setLive] = useState<Record<string, PageDraft["live"]>>(() =>
     bySlug(pages, (p) => p.live),
   );
@@ -101,7 +105,10 @@ export default function Editor({
     ? params.get("slug")!
     : pages[0]?.site.slug;
   const draft = slug ? drafts[slug] : undefined;
-  const dirty = !!slug && JSON.stringify(saved[slug]) !== JSON.stringify(draft);
+  // An invalid stored draft counts as unsaved, so "Xuất bản" saves the stand-in first and never ships it.
+  const dirty =
+    !!slug &&
+    (invalid[slug] || JSON.stringify(saved[slug]) !== JSON.stringify(draft));
   const upToDate = !!slug && !dirty && live[slug]?.revision === revisions[slug];
   // Rename/delete remount the editor, which would drop unsaved edits on any page.
   const anyDirty = pages.some(
@@ -129,6 +136,7 @@ export default function Editor({
     }
     setRevisions((prev) => ({ ...prev, [slug]: result.revision }));
     setSaved((prev) => ({ ...prev, [slug]: draft }));
+    setInvalid((prev) => ({ ...prev, [slug]: false }));
     return result.revision;
   }
   async function run(task: (slug: string, draft: PageView) => Promise<void>) {
@@ -305,13 +313,15 @@ export default function Editor({
               </div>
               <footer className="sticky bottom-0 z-[5] flex flex-wrap items-center gap-2 rounded-lg border bg-card/95 px-3 py-2 shadow-soft backdrop-blur-sm">
                 <StatusPill dirty={!upToDate}>
-                  {dirty
-                    ? "Có thay đổi chưa lưu"
-                    : upToDate
-                      ? "Đã xuất bản"
-                      : live[slug]
-                        ? "Đã lưu · có thay đổi chưa xuất bản"
-                        : "Đã lưu · chưa xuất bản"}
+                  {invalid[slug]
+                    ? "Bản nháp đã lưu bị lỗi · lưu lại để sửa"
+                    : dirty
+                      ? "Có thay đổi chưa lưu"
+                      : upToDate
+                        ? "Đã xuất bản"
+                        : live[slug]
+                          ? "Đã lưu · có thay đổi chưa xuất bản"
+                          : "Đã lưu · chưa xuất bản"}
                 </StatusPill>
                 <div className="ml-auto flex flex-wrap gap-1.5">
                   {!can.edit && (

@@ -134,12 +134,12 @@ select tests.as_user(:'user_b');
 select tests.throws(format($$select linktree.save_draft(%L, 1, '{"schemaVersion":1,"template":"classic"}')$$, :'page_a'), 'PT404', 'other company cannot save A draft');
 reset role;
 select tests.as_user(:'user_e');
-select tests.ok((select revision from linktree.save_draft(:'page_a', 1, '{"schemaVersion":1,"template":"shop-grid","profile":{"title":"A"}}')) = 2, 'editor saves a draft');
+select tests.ok((select revision from linktree.save_draft(:'page_a', 1, '{"schemaVersion":1,"template":"classic","profile":{"title":"A"}}')) = 2, 'editor saves a draft');
 select tests.throws(format($$select linktree.save_draft(%L, 1, '{"schemaVersion":1,"template":"classic"}')$$, :'page_a'), 'PT409', 'stale revision rejected');
 select tests.throws(format($$select linktree.save_draft(%L, 2, '{"schemaVersion":2,"template":"classic"}')$$, :'page_a'), 'PT400', 'wrong schemaVersion rejected');
 select tests.throws(format($$select linktree.save_draft(%L, 2, jsonb_build_object('schemaVersion', 1, 'template', 'classic', 'x', repeat('a', 600000)))$$, :'page_a'),
   'PT400', 'oversized config rejected');
-select tests.ok((select t.key from linktree.pages p join linktree.templates t on t.id = p.template_id where p.id = :'page_a') = 'shop-grid', 'template follows saved config');
+select tests.ok((select t.key from linktree.pages p join linktree.templates t on t.id = p.template_id where p.id = :'page_a') = 'classic', 'v1 save keeps the page template');
 select tests.throws(format($$update linktree.pages set live_version_id = draft_version_id where id = %L$$, :'page_a'), '42501', 'client cannot set live version');
 select tests.throws(format($$insert into linktree.page_versions (page_id, revision, schema_version, config) values (%L, 9, 1, '{"schemaVersion":1}')$$, :'page_a'), '42501', 'client cannot insert versions directly');
 
@@ -194,13 +194,18 @@ select tests.throws(format($$select linktree.save_draft(%L, 3, jsonb_build_objec
 select tests.throws(format($$select linktree.save_draft(%L, 3, '{"schemaVersion":3,"presetId":"classic"}')$$, :'page_v2'), 'PT400', 'schemaVersion 3 rejected');
 select tests.throws(format($$select linktree.save_draft(%L, 3, '{"schemaVersion":"2","presetId":"classic"}')$$, :'page_v2'), 'PT400', 'string schemaVersion rejected');
 select tests.throws(format($$select linktree.save_draft(%L, 3, '[]')$$, :'page_v2'), 'PT400', 'non-object config rejected');
--- v1 saves keep working on a page created from a v2 starter, including the v1 template switch.
-select tests.ok((select revision from linktree.save_draft(:'page_v2', 3, '{"schemaVersion":1,"template":"bento","profile":{"title":"V1"}}')) = 4, 'v1 save still works');
-select tests.ok((select revision from linktree.save_draft(:'page_v2', 4, '{"template":"bento","profile":{"title":"V1"}}')) = 5, 'missing schemaVersion saves as v1');
+-- v1 saves keep working on a page created from a v2 starter, but only with the page's own template (D4).
+select tests.throws(format($$select linktree.save_draft(%L, 3, '{"schemaVersion":1,"template":"bento","profile":{"title":"V1"}}')$$, :'page_v2'),
+  'PT400', 'v1 save naming another template rejected');
+select tests.throws(format($$select linktree.save_draft(%L, 3, '{"schemaVersion":1,"profile":{"title":"V1"}}')$$, :'page_v2'),
+  'PT400', 'v1 save without a template rejected');
+select tests.ok((select revision from linktree.save_draft(:'page_v2', 3, '{"schemaVersion":1,"template":"classic","profile":{"title":"V1"}}')) = 4, 'v1 save with the same template works');
+select tests.ok((select revision from linktree.save_draft(:'page_v2', 4, '{"template":"classic","profile":{"title":"V1"}}')) = 5, 'missing schemaVersion saves as v1');
 select tests.throws(format($$select linktree.save_draft(%L, 5, '{"schemaVersion":1,"template":"blank"}')$$, :'page_v2'), 'PT400', 'v1 save cannot pick the v2-only blank preset');
+select tests.throws(format($$select linktree.save_draft(%L, 1, '{"schemaVersion":1,"template":"blank"}')$$, :'page_blank'), 'PT400', 'blank pages accept no v1 saves');
 reset role;
-select tests.ok((select schema_version = 1 and config -> 'schemaVersion' = '1'::jsonb and key = 'bento' from tests_drafts where id = :'page_v2'),
-  'v1 save stores schema_version 1 and switches template');
+select tests.ok((select schema_version = 1 and config -> 'schemaVersion' = '1'::jsonb and key = 'classic' from tests_drafts where id = :'page_v2'),
+  'v1 save stores schema_version 1 and template_id is unchanged');
 select tests.as_user(:'user_v');
 select tests.throws(format($$select linktree.save_draft(%L, 2, '{"schemaVersion":2,"presetId":"video-led","styleId":"dark","profile":{"title":"X"}}')$$, :'page_video'),
   'PT403', 'viewer cannot save v2');

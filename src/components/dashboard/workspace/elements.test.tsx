@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/app/(dashboard)/actions", () => ({ uploadImage: vi.fn() }));
 
 import { pageViewFromConfig } from "@/lib/schemas/to-v2";
-import { ElementList } from "./elements";
+import { ElementList, libraryType } from "./elements";
 
 const draft = pageViewFromConfig(
   {
@@ -57,5 +57,42 @@ describe("ElementList (V2-57/58)", () => {
     expect(html).toContain("Chữ trên nút");
     expect(html).toContain("Dòng phụ (kiểu Bento)");
     expect(html).toContain('value="https://x.vn"');
+  });
+});
+
+describe("libraryType (V2-58, review L7)", () => {
+  const item = (current: Record<string, unknown> | undefined) => ({
+    data: { current },
+  });
+
+  it("reads the chip type from dnd-kit data, never from the id", () => {
+    expect(libraryType(item({ library: "text" }))).toBe("text");
+    // An element row whose id looks like a chip id is still an element.
+    expect(
+      libraryType({ id: "library:text", ...item({ sortable: {} }) } as never),
+    ).toBeUndefined();
+    expect(libraryType(null)).toBeUndefined();
+  });
+
+  it("answers undefined for unknown or inherited type names", () => {
+    for (const library of ["foo", "legacy", "constructor", "__proto__", 1])
+      expect(libraryType(item({ library }))).toBeUndefined();
+  });
+
+  it("renders a page whose element ids look like library chips", () => {
+    const page = {
+      ...draft,
+      elements: [{ ...draft.elements[0], id: "library:foo" }],
+    };
+    const html = renderToStaticMarkup(
+      <ElementList
+        draft={page}
+        update={() => {}}
+        locked={false}
+        selected="library:foo"
+        onSelect={() => {}}
+      />,
+    );
+    expect(html).toContain('data-element-id="library:foo"');
   });
 });

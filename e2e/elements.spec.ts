@@ -56,15 +56,29 @@ test("element list: add, reorder by keyboard and buttons, persist", async ({
   expect(added.at(-1)).toMatch(/^el-[0-9a-f]{12}$/);
   await expect.poll(() => previewBefore(page, BUTTON, TEXT)).toBe(true);
 
-  // Keyboard: pick the text up by its handle, move it up one place, drop it.
+  // Keyboard: pick the text up by its handle (its edit form is still open), move it up one place, drop it.
+  const n = added.length;
   const handle = page.getByRole("button", { name: `Kéo để sắp xếp ${TEXT}` });
   await handle.focus();
   await page.keyboard.press("Space");
-  await expect(page.getByText(/^Đã nhấc Đoạn E2E/)).toBeAttached();
+  await expect(
+    page.getByText(`Đã nhấc ${TEXT}, vị trí ${n} trên ${n}.`, { exact: true }),
+  ).toBeAttached();
+  // dnd-kit's KeyboardSensor adds its keydown listener in a setTimeout(0) at pickup, and Chrome runs queued
+  // input before timers: let one timer task run so the arrow key isn't sent before the listener exists.
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 0)));
   await page.keyboard.press("ArrowUp");
-  await expect(page.getByText(/^Đoạn E2E đang ở vị trí/)).toBeAttached();
+  await expect(
+    page.getByText(`${TEXT} đang ở vị trí ${n - 1} trên ${n}.`, {
+      exact: true,
+    }),
+  ).toBeAttached();
   await page.keyboard.press("Space");
-  await expect(page.getByText(/^Đã thả Đoạn E2E/)).toBeAttached();
+  await expect(
+    page.getByText(`Đã thả ${TEXT} vào vị trí ${n - 1} trên ${n}.`, {
+      exact: true,
+    }),
+  ).toBeAttached();
   const keyed = await order(page);
   expect(keyed.slice(-2)).toEqual([added.at(-1), added.at(-2)]);
   await expect.poll(() => previewBefore(page, TEXT, BUTTON)).toBe(true);

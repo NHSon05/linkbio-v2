@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -68,7 +68,6 @@ import { cn } from "@/lib/utils";
 import { ImageField } from "./image-field";
 import type { UpdateDraft } from "./products";
 
-const LIBRARY = "library:";
 /** Types drawn on their own; the renderer ignores their `layout`. */
 const STANDALONE = new Set<string>(["profile", "social-links", "catalog"]);
 const LAYOUT_LABELS: Record<(typeof LAYOUTS)[number], string> = {
@@ -77,6 +76,19 @@ const LAYOUT_LABELS: Record<(typeof LAYOUTS)[number], string> = {
   grid: "Lưới 2 cột",
   slide: "Trượt ngang",
 };
+
+/**
+ * The library type a dragged chip carries, or undefined for an element row. Read from dnd-kit `data`, never
+ * from the id: element ids are user data and may look like anything. Unknown types answer undefined.
+ */
+export function libraryType(
+  item: { data: { current?: Record<string, unknown> | null } } | null,
+): ElementType | undefined {
+  const type = item?.data.current?.library;
+  return typeof type === "string" && Object.hasOwn(ELEMENTS, type)
+    ? (type as ElementType)
+    : undefined;
+}
 
 /** Short name for lists and screen readers. */
 export function elementLabel(el: Element): string {
@@ -110,7 +122,10 @@ export function ElementList({
   onSelect: (id: string | null) => void;
 }) {
   const list = draft.elements;
-  const [dragging, setDragging] = useState<string | null>(null);
+  // The library chip being dragged, for the overlay.
+  const [dragging, setDragging] = useState<ElementType | null>(null);
+  // True from pickup until the item first leaves its own slot (see onDragOver below).
+  const justLifted = useRef(false);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(TouchSensor, {
@@ -122,10 +137,9 @@ export function ElementList({
   );
 
   const nameOf = (active: Active | Over) => {
-    const id = String(active.id);
-    if (id.startsWith(LIBRARY))
-      return ELEMENTS[id.slice(LIBRARY.length) as ElementType].label;
-    const el = list.find((e) => e.id === id);
+    const type = libraryType(active);
+    if (type) return ELEMENTS[type].label;
+    const el = list.find((e) => e.id === active.id);
     return el ? elementLabel(el) : "phần tử";
   };
   const position = ({ id }: { id: UniqueIdentifier }) => {
@@ -133,14 +147,22 @@ export function ElementList({
     return `vị trí ${i + 1} trên ${list.length}`;
   };
   const announcements: Announcements = {
-    onDragStart: ({ active }) =>
-      String(active.id).startsWith(LIBRARY)
+    onDragStart: ({ active }) => {
+      justLifted.current = true;
+      return libraryType(active)
         ? `Đã chọn ${nameOf(active)} từ thư viện.`
-        : `Đã nhấc ${nameOf(active)}, ${position(active)}.`,
-    onDragOver: ({ active, over }) =>
-      over
+        : `Đã nhấc ${nameOf(active)}, ${position(active)}.`;
+    },
+    onDragOver: ({ active, over }) => {
+      // Right after pickup dnd-kit reports the item over its own slot; announcing that would replace
+      // the pickup message before a screen reader reads it. undefined = no announcement.
+      const stay = justLifted.current && over?.id === active.id;
+      justLifted.current = false;
+      if (stay) return undefined;
+      return over
         ? `${nameOf(active)} đang ở ${position(over)}.`
-        : `${nameOf(active)} không ở trên danh sách.`,
+        : `${nameOf(active)} không ở trên danh sách.`;
+    },
     onDragEnd: ({ active, over }) =>
       over
         ? `Đã thả ${nameOf(active)} vào ${position(over)}.`
@@ -165,21 +187,18 @@ export function ElementList({
   function onDragEnd({ active, over }: DragEndEvent) {
     setDragging(null);
     if (!over) return;
-    const id = String(active.id);
     const to = list.findIndex((e) => e.id === over.id);
-    if (id.startsWith(LIBRARY)) {
+    const type = libraryType(active);
+    if (type) {
       // Dropped on a row: before it, or after it when the dragged chip's centre is below the row's centre.
       const rect = active.rect.current.translated;
       const below =
         !!rect &&
         rect.top + rect.height / 2 > over.rect.top + over.rect.height / 2;
-      add(
-        id.slice(LIBRARY.length) as ElementType,
-        to < 0 ? list.length : to + (below ? 1 : 0),
-      );
+      add(type, to < 0 ? list.length : to + (below ? 1 : 0));
       return;
     }
-    const from = list.findIndex((e) => e.id === id);
+    const from = list.findIndex((e) => e.id === active.id);
     update((d) => {
       d.elements = reorderElements(d.elements, from, to);
     });
@@ -207,7 +226,12 @@ export function ElementList({
               "Nhấn Space hoặc Enter để nhấc phần tử. Dùng phím mũi tên lên, xuống để di chuyển, nhấn Space hoặc Enter để thả, Esc để hủy.",
           },
         }}
-        onDragStart={({ active }) => setDragging(String(active.id))}
+        onDragStart={({ active }) => {
+          setDragging(libraryType(active) ?? null);
+          // dnd-kit's keyboard moves and collisions assume rows of similar height: an open row (with its
+          // edit form) could not leave its slot with the arrow keys. Close it while it is dragged.
+          if (active.id === selected) onSelect(null);
+        }}
         onDragCancel={() => setDragging(null)}
         onDragEnd={onDragEnd}
       >
@@ -270,10 +294,10 @@ export function ElementList({
           </SortableContext>
         </div>
         <DragOverlay>
-          {dragging?.startsWith(LIBRARY) && (
+          {dragging && (
             <span className="inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-xs text-primary-foreground shadow-float">
               <Plus className="size-3.5" />
-              {ELEMENTS[dragging.slice(LIBRARY.length) as ElementType].label}
+              {ELEMENTS[dragging].label}
             </span>
           )}
         </DragOverlay>
@@ -292,7 +316,9 @@ function LibraryItem({
   onAdd: () => void;
 }) {
   const { setNodeRef, listeners, attributes } = useDraggable({
-    id: LIBRARY + type,
+    // A number, so it can never equal an element id (always a string); `data` says what it is.
+    id: -1 - ELEMENT_TYPES.indexOf(type),
+    data: { library: type },
     disabled,
   });
   // Pointer/touch drag only: Enter and Space keep meaning "add" (the keyboard path), not "pick up".

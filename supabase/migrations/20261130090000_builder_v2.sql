@@ -23,7 +23,7 @@ as $$
 declare
   v_page linktree.pages := linktree_private.page_for(p_page_id, 'editor');
   v_current bigint;
-  v_template_id uuid := v_page.template_id;
+  v_key text := (select t.key from linktree.templates t where t.id = v_page.template_id);
   v_schema int;
 begin
   -- Editors can call this directly, past the app's Zod check; cap the size so one draft cannot bloat the company.
@@ -37,16 +37,11 @@ begin
   -- page_versions requires config.schemaVersion = schema_version, so a missing one is stored as 1.
   p_config := p_config || jsonb_build_object('schemaVersion', v_schema);
 
-  if v_schema = 1 then
-    -- v1 configs may still switch between the 4 v1 templates (blank is v2-only).
-    select id into v_template_id from linktree.templates
-    where key = p_config ->> 'template' and key in ('classic', 'video-first', 'shop-grid', 'bento') and is_active;
-    if not found then
-      raise exception 'TEMPLATE_NOT_FOUND' using errcode = 'PT400';
-    end if;
-  elsif p_config ->> 'presetId' is distinct from
-        (select linktree_private.preset_id(t.key) from linktree.templates t where t.id = v_page.template_id) then
-    -- D4: the preset is fixed at creation, so a v2 save never changes template_id.
+  -- D4: the preset is fixed at creation, so no save changes template_id. A v1 config must name the page's own
+  -- template (one of the 4 v1 templates; blank is v2-only), a v2 config the page's preset id.
+  if (v_schema = 1 and (p_config ->> 'template' is distinct from v_key
+                        or v_key not in ('classic', 'video-first', 'shop-grid', 'bento')))
+     or (v_schema = 2 and p_config ->> 'presetId' is distinct from linktree_private.preset_id(v_key)) then
     raise exception 'INVALID_CONFIG' using errcode = 'PT400';
   end if;
 
@@ -59,7 +54,7 @@ begin
   values (p_page_id, v_current + 1, v_schema, p_config, (select auth.uid()))
   returning id, page_versions.revision into version_id, revision;
 
-  update linktree.pages set draft_version_id = version_id, template_id = v_template_id where id = p_page_id;
+  update linktree.pages set draft_version_id = version_id where id = p_page_id;
   return next;
 end;
 $$;

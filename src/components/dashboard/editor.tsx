@@ -12,7 +12,7 @@ import type { SiteSummary } from "@/lib/schemas/site";
 import type { PageView } from "@/lib/schemas/to-v2";
 import { Panel, StatusPill } from "@/components/dashboard/panel";
 import { Button } from "@/components/ui/button";
-import { CreatePage } from "@/components/dashboard/workspace/create-page";
+import { CreatePage, CreatePageDialog } from "@/components/dashboard/workspace/create-page";
 import { Design } from "@/components/dashboard/workspace/design";
 import { ContentPage } from "@/components/dashboard/workspace/content";
 import { HomeOverview } from "@/components/dashboard/workspace/home";
@@ -32,7 +32,7 @@ const TRAFFIC_WINDOW = 30;
 const headings = {
   home: "Tổng quan",
   bio: "Nội dung",
-  slug: "Thiết kế theo slug",
+  slug: "Design",
   website: "Website",
   products: "Nội dung",
 };
@@ -177,6 +177,11 @@ export default function Editor({
         window.history.pushState(null, "", workspaceUrl(view, value));
         return true;
       }}
+      createAction={
+        can.manage ? (
+          <CreatePageDialog suggestedSlug={suggestedSlug} unsaved={anyDirty} />
+        ) : null
+      }
     >
       {!slug || !draft ? (
         <div className="grid max-w-3xl gap-5">
@@ -201,9 +206,6 @@ export default function Editor({
           sites={sites}
           drafts={drafts}
           landingUrl={landingUrl}
-          createPage={
-            can.manage ? <CreatePage suggestedSlug={suggestedSlug} /> : null
-          }
           traffic={
             traffic
               ? (traffic[meta[slug].id] ?? fillDays([], TRAFFIC_WINDOW))
@@ -214,13 +216,13 @@ export default function Editor({
         <div key={slug} className="grid gap-5">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h1 className="workspace-title">{headings[view]}</h1>
+              <h4 className="workspace-title">{headings[view]}</h4>
               <p className="mt-2 text-sm text-muted-foreground">
                 {draft.profile.title} · /{slug}
               </p>
             </div>
             {view === "website" && live[slug] && (
-              <Button asChild>
+              <Button asChild size="lg">
                 <Link href={"/" + slug} target="_blank" rel="noreferrer">
                   Mở trang công khai
                   <ArrowUpRight />
@@ -297,7 +299,7 @@ export default function Editor({
                   />
                 </div>
               </div>
-              <footer className="sticky bottom-0 z-[5] flex flex-wrap items-center gap-2 rounded-lg border bg-card/95 px-3 py-2 shadow-soft backdrop-blur-sm">
+              <footer className="sticky bottom-0 z-5 flex flex-wrap items-center gap-2 rounded-lg border bg-card/95 px-3 py-2 shadow-soft backdrop-blur-sm">
                 <StatusPill dirty={!upToDate}>
                   {invalid[slug]
                     ? "Bản nháp đã lưu bị lỗi · lưu lại để sửa"
@@ -335,6 +337,7 @@ export default function Editor({
                   {can.edit && (
                     <Button
                       variant="outline"
+                      size="lg"
                       disabled={!dirty || saving}
                       onClick={save}
                     >
@@ -342,7 +345,11 @@ export default function Editor({
                     </Button>
                   )}
                   {can.manage && (
-                    <Button disabled={upToDate || saving} onClick={publish}>
+                    <Button
+                      disabled={upToDate || saving}
+                      onClick={publish}
+                      size="lg"
+                    >
                       {saving ? "Đang xử lý…" : "Xuất bản"}
                     </Button>
                   )}

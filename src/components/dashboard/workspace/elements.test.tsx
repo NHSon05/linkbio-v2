@@ -69,16 +69,15 @@ describe("Content page: ElementList (V2-57/58, Linktree-style)", () => {
     expect(html).toMatch(/<button[^>]*>.*?Thêm bộ sưu tập<\/button>/);
   });
 
-  it("shows a card with drag handle, in-place title and link, switch and move/delete actions", () => {
+  it("shows a card with drag handle, in-place title and link, switch and delete action", () => {
     const html = render();
     expect(html).toContain('aria-label="Kéo để sắp xếp Mua ngay"');
     expect(html).toContain('aria-label="Sửa Chữ trên nút"');
     expect(html).toContain('aria-label="Sửa Liên kết"');
     expect(html).toContain("https://x.vn");
     expect(html).toContain('aria-label="Hiện/Ẩn Mua ngay"');
-    // The first card can't move up into the header.
-    expect(html).toMatch(/disabled=""[^>]*aria-label="Đưa Mua ngay lên"/);
-    expect(html).toContain('aria-label="Đưa Mua ngay xuống"');
+    // Cards move by dragging the handle (mouse or keyboard); no up/down arrows.
+    expect(html).not.toContain('aria-label="Đưa Mua ngay lên"');
     expect(html).toContain('aria-label="Xóa Mua ngay"');
     expect(html).toContain("Thêm tùy chọn");
     // The other fields stay behind "Thêm tùy chọn" until it is opened.

@@ -29,8 +29,8 @@ export function SiteGallery({
   return (
     <section className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-2xl font-semibold tracking-tight">
-          Các slug <span className="align-middle text-sm font-normal text-muted-foreground">({sites.length})</span>
+        <h2 className="text-base font-semibold tracking-tight">
+          Các slug <span className="text-sm font-normal text-muted-foreground">({sites.length})</span>
         </h2>
         <DevicePicker desktop={desktop} onChange={setDesktop} />
       </div>
@@ -41,10 +41,10 @@ export function SiteGallery({
           const id = selected ? active.presetId : s.template;
           const preset = templates[id === "video-led" ? "video-first" : id]?.name ?? id;
           return (
-            <Card key={s.slug} className="gap-5 rounded-[36px] p-5 sm:p-6">
+            <Card key={s.slug} className="gap-5 rounded-lg p-5 sm:p-6">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <h3 className="truncate text-lg font-semibold">/{s.slug}</h3>
+                  <h3 className="truncate text-base font-semibold tracking-tight">/{s.slug}</h3>
                   <p className="truncate text-sm text-muted-foreground">{selected ? active.profile.title : s.title}</p>
                 </div>
                 <div className="flex flex-wrap gap-1">

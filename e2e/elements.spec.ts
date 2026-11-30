@@ -120,10 +120,18 @@ test("element list: add, edit in place, reorder, hide, persist", async ({
   expect((await order(page)).slice(0, 2)).toEqual([buttonId, textId]);
   await expect.poll(() => previewBefore(page, BUTTON, TEXT)).toBe(true);
 
-  // The accessible move action: the button goes back below the text.
-  await page
-    .getByRole("button", { name: `Đưa ${BUTTON} xuống`, exact: true })
-    .click();
+  // Drag the button back below the text with the keyboard (cards have no up/down arrows).
+  await page.getByRole("button", { name: `Kéo để sắp xếp ${BUTTON}` }).focus();
+  await page.keyboard.press("Space");
+  await expect(
+    page.getByText(`Đã nhấc ${BUTTON}, vị trí 1 trên ${n}.`, { exact: true }),
+  ).toBeAttached();
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 0)));
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Space");
+  await expect(
+    page.getByText(`Đã thả ${BUTTON} vào vị trí 2 trên ${n}.`, { exact: true }),
+  ).toBeAttached();
   const moved = await order(page);
   expect(moved).toEqual(added);
   await expect.poll(() => previewBefore(page, TEXT, BUTTON)).toBe(true);

@@ -98,7 +98,6 @@ export function SocialQuickAdd({
       <Button
         variant="secondary"
         size="icon-sm"
-        className="rounded-full"
         aria-label="Thêm biểu tượng mạng xã hội"
         disabled={locked}
         onClick={() => setOpen({ step: "list" })}
@@ -161,17 +160,18 @@ export function SocialQuickAdd({
                   const added = indexOf(p.type) >= 0;
                   return (
                     <li key={p.type}>
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
                         onClick={() => setOpen(formFor(p))}
-                        className="flex w-full items-center gap-3 rounded-lg p-2.5 text-left outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                        className="h-auto w-full justify-start gap-3 rounded-lg p-2.5 text-left font-normal"
                       >
                         <SocialIcon type={p.type} className="size-5" />
-                        <span className="font-medium">{p.name}</span>
+                        <span className="text-sm font-medium">{p.name}</span>
                         <span className="ml-auto text-xs text-muted-foreground">
                           {added ? "Đã thêm" : ""}
                         </span>
-                      </button>
+                      </Button>
                     </li>
                   );
                 })}
@@ -198,15 +198,17 @@ function IconButton({
   onClick: () => void;
 }) {
   return (
-    <button
+    <Button
       type="button"
+      variant="ghost"
+      size="icon-sm"
       aria-label={label}
       title={label}
       disabled={disabled}
       onClick={onClick}
       data-added={added || undefined}
       className={cn(
-        "relative grid size-8 place-items-center rounded-full outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50",
+        "relative size-8",
         added ? "text-foreground" : "text-muted-foreground",
       )}
     >
@@ -219,7 +221,7 @@ function IconButton({
           <Plus className="size-2.5" strokeWidth={3} />
         </span>
       )}
-    </button>
+    </Button>
   );
 }
 
@@ -303,7 +305,7 @@ function SocialForm({
       <Button
         type="submit"
         size="lg"
-        className="w-full rounded-full"
+        className="w-full"
         disabled={!("url" in result) || blocked}
       >
         {editing ? "Lưu" : "Thêm"}

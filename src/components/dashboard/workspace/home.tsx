@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { ArrowRight, Eye, MousePointer2, Percent, ShoppingBag, ChartNoAxesColumn } from "lucide-react";
 import type { PageView } from "@/lib/schemas/to-v2";
 import { catalogFor } from "./categories";
@@ -10,7 +10,6 @@ import { Card } from "@/components/ui/card";
 import { Segmented } from "@/components/dashboard/segmented";
 import type { SiteSummary } from "@/lib/schemas/site";
 import type { TrafficDay } from "@/lib/analytics";
-import { Panel } from "@/components/dashboard/panel";
 import { workspaceUrl } from "./navigation";
 import { SiteGallery } from "./site-gallery";
 import { ProductThumb } from "./products";
@@ -37,12 +36,12 @@ export function MetricCards({ views, clicks, count }: { views: number | null; cl
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {metrics.map(({ title, value, Icon }, i) => (
-        <Card key={title} className={"min-h-28 justify-between gap-4 rounded-[24px] p-4 sm:p-5 " + tones[i]}>
+        <Card key={title} className={"min-h-28 justify-between gap-4 rounded-lg p-4 sm:p-5 " + tones[i]}>
           <div className="flex items-center justify-between gap-1">
             <span className="text-sm font-medium">{title}</span>
             <Icon size={17} strokeWidth={1.6} />
           </div>
-          <strong className="text-[clamp(1.8rem,3vw,2.7rem)] leading-none font-medium tracking-[-.065em] tabular-nums">
+          <strong className="text-3xl leading-none font-medium tabular-nums">
             {value}
           </strong>
         </Card>
@@ -56,15 +55,12 @@ export function HomeOverview({
   sites,
   drafts,
   landingUrl,
-  createPage,
   traffic: rows,
 }: {
   site: PageView;
   sites: SiteSummary[];
   drafts: Record<string, PageView>;
   landingUrl: string;
-  /** The create form, or null when the role cannot create pages (V2-11d). */
-  createPage: ReactNode;
   /** AN-02: last 30 days from page_events; null when loading failed. */
   traffic: TrafficDay[] | null;
 }) {
@@ -87,10 +83,10 @@ export function HomeOverview({
       </div>
       <MetricCards views={rows ? views : null} clicks={rows ? clicks : null} count={products.length} />
       <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(280px,1fr)]">
-        <Card className="gap-4 border p-5 shadow-none sm:p-6">
+        <Card className="gap-4 rounded-lg border p-5 shadow-none sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <h2 className="text-xl font-semibold">Lưu lượng truy cập</h2>
+              <h2 className="text-base font-semibold tracking-tight">Lưu lượng truy cập</h2>
               <p className="mt-1 font-mono text-xs text-muted-foreground">
                 {days.length ? dayLabel(days[0].day) + " – " + dayLabel(days[days.length - 1].day) : period + " ngày"}
               </p>
@@ -107,7 +103,7 @@ export function HomeOverview({
             </div>
           </div>
           {!rows ? (
-            <p role="alert" className="py-8">
+            <p role="alert" className="py-8 text-sm">
               Chưa tải được thống kê. Tải lại trang để thử lại.
             </p>
           ) : (
@@ -166,9 +162,9 @@ export function HomeOverview({
             </div>
           )}
         </Card>
-        <Card className="gap-3 border p-5 shadow-none sm:p-6">
+        <Card className="gap-3 rounded-lg border p-5 shadow-none sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-1">
-            <h2 className="text-xl font-semibold">Sản phẩm của bạn</h2>
+            <h2 className="text-base font-semibold tracking-tight">Sản phẩm của bạn</h2>
             <Button asChild variant="ghost" size="sm">
               <Link href={workspaceUrl("products", site.slug)}>
                 Quản lý
@@ -181,7 +177,7 @@ export function HomeOverview({
               {products.slice(0, 3).map((p) => (
                 <li key={p.id} className="flex items-center gap-3 py-2">
                   <ProductThumb product={p} landingUrl={landingUrl} />
-                  <span className="min-w-0 flex-1 truncate font-medium">{p.title}</span>
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium">{p.title}</span>
                 </li>
               ))}
             </ul>
@@ -191,11 +187,6 @@ export function HomeOverview({
         </Card>
       </div>
       <SiteGallery sites={sites} drafts={drafts} active={site} landingUrl={landingUrl} />
-      {createPage && (
-        <Panel title="Tạo trang mới" hint="Mỗi trang có slug riêng: /{slug}.">
-          {createPage}
-        </Panel>
-      )}
     </div>
   );
 }

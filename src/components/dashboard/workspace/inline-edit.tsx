@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Pencil } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
@@ -99,9 +100,9 @@ export function InlineEdit({
   const Field = multiline ? Textarea : Input;
   return (
     <div className="grid w-full min-w-0 gap-1">
-      <label htmlFor={id} className="sr-only">
+      <Label htmlFor={id} className="sr-only">
         {label}
-      </label>
+      </Label>
       <Field
         id={id}
         // A just-added element's input is focused by the caller once the picker dialog has let go of focus.

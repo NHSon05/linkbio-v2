@@ -132,7 +132,7 @@ export function ThemeScreen({ draft, update, locked }: ScreenProps) {
   }
   return (
     <div className="grid gap-3">
-      <p className="text-xs text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         Đổi chủ đề sẽ đặt lại màu, phông chữ và kiểu nút bạn đã chỉnh.
       </p>
       <div className="grid grid-cols-3 gap-3">
@@ -140,14 +140,15 @@ export function ThemeScreen({ draft, update, locked }: ScreenProps) {
           const s = STYLES[id];
           const active = id === draft.styleId && !custom;
           return (
-            <button
+            <Button
               key={id}
               type="button"
+              variant="ghost"
               aria-pressed={active}
               disabled={locked}
               onClick={() => pick(id)}
               className={cn(
-                "grid gap-2 rounded-lg border bg-muted/40 p-2 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+                "grid h-auto justify-normal gap-2 rounded-lg border-border bg-muted/40 p-2 hover:bg-muted",
                 active && "bg-card ring-2 ring-primary",
               )}
             >
@@ -171,7 +172,7 @@ export function ThemeScreen({ draft, update, locked }: ScreenProps) {
                 />
               </span>
               {s.name}
-            </button>
+            </Button>
           );
         })}
       </div>
@@ -241,7 +242,7 @@ export function HeaderScreen({ draft, update, locked }: ScreenProps) {
   return (
     <div className="grid gap-3">
       {!hasProfile && (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           Trang chưa có phần Hồ sơ nên luôn dùng bố cục Classic.
         </p>
       )}
@@ -348,7 +349,7 @@ function ColorChip({
             Đặt lại
           </Button>
         )}
-        <span className="flex items-center gap-2 rounded-lg border bg-card py-1 pr-1 pl-1.5">
+        <span className="flex items-center gap-2 rounded-md border bg-card py-1 pr-1 pl-1.5">
           <span
             className="relative size-7 shrink-0 rounded-md border has-focus-visible:ring-2 has-focus-visible:ring-ring"
             style={{ background: value }}
@@ -409,7 +410,7 @@ function ColorRow(props: ScreenProps & { k: ColorKey; label: string }) {
 }
 
 const defaultsHint = (draft: PageView) => (
-  <p className="text-xs text-muted-foreground">
+  <p className="text-sm text-muted-foreground">
     Đặt lại = mặc định của chủ đề {STYLES[draft.styleId].name}.
   </p>
 );
@@ -417,7 +418,7 @@ const defaultsHint = (draft: PageView) => (
 export function WallpaperScreen(props: ScreenProps) {
   return (
     <div className="grid gap-3">
-      <p className="text-xs text-muted-foreground">Màu nền phủ toàn trang.</p>
+      <p className="text-sm text-muted-foreground">Màu nền phủ toàn trang.</p>
       <ColorRow {...props} k="bg" label="Màu nền" />
     </div>
   );
@@ -507,8 +508,8 @@ export function ButtonsScreen(props: ScreenProps) {
   const theme = resolveStyle(draft);
   const base = STYLES[draft.styleId];
   return (
-    <div className="grid gap-5">
-      <div className="grid gap-2">
+    <div className="grid gap-4">
+      <div className="grid gap-1.5">
         <Label id="theme-button-style">Kiểu nút</Label>
         <ToggleGroup
           type="single"
@@ -651,7 +652,7 @@ export function TextScreen(props: ScreenProps) {
     </Select>
   );
   return (
-    <div className="grid gap-5">
+    <div className="grid gap-4">
       <Field label="Phông chữ trang" htmlFor="theme-font">
         {fontSelect("theme-font", theme.font, (font) =>
           update((d) => {

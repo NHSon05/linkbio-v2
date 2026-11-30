@@ -1,14 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, UserRound } from "lucide-react";
+import { Camera, ChevronDown, LoaderCircle, UserRound } from "lucide-react";
 import type { Element } from "@/lib/schemas/page-v2";
 import type { PageView } from "@/lib/schemas/to-v2";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { ImageField } from "./image-field";
+import { useImageUpload } from "./image-field";
 import { InlineEdit } from "./inline-edit";
 import type { UpdateDraft } from "./products";
 import { SocialQuickAdd } from "./social-links";
@@ -25,8 +25,8 @@ function imageSrc(value: string | undefined) {
 
 /**
  * The fixed profile header of the Content page (Linktree-style): avatar, name and short description edited in place,
- * the social quick-add icons (social-links.tsx), and a switch for the page's leading
- * `social-links` element when it has one. Avatar, cover and the desktop intro sit under "Thêm tùy chọn".
+ * a Facebook-style cover with the avatar overlapping it, the social quick-add icons (social-links.tsx), and a switch for the page's leading
+ * `social-links` element when it has one. Avatar and cover upload in place; the desktop intro sits under "Thêm tùy chọn".
  */
 export function ProfileHeader({
   draft,
@@ -47,35 +47,93 @@ export function ProfileHeader({
   const [more, setMore] = useState(false);
   const { profile } = draft;
   const avatar = imageSrc(profile.avatar);
+  const setAvatar = (url: string) =>
+    update((d) => {
+      d.profile.avatar = url || undefined;
+    });
+  const upload = useImageUpload(setAvatar, "Ảnh đại diện");
+  const cover = imageSrc(profile.cover);
+  const setCover = (url: string) =>
+    update((d) => {
+      d.profile.cover = url || undefined;
+    });
+  const coverUpload = useImageUpload(setCover, "Ảnh bìa");
   return (
     <section
       aria-label="Hồ sơ"
       onFocus={onFocus}
-      className="grid gap-3 rounded-lg bg-card p-4 shadow-soft"
+      className="grid gap-3 overflow-hidden rounded-lg bg-card pb-4 shadow-soft"
     >
-      <div className="flex items-start gap-4">
+      {/* Facebook-style cover: the avatar below overlaps its bottom-left edge. */}
+      <div
+        data-testid="profile-cover"
+        className="relative h-28 bg-linear-to-br from-muted to-muted/40 sm:h-36"
+      >
+        {cover && (
+          /* eslint-disable-next-line @next/next/no-img-element -- user images come from many hosts. */
+          <img alt="" src={cover} className="size-full object-cover" />
+        )}
+        {coverUpload.canUpload && (
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={coverUpload.uploading}
+            onClick={() => coverUpload.file.current?.click()}
+            className="absolute right-3 bottom-3 bg-background/85 shadow-soft backdrop-blur-sm hover:bg-background"
+          >
+            {coverUpload.uploading ? (
+              <LoaderCircle className="animate-spin" />
+            ) : (
+              <Camera />
+            )}
+            {coverUpload.uploading
+              ? "Đang tải…"
+              : cover
+                ? "Đổi ảnh bìa"
+                : "Thêm ảnh bìa"}
+          </Button>
+        )}
+        {coverUpload.picker}
+      </div>
+      <div className="flex flex-col gap-3 px-4 sm:flex-row sm:items-start sm:gap-4">
         <button
           type="button"
-          aria-label="Sửa ảnh đại diện"
-          aria-expanded={more}
-          aria-controls="profile-more"
-          onClick={() => setMore(true)}
-          className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-full bg-muted text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:size-20"
+          aria-label="Tải ảnh đại diện"
+          // Viewers can't upload: the avatar is just a picture for them.
+          disabled={!upload.canUpload || upload.uploading}
+          onClick={() => upload.file.current?.click()}
+          className="group relative -mt-14 grid size-24 shrink-0 place-items-center overflow-hidden rounded-full bg-muted text-muted-foreground ring-4 ring-card outline-none focus-visible:ring-ring/50 sm:-mt-20 sm:size-32"
         >
           {avatar ? (
             /* eslint-disable-next-line @next/next/no-img-element -- user images come from many hosts. */
             <img alt="" src={avatar} className="size-full object-cover" />
           ) : (
-            <UserRound className="size-8" />
+            <UserRound className="size-10 sm:size-12" />
+          )}
+          {upload.canUpload && (
+            <span
+              aria-hidden
+              data-visible={upload.uploading || undefined}
+              className="absolute inset-0 grid place-content-center justify-items-center gap-0.5 bg-black/55 text-2xs font-medium text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 data-visible:opacity-100"
+            >
+              {upload.uploading ? (
+                <LoaderCircle className="size-5 animate-spin" />
+              ) : (
+                <Camera className="size-5" />
+              )}
+              {upload.uploading ? "Đang tải…" : "Tải ảnh"}
+            </span>
           )}
         </button>
-        <div className="grid min-w-0 flex-1 gap-1">
+        {upload.picker}
+        <div className="grid min-w-0 flex-1 gap-2 sm:pt-2">
           <InlineEdit
             id="profile-title"
             label="Tên"
             value={profile.title}
             placeholder="Thêm tên"
-            className="text-lg font-semibold tracking-tight"
+            className="text-2xl font-semibold tracking-tight"
             onCommit={(value) =>
               update((d) => {
                 d.profile.title = value;
@@ -97,14 +155,12 @@ export function ProfileHeader({
           <div className="mt-1 flex flex-wrap items-center gap-2">
             <SocialQuickAdd draft={draft} update={update} locked={locked} />
             {social && (
-              <label className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
-                Hiện biểu tượng
-                <Switch
-                  checked={social.visible}
-                  onCheckedChange={onToggleSocial}
-                  aria-label="Hiện/Ẩn Mạng xã hội"
-                />
-              </label>
+              <Switch
+                className="ml-auto"
+                checked={social.visible}
+                onCheckedChange={onToggleSocial}
+                aria-label="Hiện/Ẩn Mạng xã hội"
+              />
             )}
           </div>
         </div>
@@ -112,7 +168,7 @@ export function ProfileHeader({
       <Button
         variant="ghost"
         size="sm"
-        className="justify-self-start text-muted-foreground"
+        className="mx-4 justify-self-start text-muted-foreground"
         aria-expanded={more}
         aria-controls="profile-more"
         onClick={() => setMore(!more)}
@@ -121,31 +177,8 @@ export function ProfileHeader({
         Thêm tùy chọn
       </Button>
       {more && (
-        <div
-          id="profile-more"
-          className="grid gap-3 border-t pt-3 sm:grid-cols-2"
-        >
-          <ImageField
-            id="profile-avatar"
-            label="Ảnh đại diện"
-            value={profile.avatar ?? ""}
-            onChange={(url) =>
-              update((d) => {
-                d.profile.avatar = url || undefined;
-              })
-            }
-          />
-          <ImageField
-            id="profile-cover"
-            label="Ảnh bìa"
-            value={profile.cover ?? ""}
-            onChange={(url) =>
-              update((d) => {
-                d.profile.cover = url || undefined;
-              })
-            }
-          />
-          <div className="grid gap-1.5 sm:col-span-2">
+        <div id="profile-more" className="mx-4 grid gap-3 border-t pt-3">
+          <div className="grid gap-1.5">
             <Label htmlFor="profile-about">
               Giới thiệu (chỉ hiện trên desktop)
             </Label>

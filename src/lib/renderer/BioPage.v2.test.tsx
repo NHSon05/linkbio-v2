@@ -523,6 +523,31 @@ describe("BioPage header layouts (Thiết kế header)", () => {
     expect(none).toContain("bg-linear-to-br");
   });
 
+  it("cards look with a cover keeps the avatar, overlapping the cover", () => {
+    const page = (profile: object) =>
+      header(
+        html(
+          v2([el("el-profile", "profile")], {
+            styleId: "light", // look: "cards"
+            profile: {
+              title: "Son",
+              cover: "https://cdn.example.com/c.png",
+              ...profile,
+            },
+          }),
+        ),
+      );
+    const both = page({ avatar: "https://cdn.example.com/a.png" });
+    expect(both).toContain('src="https://cdn.example.com/c.png"');
+    expect(both).toMatch(
+      /<img[^>]*src="https:\/\/cdn\.example\.com\/a\.png"[^>]*-mt-28/,
+    );
+    // No avatar: the cover alone, with the name pulled up over it as before.
+    const coverOnly = page({});
+    expect(coverOnly).not.toContain("a.png");
+    expect(coverOnly).toContain("-mt-16");
+  });
+
   it("burst clips the avatar with the fixed polygon", () => {
     expect(header(html(withLayout("burst")))).toMatch(
       /<img[^>]*style="clip-path:polygon\(50\.00% 0\.00%,/,

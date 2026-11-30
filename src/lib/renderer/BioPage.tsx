@@ -939,15 +939,18 @@ function ProfileHeader({
       )}
       {!hero &&
         !burst &&
-        !(cards && cover) &&
+        // Cards with a cover: the avatar overlaps the cover's faded bottom (Facebook-style); no placeholder there.
+        !(cards && cover && !avatar) &&
         (avatar ? (
           <img
             alt=""
             src={avatar}
             className={
-              bento
-                ? "size-24 rounded-full object-cover shadow-soft ring-4 ring-white"
-                : "size-20 rounded-full object-cover"
+              cards && cover
+                ? "relative -mt-28 size-28 rounded-full object-cover shadow-soft ring-4 ring-white"
+                : bento
+                  ? "size-24 rounded-full object-cover shadow-soft ring-4 ring-white"
+                  : "size-20 rounded-full object-cover"
             }
           />
         ) : (
@@ -970,7 +973,7 @@ function ProfileHeader({
               : cards
                 ? cn(
                     "text-[2.75rem] leading-[1.05] font-bold tracking-tight",
-                    cover && "-mt-16",
+                    cover && !avatar && "-mt-16",
                   )
                 : bento
                   ? "mt-2 text-3xl font-bold tracking-tight"

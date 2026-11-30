@@ -17,7 +17,7 @@ import { BrandMark } from "@/components/brand-mark";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger } from "@/components/ui/select";
 import {
   Sidebar,
   SidebarContent,
@@ -34,6 +34,7 @@ import {
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { SiteSummary } from "@/lib/schemas/site";
 import { signOut } from "@/app/(auth)/login/actions";
+import { cn } from "@/lib/utils";
 import { workspaceUrl, type Section } from "@/lib/dashboard-url";
 
 export const sections = [
@@ -44,7 +45,7 @@ export const sections = [
     icon: Link2,
     keywords: "link in bio liên kết mạng xã hội hồ sơ bộ sưu tập cửa hàng sản phẩm affiliate",
   },
-  { id: "slug", title: "Slug", icon: LayoutTemplate, keywords: "template mẫu giao diện thiết kế" },
+  { id: "slug", title: "Design", icon: LayoutTemplate, keywords: "design slug template mẫu giao diện thiết kế" },
   { id: "website", title: "Website", icon: Globe2, keywords: "xem trang công khai" },
 ] as const;
 export { workspaceUrl, type Section };
@@ -56,6 +57,8 @@ type Props = {
   view: Section;
   saving: boolean;
   chooseSite: (slug: string) => boolean;
+  /** Top-bar "Tạo trang mới" (admins only); null hides it. */
+  createAction?: ReactNode;
   children: ReactNode;
 };
 
@@ -69,7 +72,7 @@ export function WorkspaceShell(props: Props) {
   );
 }
 
-function ShellContents({ email, sites, slug, view, saving, chooseSite, children }: Props) {
+function ShellContents({ email, sites, slug, view, saving, chooseSite, createAction, children }: Props) {
   const visible = sections;
   const { setOpenMobile } = useSidebar();
   const [open, setOpen] = useState(false);
@@ -150,7 +153,7 @@ function ShellContents({ email, sites, slug, view, saving, chooseSite, children 
               <UserRound size={16} />
             </span>
             <div className="min-w-0">
-              <div className="text-xs font-medium">Tài khoản của bạn</div>
+              <div className="text-sm font-medium">Tài khoản của bạn</div>
               <div className="truncate text-xs text-muted-foreground" title={email}>
                 {email}
               </div>
@@ -179,24 +182,54 @@ function ShellContents({ email, sites, slug, view, saving, chooseSite, children 
               ⌘ K
             </kbd>
           </Button>
+          <div className="ml-auto flex min-w-0 items-center gap-2">
+          {createAction}
           {current && (
             <Select value={slug} disabled={saving} onValueChange={chooseSite}>
               <SelectTrigger
                 aria-label="Chọn slug"
-                className="ml-auto max-w-[39%] gap-2 rounded-full bg-muted px-3"
+                className="h-11! max-w-48 gap-2 rounded-full bg-muted px-4 sm:max-w-64"
               >
                 <span className="size-2 shrink-0 rounded-full bg-brand" />
                 <span className="truncate">/{slug}</span>
               </SelectTrigger>
-              <SelectContent>
-                {sites.map((site) => (
-                  <SelectItem key={site.slug} value={site.slug}>
-                    {site.title} · /{site.slug}
-                  </SelectItem>
-                ))}
+              {/* Popper, not item-aligned: the trigger sits at the right edge, and item-aligned pushed the list over the logo. */}
+              <SelectContent position="popper" align="end" className="w-72 max-w-[calc(100vw-2rem)] rounded-lg p-1.5">
+                <SelectGroup>
+                  <SelectLabel className="px-2.5 pt-1.5 pb-1 text-xs font-medium text-muted-foreground">
+                    Trang của bạn
+                  </SelectLabel>
+                  {sites.map((site) => (
+                    <SelectItem
+                      key={site.slug}
+                      value={site.slug}
+                      className="gap-3 rounded-lg py-2 pr-9 pl-2 data-[state=checked]:bg-muted/60"
+                    >
+                      <span
+                        aria-hidden
+                        className="grid size-8 shrink-0 place-items-center rounded-md bg-accent text-sm font-semibold text-accent-foreground"
+                      >
+                        {(site.title.trim() || site.slug).charAt(0).toUpperCase()}
+                      </span>
+                      <span className="grid min-w-0 text-left">
+                        <span className="truncate text-sm font-medium">{site.title || site.slug}</span>
+                        <span className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
+                          <span
+                            className={cn(
+                              "size-1.5 shrink-0 rounded-full",
+                              site.publishedSlug ? "bg-brand" : "bg-muted-foreground/40",
+                            )}
+                          />
+                          /{site.slug} · {site.publishedSlug ? "Đã xuất bản" : "Bản nháp"}
+                        </span>
+                      </span>
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
               </SelectContent>
             </Select>
           )}
+          </div>
         </header>
         <div className="mx-auto w-full max-w-[1560px] px-4 py-7 sm:px-7 lg:px-9 lg:py-9">{children}</div>
       </SidebarInset>
@@ -250,7 +283,7 @@ function ShellContents({ email, sites, slug, view, saving, chooseSite, children 
                 </span>
               </Button>
             ))}
-            {!matches.length && !siteMatches.length && <p className="p-3 text-sm">Không tìm thấy kết quả.</p>}
+            {!matches.length && !siteMatches.length && <p className="p-3 text-sm text-muted-foreground">Không tìm thấy kết quả.</p>}
           </div>
         </DialogContent>
       </Dialog>

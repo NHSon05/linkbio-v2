@@ -153,13 +153,6 @@ export function elementLabel(el: Element): string {
 const collectionName = (c: Collection) =>
   `bộ sưu tập “${c.props.title?.trim() || "chưa đặt tên"}”`;
 
-const typeLabel = (el: Element) =>
-  el.type === "legacy"
-    ? "Khối cũ"
-    : el.type === "collection"
-      ? "Bộ sưu tập"
-      : ELEMENTS[el.type].label;
-
 /** Edits element `id` wherever it is (collection children included) in the draft. */
 const editElement = <T extends Element = Editable>(
   update: UpdateDraft,
@@ -446,7 +439,7 @@ export function ElementList({
         <Button
           variant="secondary"
           size="lg"
-          className="w-full rounded-full text-base"
+          className="w-full text-base"
           disabled={locked || countElements(list) >= MAX_ELEMENTS}
           onClick={addNewCollection}
         >
@@ -537,7 +530,9 @@ function EmptyState() {
           </g>
         ))}
       </svg>
-      <p className="font-semibold">Chưa có liên kết nào</p>
+      <p className="text-base font-semibold tracking-tight">
+        Chưa có liên kết nào
+      </p>
       <p className="max-w-64 text-sm text-muted-foreground">
         Cho mọi người biết bạn là ai. Thêm liên kết để bắt đầu.
       </p>
@@ -632,7 +627,7 @@ function CollectionCard({
             !el.visible && "opacity-60",
           )}
         >
-          <span className="text-[10px] tracking-[0.08em] text-muted-foreground uppercase">
+          <span className="text-2xs tracking-wide text-muted-foreground uppercase">
             Bộ sưu tập · {el.children.length} phần tử
             {!el.visible && " · đang ẩn"}
           </span>
@@ -642,7 +637,7 @@ function CollectionCard({
             value={el.props.title ?? ""}
             placeholder="Thêm tiêu đề bộ sưu tập"
             startEditing={fresh}
-            className="font-semibold"
+            className="text-sm font-medium"
             onCommit={(value) =>
               edit((c) => {
                 c.props.title = value;
@@ -748,7 +743,7 @@ function CollectionCard({
           {picker(
             <Button
               variant="secondary"
-              className="w-full rounded-full"
+              className="w-full"
               aria-label={`Thêm vào ${name}`}
               disabled={locked}
             >
@@ -817,7 +812,7 @@ function AddPicker({
           <Button
             ref={buttonRef}
             size="lg"
-            className="w-full rounded-full text-base"
+            className="w-full text-base"
             disabled={disabled}
           >
             <Plus />
@@ -864,8 +859,9 @@ function AddPicker({
             return (
               <li key={type}>
                 {/* aria-disabled, not disabled: keyboard and screen-reader users can still reach the reason. */}
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
                   aria-label={ELEMENTS[type].label}
                   aria-describedby={`pick-${type}`}
                   aria-disabled={reason ? true : undefined}
@@ -874,16 +870,18 @@ function AddPicker({
                     picked.current = onPick(type);
                     setOpen(false);
                   }}
-                  className="grid w-full gap-0.5 rounded-lg p-2.5 text-left outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-transparent"
+                  className="grid h-auto w-full justify-normal justify-items-start gap-0.5 rounded-lg p-2.5 text-left font-normal whitespace-normal aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-transparent"
                 >
-                  <span className="font-medium">{ELEMENTS[type].label}</span>
+                  <span className="text-sm font-medium">
+                    {ELEMENTS[type].label}
+                  </span>
                   <span
                     id={`pick-${type}`}
                     className="text-xs text-muted-foreground"
                   >
                     {reason ?? ELEMENTS[type].summary}
                   </span>
-                </button>
+                </Button>
               </li>
             );
           })}
@@ -917,13 +915,10 @@ function ElementCard({
   selected,
   expanded,
   fresh,
-  first,
-  last,
   parent,
   targets,
   onSelect,
   onExpand,
-  onMove,
   onVisible,
   onRemove,
   onMoveInto,
@@ -993,10 +988,6 @@ function ElementCard({
             !el.visible && !legacy && "opacity-60",
           )}
         >
-          <span className="text-[10px] tracking-[0.08em] text-muted-foreground uppercase">
-            {typeLabel(el)}
-            {!el.visible && !legacy && " · đang ẩn"}
-          </span>
           {title ? (
             <InlineEdit
               id={`el-${el.id}-${title.key}`}
@@ -1005,11 +996,11 @@ function ElementCard({
               placeholder={`Thêm ${title.label.toLocaleLowerCase("vi")}`}
               multiline={title.kind === "textarea"}
               startEditing={fresh}
-              className="font-semibold"
+              className="text-sm font-medium"
               onCommit={(value) => setProp(update, el.id, title.key, value)}
             />
           ) : (
-            <span className="truncate font-semibold">{label}</span>
+            <span className="truncate text-sm font-medium">{label}</span>
           )}
           {url && (
             <InlineEdit
@@ -1039,11 +1030,11 @@ function ElementCard({
           />
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-0.5 px-2 pb-2 sm:pl-10">
+      <div className="flex flex-wrap items-center gap-0.5 px-2 pb-1.5 sm:pl-10">
         {!legacy && (
           <Button
             variant="ghost"
-            size="sm"
+            size="xs"
             className="text-muted-foreground"
             aria-expanded={expanded}
             aria-controls={`el-${el.id}-more`}
@@ -1053,32 +1044,12 @@ function ElementCard({
             Thêm tùy chọn
           </Button>
         )}
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="text-muted-foreground"
-          disabled={first}
-          onClick={() => onMove(-1)}
-          aria-label={`Đưa ${label} lên`}
-        >
-          <ArrowUp />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="text-muted-foreground"
-          disabled={last}
-          onClick={() => onMove(1)}
-          aria-label={`Đưa ${label} xuống`}
-        >
-          <ArrowDown />
-        </Button>
         {!!targets.length && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
-                size="sm"
+                size="xs"
                 className="text-muted-foreground"
                 aria-label={`Chuyển ${label} vào bộ sưu tập…`}
               >
@@ -1100,7 +1071,7 @@ function ElementCard({
         {onTakeOut && (
           <Button
             variant="ghost"
-            size="sm"
+            size="xs"
             className="text-muted-foreground"
             onClick={onTakeOut}
             aria-label={`Đưa ${label} ra ngoài ${parent ? collectionName(parent) : "bộ sưu tập"}`}
@@ -1111,7 +1082,7 @@ function ElementCard({
         )}
         <Button
           variant="ghost"
-          size="icon-sm"
+          size="icon-xs"
           className="ml-auto text-muted-foreground hover:text-destructive"
           onClick={onRemove}
           aria-label={`Xóa ${label}`}
@@ -1122,7 +1093,7 @@ function ElementCard({
       {expanded && !legacy && (
         <div
           id={`el-${el.id}-more`}
-          className="grid gap-3 border-t px-3 pt-3 pb-4"
+          className="grid gap-4 border-t px-3 pt-3 pb-4"
         >
           <ElementFields
             el={el}
@@ -1230,7 +1201,7 @@ function Field({
   const text = typeof value === "string" ? value : "";
   if (field.kind === "toggle")
     return (
-      <label className="flex items-center gap-2 text-sm">
+      <Label className="font-normal">
         <input
           id={id}
           type="checkbox"
@@ -1239,7 +1210,7 @@ function Field({
           onChange={(e) => onChange(e.target.checked || undefined)}
         />
         {field.label}
-      </label>
+      </Label>
     );
   if (field.kind === "select")
     return (

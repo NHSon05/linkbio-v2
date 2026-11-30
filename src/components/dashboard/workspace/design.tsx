@@ -165,14 +165,15 @@ export function Design({
   const row = (id: ScreenId) => {
     const { label, value, tile } = rows[id];
     return (
-      <button
+      <Button
         key={id}
         ref={(el) => {
           rowRefs.current[id] = el;
         }}
         type="button"
+        variant="outline"
         onClick={() => setOpen(id)}
-        className="flex w-full items-center gap-3 rounded-lg border bg-card p-2.5 text-left text-sm outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+        className="h-auto w-full justify-start gap-3 rounded-lg bg-card p-2.5 text-left font-normal hover:bg-muted/50"
       >
         <span
           aria-hidden
@@ -180,15 +181,17 @@ export function Design({
         >
           {tile}
         </span>
-        <span className="flex-1 font-medium">{label}</span>
+        <span className="flex-1 text-sm font-medium">{label}</span>
         {value && (
-          <span className="truncate text-muted-foreground">{value}</span>
+          <span className="truncate text-xs text-muted-foreground">
+            {value}
+          </span>
         )}
         <ChevronRight
           aria-hidden
           className="size-4 shrink-0 text-muted-foreground"
         />
-      </button>
+      </Button>
     );
   };
 
@@ -217,7 +220,7 @@ export function Design({
             <h3
               ref={heading}
               tabIndex={-1}
-              className="text-base font-semibold outline-none"
+              className="text-base font-semibold tracking-tight outline-none"
             >
               {label}
             </h3>
@@ -230,7 +233,7 @@ export function Design({
 
   return (
     <Panel title="Giao diện">
-      <div className="grid gap-2.5">
+      <div className="grid gap-3">
         {row("theme")}
         <h3 className="mt-3 text-sm font-semibold">Tùy chỉnh</h3>
         {(

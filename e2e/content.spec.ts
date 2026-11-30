@@ -156,7 +156,7 @@ test("dashboard paths: old links redirect and sections keep the draft", async ({
   await setProfileName(page, "Unsaved Title");
   const unsaved = page.getByText("Có thay đổi chưa lưu");
   await expect(unsaved).toBeVisible();
-  await page.getByRole("link", { name: "Slug", exact: true }).click();
+  await page.getByRole("link", { name: "Design", exact: true }).click();
   await expect(page).toHaveURL(
     (url) => url.pathname === `/dashboard/${slug}/design`,
   );

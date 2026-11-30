@@ -12,18 +12,8 @@ import { MAX_IMAGE_BYTES } from "@/lib/media";
 /** V2-11d: false for viewers, so the upload button is hidden (uploadImage() checks the role again). */
 export const UploadAllowed = createContext(true);
 
-/** Ô đường dẫn ảnh kèm nút tải ảnh lên Storage (FE-05). */
-export function ImageField({
-  id,
-  label,
-  value,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  value: string;
-  onChange: (url: string) => void;
-}) {
+/** Upload a picked image to Storage (FE-05): `file` opens the picker, `picker` is its hidden input. */
+export function useImageUpload(onChange: (url: string) => void, label: string) {
   const file = useRef<HTMLInputElement>(null);
   const canUpload = use(UploadAllowed);
   const [uploading, startUpload] = useTransition();
@@ -42,6 +32,40 @@ export function ImageField({
       else onChange(result.url);
     });
   }
+
+  const picker = (
+    <input
+      ref={file}
+      type="file"
+      hidden
+      aria-label={`Tải ảnh cho ${label}`}
+      accept="image/webp,image/avif,image/png,image/jpeg"
+      onChange={(e) => {
+        const picked = e.target.files?.[0];
+        e.target.value = "";
+        if (picked) upload(picked);
+      }}
+    />
+  );
+  return { file, canUpload, uploading, picker };
+}
+
+/** Ô đường dẫn ảnh kèm nút tải ảnh lên Storage (FE-05). */
+export function ImageField({
+  id,
+  label,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (url: string) => void;
+}) {
+  const { file, canUpload, uploading, picker } = useImageUpload(
+    onChange,
+    label,
+  );
 
   return (
     <div className="grid gap-1.5">
@@ -65,18 +89,7 @@ export function ImageField({
             {uploading ? "Đang tải…" : "Tải ảnh"}
           </Button>
         )}
-        <input
-          ref={file}
-          type="file"
-          hidden
-          aria-label={`Tải ảnh cho ${label}`}
-          accept="image/webp,image/avif,image/png,image/jpeg"
-          onChange={(e) => {
-            const picked = e.target.files?.[0];
-            e.target.value = "";
-            if (picked) upload(picked);
-          }}
-        />
+        {picker}
       </div>
     </div>
   );

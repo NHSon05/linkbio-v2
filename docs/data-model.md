@@ -216,3 +216,130 @@ All checks stay inside one company. Cross-company access for Eosoft staff is **n
 ### `social_pages` link
 
 Staging placeholder: `linktree.social_pages (id uuid pk, company_id, name, linktree_id uuid references pages (id) on delete set null)`. Once Eosoft's DDL is confirmed, the real `social_pages` gets the same `linktree_id` column, and the placeholder is dropped.
+
+## v2 builder config (proposed, V2-52/V2-53)
+
+Contract: `ARCHITECTURE.md` §11a (presets, styles, element types, template mapping). This section gives the stored shape and the conversion rules. It stays a proposal until V2-53 lands.
+
+### Shape (`page_versions.config`, `schemaVersion: 2`)
+
+```jsonc
+{
+  "schemaVersion": 2,
+  "presetId": "video-led", // = key of the page's linktree.templates row; never changes (D4)
+  "styleId": "dark", // light | dark | bento
+  "style": { "accent": "#E6CA9A", "fontSize": "lg" }, // partial overrides, allowlist in §11a.2
+  "desktop": { "mode": "split", "columns": 2 }, // center | split | grid; columns 1–3
+  "profile": {
+    // page identity, unchanged from v1
+    "title": "Tech Review",
+    "subtitle": "…",
+    "about": "…",
+    "avatar": "https://…",
+    "cover": "https://…",
+    "socials": [{ "type": "tiktok", "url": "https://…" }],
+  },
+  "elements": [
+    {
+      "id": "el-profile",
+      "type": "profile",
+      "props": {},
+      "styles": {},
+      "visible": true,
+    },
+    {
+      "id": "el-socials",
+      "type": "social-links",
+      "props": {},
+      "styles": {},
+      "visible": true,
+    },
+    {
+      "id": "b-video",
+      "type": "video",
+      "props": { "title": "Video mới nhất", "url": "" },
+      "styles": {},
+      "visible": true,
+    },
+    {
+      "id": "b-card-1",
+      "type": "card",
+      "props": { "text": "Series", "subtext": "…" },
+      "styles": { "layout": "slide" },
+      "visible": true,
+    },
+  ],
+  "catalog": { "products": [], "collections": [], "categories": [] }, // unchanged, same path
+  "source": { "platform": "tiktok", "pageId": "…" }, // unchanged, optional
+  "nav": false, // unchanged, optional; no renderer reads it today
+}
+```
+
+- **`profile` stays top-level**, and the `profile`/`social-links` elements only place it. The title is needed even after the owner deletes the Profile element: dashboard lists (`summaryOf`), the category page header (`CategoryView`) and the Bento footer all read it.
+- **`catalog` stays at `config.catalog`.** The proxy reads `config->catalog->categories` in SQL (`src/lib/publishing/exists.ts`), so moving it would also break category routing.
+- **Elements:**
+  - `id` is 1–100 characters and unique within the page.
+  - `type` is one of the registry types (§11a.4).
+  - `props` is a strict Zod object per type. URLs go through `safeUrl` and video through `videoEmbed`.
+  - `styles` is limited to `layout` (`stack`/`list`/`grid`/`slide`, default `stack`), `bg`/`accent` (`#rrggbb`) and `radius` (0–40).
+  - `visible` defaults to `true`.
+  - No HTML, CSS or class names are allowed anywhere. Unknown types fail on save, and the renderer skips them on read, as v1 does.
+- **Removed from v1:** `template`, `theme` (folded into `style`), `layout`, `blocks`, and the block fields `hidden`, `pinned`, `score`, `publishedAt` and `size` (`isWide` is never called by the renderer).
+
+### Limits
+
+The `save_draft` cap stays: `octet_length(config::text) <= 524288` (512 KB), `PT400 INVALID_CONFIG`. Zod enforces these limits (proposed):
+
+| What                                | Limit                                                                                                       |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Elements per page                   | 100 (`profile`, `social-links`, `catalog`: at most 1 each)                                                  |
+| `carousel.items`, `profile.socials` | 20 each                                                                                                     |
+| `text` element body                 | 2,000 characters                                                                                            |
+| Other strings / URLs                | 300 characters / 2,048 characters                                                                           |
+| `catalog.products`                  | 500 (new). Today it has no cap, and it's the real risk to the 512 KB limit (categories are already capped). |
+
+At about 2 KB per element, 100 elements is about 200 KB, which leaves room for the catalog.
+
+### v1 → v2 conversion (`fromV1(config)`, pure and deterministic)
+
+1. **Template:** `tpl = V1_TEMPLATES[config.template] ?? V1_TEMPLATES.classic`. These are frozen copies of today's 4 manifests. `presetId`, `styleId` and `desktop` come from the table in `ARCHITECTURE.md` §11a.5. `split` becomes `center` when the hero region renders nothing.
+2. **Style:**
+   - Start from the template's `themeDefaults` + `look`. Keep only the keys whose value differs from `STYLES[styleId]`.
+   - Then apply the non-empty `config.theme` values (skip `""` and null, as `themeOf` does).
+   - Invalid values are dropped, so the template value applies. Examples: a non-hex `bg`, or `radius` outside 0–40 (`radius` strings are converted with `Number`).
+3. **Elements, in this order:**
+   1. `profile` (`el-profile`), then `social-links` (`el-socials`). Both get a suffix if a v1 block already uses that id.
+   2. Region by region, **hero, then main, then footer**. Each region's ids come from `layoutOf` (a config without regions puts everything in `main`). When v1 ranks the region (`rankOf`), `sortBlocks` runs **once**, which freezes the order visitors see today. The `pinned`/`score`/`publishedAt` fields are then dropped.
+   3. Each block is mapped with §11a.4. `visible` is true only if v1 renders the block today: listed in `regionBlocks` (not `hidden`, allowed by `allow`, within `max`) and a type the renderer draws. Hidden blocks stay in their position.
+   4. `styles.layout`: hero and footer blocks get `stack`. Main blocks get `list`/`grid`/`slide` from `variantOf` (`grid-2` becomes `grid`, `carousel` becomes `slide`).
+   5. A Bento hero block gets `props.featured = true`.
+   6. After main, a `catalog` element (`el-catalog`) is inserted if v1 renders the category chips (categories exist and no category-grouped shop block is shown).
+   7. Blocks that are in `blocks[]` but in no region are appended at the end with `visible: false`.
+   8. A block id placed twice gets `-2` on its second placement.
+4. **Ids:** v1 block ids are kept, so `page_events.block_id` analytics continue. Same input, same output: no random ids.
+5. **Copied unchanged:** `profile`, `catalog`, `source`, `nav`.
+
+Tests (V2-53): every starter in the migrations (`site.test.ts` already parses them), the fixtures in `BioPage.test.tsx`, and a Staging export. The tests must show the same visible text, link targets and `data-block-id` set before and after conversion.
+
+### Where conversion runs: on read (recommended)
+
+| Option                                                                                                                                                                                             | For                                                                                                                                                                                                                                                                                   | Against                                                                                                                                                                                                                                                                                                                                                            |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **On read**: `siteFromConfig` calls `fromV1` when `schemaVersion` is missing or 1, then parses v2. This is equivalent to a Zod preprocess, but explicit because `fromV1` needs the v1 parse first. | All reads already pass through `siteFromConfig` (drafts in `pages.ts`, live pages in `published.ts`). Published snapshots stay byte-for-byte immutable, and the `forbid_update` trigger stays. The logic is TypeScript, tested with Vitest next to the renderer. Rollback = redeploy. | The v1 schema, `sortBlocks`/`regionBlocks` and the 4 frozen manifests stay in the code until no version pointer references a v1 config. Small CPU cost, and only on a cache miss (pages are `'use cache'`).                                                                                                                                                        |
+| SQL migration                                                                                                                                                                                      | v1 code can be deleted at once                                                                                                                                                                                                                                                        | Rewriting `page_versions` breaks snapshot immutability and the update trigger. The alternative is to insert new v2 versions and repoint `live_version_id`, which publishes a snapshot nobody reviewed and bumps revisions under open editors (`REVISION_CONFLICT`). It also means rewriting the ranking, theme and allow/max logic in plpgsql, untested by Vitest. |
+
+Drafts upgrade on their first save, because the app only writes v2. Live pages upgrade at their next publish. A read-only report (`supabase/reports/`) can show when v1 support may be removed: no `draft_version_id`/`live_version_id` that points at `schema_version = 1`.
+
+**SQL changes V2-53 still needs:**
+
+- `save_draft` accepts `schemaVersion` 1 or 2. This ships before the app writes v2, so an older deploy keeps working. Later it accepts 2 only.
+- For v2, `save_draft` stores the config's `schema_version` (today it is hard-coded to 1). It checks `presetId` against the page's preset instead of looking up `template`, and it keeps the 512 KB cap.
+- `create_page` gets the fresh-id copy from §11a.1.
+- `templates` rows change as described in §11a.1.
+- `get_published_page`, RLS and the proxy query are unchanged.
+
+### Open questions (1–2 block V2-53; 3 blocks V2-59/V2-61 only)
+
+1. **Library list.** Can `card` and `subscribe` join the 12 proposed elements (14 types)? Without them, every starter, every Bento page and the cards floating bar lose content, or need a lossy split into Text + Image + Button.
+2. **Staging data audit before the conversion is frozen.** Run read-only counts of `config->>'template'` and of `blocks[*].type` across all draft and live versions, plus any non-hex `theme.bg`/`theme.accent`. The answer decides whether the "hidden" mapping for `hero-video`/`carousel`/`products`/`release`/`events` and the "drop unknown types" rule are enough, or whether a real type needs a renderer first.
+3. **Style switch resets colour/font/radius overrides** (§11a.2). Confirm this is acceptable to the mentor, because it changes appearance values, not content. The alternative is to keep overrides, so switching style can look like it did nothing on converted Shop grid pages.

@@ -7,7 +7,8 @@ import { MAX_IMAGE_BYTES, sniffImage } from "@/lib/media";
 import { atLeast, getMembership } from "@/lib/pages";
 import { pageTag, pathTag } from "@/lib/publishing/published";
 import { createRateLimiter } from "@/lib/rate-limit";
-import { PageConfigSchema, type Site } from "@/lib/schemas/site";
+import { draftProblem } from "@/lib/elements/list";
+import { PageConfigV2Schema } from "@/lib/schemas/page-v2";
 import {
   GLOBAL_SLUG,
   isValidGlobalSlug,
@@ -79,23 +80,24 @@ export async function createPage(
 export type SaveDraftResult =
   { revision: number } | { error: string; conflict?: boolean };
 
-/** FE-04: append a draft version if nobody saved since `expectedRevision`. */
+/** FE-04/V2-57: append a v2 draft version if nobody saved since `expectedRevision`. */
 export async function saveDraft(
   pageId: string,
   expectedRevision: number,
-  site: Site,
+  draft: unknown,
 ): Promise<SaveDraftResult> {
-  const config = PageConfigSchema.safeParse(site);
-  if (!config.success)
-    return {
-      error: "Dữ liệu trang không hợp lệ: " + config.error.issues[0].message,
-    };
+  if (!PAGE_ID.test(String(pageId)) || !Number.isInteger(expectedRevision))
+    return { error: "Không tìm thấy trang." };
+  // Same validation as the public read path; save_draft() checks the role, page ownership and presetId (D4).
+  const problem = draftProblem(draft);
+  if (problem) return { error: problem };
+  const config = PageConfigV2Schema.parse(draft);
 
   const supabase = await createSessionClient();
   const { data, error, status } = await supabase.rpc("save_draft", {
     p_page_id: pageId,
     p_expected_revision: expectedRevision,
-    p_config: config.data,
+    p_config: config,
   });
   if (error) {
     if (status === 409) {

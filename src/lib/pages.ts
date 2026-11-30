@@ -1,14 +1,14 @@
 import "server-only";
 import { createSessionClient } from "@/lib/auth";
 import { fillDays, type TrafficDay } from "@/lib/analytics";
-import { siteFromConfig, type Site } from "@/lib/schemas/site";
+import { pageViewFromConfig, type PageView } from "@/lib/schemas/to-v2";
 
-/** A page with its current draft, as the dashboard edits it, and the live version visitors see. */
+/** A page with its current draft as a v2 config (V2-57, v1 converted on read), and the live version visitors see. */
 export type PageDraft = {
   id: string;
   revision: number;
-  site: Site;
-  live: { revision: number; site: Site } | null;
+  site: PageView;
+  live: { revision: number; site: PageView } | null;
 };
 
 /** V2-11a role matrix, low to high (data-model.md). */
@@ -75,7 +75,7 @@ export async function listPageDrafts(): Promise<PageDraft[]> {
         site:
           parseOrNull(version.config, page.slug) ??
           liveSite ??
-          siteFromConfig(BROKEN_DRAFT, page.slug),
+          pageViewFromConfig(BROKEN_DRAFT, page.slug),
         live:
           live && liveSite
             ? { revision: Number(live.revision), site: liveSite }
@@ -91,9 +91,9 @@ const BROKEN_DRAFT = {
   profile: { title: "Bản nháp lỗi, lưu lại để sửa" },
 };
 
-function parseOrNull(config: unknown, slug: string): Site | null {
+function parseOrNull(config: unknown, slug: string): PageView | null {
   try {
-    return siteFromConfig(config, slug);
+    return pageViewFromConfig(config, slug);
   } catch (err) {
     console.error("Stored page config is invalid", slug, err);
     return null;

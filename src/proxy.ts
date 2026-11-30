@@ -13,9 +13,10 @@ export async function proxy(request: NextRequest) {
   // Các callback tự xử lý xác thực và phiên đăng nhập.
   if (pathname === EMAIL_CONFIRM_PATH) return NextResponse.next({ headers: AUTH_LINK_HEADERS });
   if (authCallbacks.has(pathname)) return NextResponse.next();
-  // The dashboard moved from /?tab=…&slug=… to /dashboard/{slug}/{view}; old links and bookmarks follow.
+  // The dashboard moved from /?tab=…&slug=… to /dashboard/{slug}/{view}; old links follow.
+  // 307, not 308: browsers cache 308s, which would block ever using / for a landing page.
   if (pathname === "/")
-    return NextResponse.redirect(new URL(legacyDashboardUrl(request.nextUrl.searchParams), request.url), 308);
+    return NextResponse.redirect(new URL(legacyDashboardUrl(request.nextUrl.searchParams), request.url), 307);
   // Anonymous tracking beacons never use the session; skip the auth check for them.
   if (pathname === "/api/v1/events") return NextResponse.next();
   // Missing public pages must answer 404 here: the page itself streams, which fixes the status at 200.

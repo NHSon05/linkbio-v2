@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { Copy, Link2, Eye, EyeOff, Pencil, Plus, ShoppingBag, Trash2 } from "lucide-react";
 import { ProductSchema, type Product } from "@/lib/schemas/site";
 import { addElement } from "@/lib/elements/list";
+import { flatElements } from "@/lib/schemas/page-v2";
 import type { PageView } from "@/lib/schemas/to-v2";
 import { ImageField } from "./image-field";
 import { assignProduct, catalogFor, CategoryChecks, CategoryManager, removeProduct } from "./categories";
@@ -46,7 +47,7 @@ export function ProductThumb({ product, landingUrl }: { product: Product; landin
   );
 }
 
-function attachProduct(site: PageView, product: Product, collectionId: string) {
+export function attachProduct(site: PageView, product: Product, collectionId: string) {
   const catalog = structuredClone(catalogFor(site));
   site.catalog = catalog;
   const index = catalog.products.findIndex((p) => p.id === product.id);
@@ -62,7 +63,8 @@ function attachProduct(site: PageView, product: Product, collectionId: string) {
   }
   collection.items.unshift(product.id);
   // The first product also adds a product grid at the end, so it shows on the page.
-  if (!site.elements.some((el) => el.type === "product-grid")) {
+  // The grid may sit inside a collection: look at children too, or every product adds another grid.
+  if (!flatElements(site.elements).some((el) => el.type === "product-grid")) {
     const { list, id } = addElement(site.elements, "product-grid");
     site.elements = list.map((el) =>
       el.id === id && el.type === "product-grid" ? { ...el, props: { title: "Sản phẩm affiliate" } } : el,

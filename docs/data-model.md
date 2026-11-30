@@ -300,6 +300,16 @@ The `save_draft` cap stays: `octet_length(config::text) <= 524288` (512 KB), `PT
 
 At about 2 KB per element, 100 elements is about 200 KB, which leaves room for the catalog.
 
+### Additions after V2-53 (implemented 2026-11-30, no migration)
+
+All validated by Zod in `src/lib/schemas/page-v2.ts`; `save_draft` only checks size and preset, so none needed SQL.
+
+- **`collection` element:** `props: { title (≤300), layout: list | grid | carousel | showcase }` and `children: Element[]`, one level only. Children may not be `collection`, `profile`, `social-links` or `legacy`. The 100-element cap, unique ids and the one-per-page types (`catalog`, …) count children.
+- **Element ids:** 1–100 characters, no control characters (`\u0000-\u001F`, `\u007F`); the editor reserves them for drop-zone ids. v1 ids with them convert to a generated `el-block…` id.
+- **`profile.props.headerLayout`:** `classic | hero | burst` (missing = classic).
+- **`socials`:** `mailto:` is allowed only on `type: "email"` (one strict address, no query); every other link stays `http(s)` or a same-site path.
+- **`style` overrides:** `buttonStyle` (`solid | glass | outline`), `buttonShadow` (`none | soft | strong | hard`), `buttonText`, `text`, `title` (`#rrggbb`), `titleFont` (one of `FONTS`). Missing = the previous look (text colours still derived from the background). A theme switch clears them with the other style-owned keys.
+
 ### v1 → v2 conversion (`fromV1(config)`, pure and deterministic)
 
 1. **Template:** `tpl = V1_TEMPLATES[config.template] ?? V1_TEMPLATES.classic`. These are frozen copies of today's 4 manifests. `presetId`, `styleId` and `desktop` come from the table in `ARCHITECTURE.md` §11a.5. `split` becomes `center` when the hero region renders nothing.

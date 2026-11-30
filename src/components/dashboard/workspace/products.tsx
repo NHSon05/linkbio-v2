@@ -2,10 +2,11 @@
 
 import { useState, type FormEvent } from "react";
 import { Copy, Link2, Eye, EyeOff, Pencil, Plus, ShoppingBag, Trash2 } from "lucide-react";
-import { layoutOf, ProductSchema, type Product, type Site } from "@/lib/schemas/site";
-import { catalogFor } from "@/templates/catalog";
+import { ProductSchema, type Product } from "@/lib/schemas/site";
+import { addElement } from "@/lib/elements/list";
+import type { PageView } from "@/lib/schemas/to-v2";
 import { ImageField } from "./image-field";
-import { assignProduct, CategoryChecks, CategoryManager, removeProduct } from "./categories";
+import { assignProduct, catalogFor, CategoryChecks, CategoryManager, removeProduct } from "./categories";
 import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -23,7 +24,8 @@ import {
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
-export type UpdateDraft = (change: (draft: Site) => void) => void;
+/** Applies an edit to a copy of the current v2 draft (editor.tsx). */
+export type UpdateDraft = (change: (draft: PageView) => void) => void;
 
 export function ProductThumb({ product, landingUrl }: { product: Product; landingUrl: string }) {
   let image: URL | undefined;
@@ -44,7 +46,7 @@ export function ProductThumb({ product, landingUrl }: { product: Product; landin
   );
 }
 
-function attachProduct(site: Site, product: Product, collectionId: string) {
+function attachProduct(site: PageView, product: Product, collectionId: string) {
   const catalog = structuredClone(catalogFor(site));
   site.catalog = catalog;
   const index = catalog.products.findIndex((p) => p.id === product.id);
@@ -59,11 +61,12 @@ function attachProduct(site: Site, product: Product, collectionId: string) {
     catalog.collections.push(collection);
   }
   collection.items.unshift(product.id);
-  if (!site.blocks.some((b) => b.type === "shop")) {
-    const id = crypto.randomUUID();
-    const layout = layoutOf(site);
-    site.blocks.push({ id, type: "shop", title: "Sản phẩm affiliate", collections: [collection.id] });
-    site.layout = { ...layout, main: { ...layout.main, blocks: [...layout.main.blocks, id] } };
+  // The first product also adds a product grid at the end, so it shows on the page.
+  if (!site.elements.some((el) => el.type === "product-grid")) {
+    const { list, id } = addElement(site.elements, "product-grid");
+    site.elements = list.map((el) =>
+      el.id === id && el.type === "product-grid" ? { ...el, props: { title: "Sản phẩm affiliate" } } : el,
+    );
   }
 }
 
@@ -73,7 +76,7 @@ export function ProductManager({
   locked,
   landingUrl,
 }: {
-  site: Site;
+  site: PageView;
   update: UpdateDraft;
   locked: boolean;
   landingUrl: string;

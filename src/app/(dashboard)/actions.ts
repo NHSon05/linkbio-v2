@@ -4,10 +4,12 @@ import { updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { createSessionClient, requireUser } from "@/lib/auth";
 import { MAX_IMAGE_BYTES, sniffImage } from "@/lib/media";
-import { atLeast, getMembership } from "@/lib/pages";
+import { atLeast, getMembership, readDraft } from "@/lib/pages";
 import { pageTag, pathTag } from "@/lib/publishing/published";
 import { createRateLimiter } from "@/lib/rate-limit";
-import { PageConfigSchema, type Site } from "@/lib/schemas/site";
+import { draftProblem } from "@/lib/elements/list";
+import { PageConfigV2Schema } from "@/lib/schemas/page-v2";
+import { toV2 } from "@/lib/schemas/to-v2";
 import {
   GLOBAL_SLUG,
   isValidGlobalSlug,
@@ -79,23 +81,24 @@ export async function createPage(
 export type SaveDraftResult =
   { revision: number } | { error: string; conflict?: boolean };
 
-/** FE-04: append a draft version if nobody saved since `expectedRevision`. */
+/** FE-04/V2-57: append a v2 draft version if nobody saved since `expectedRevision`. */
 export async function saveDraft(
   pageId: string,
   expectedRevision: number,
-  site: Site,
+  draft: unknown,
 ): Promise<SaveDraftResult> {
-  const config = PageConfigSchema.safeParse(site);
-  if (!config.success)
-    return {
-      error: "Dữ liệu trang không hợp lệ: " + config.error.issues[0].message,
-    };
+  if (!PAGE_ID.test(String(pageId)) || !Number.isInteger(expectedRevision))
+    return { error: "Không tìm thấy trang." };
+  // Same validation as the public read path; save_draft() checks the role, page ownership and presetId (D4).
+  const problem = draftProblem(draft);
+  if (problem) return { error: problem };
+  const config = PageConfigV2Schema.parse(draft);
 
   const supabase = await createSessionClient();
   const { data, error, status } = await supabase.rpc("save_draft", {
     p_page_id: pageId,
     p_expected_revision: expectedRevision,
-    p_config: config.data,
+    p_config: config,
   });
   if (error) {
     if (status === 409) {
@@ -110,8 +113,21 @@ export async function saveDraft(
     if (status === 403)
       return { error: error.message === "NO_COMPANY" ? NO_COMPANY : FORBIDDEN };
     if (status === 404) return { error: "Không tìm thấy trang." };
+    if (error.message === "INVALID_CONFIG")
+      return {
+        error:
+          "Máy chủ từ chối bản nháp (INVALID_CONFIG): sai mẫu/preset của trang, quá 512 KB, hoặc CSDL chưa chạy migration builder v2.",
+      };
+    if (error.message === "TEMPLATE_NOT_FOUND")
+      return {
+        error:
+          "Máy chủ từ chối bản nháp (TEMPLATE_NOT_FOUND): CSDL chưa hỗ trợ cấu hình v2. Cần chạy migration builder v2.",
+      };
     console.error("Save draft failed", error);
-    return { error: "Không lưu được bản nháp. Vui lòng thử lại." };
+    // Only the short code reaches the user, never the raw database message.
+    return {
+      error: `Không lưu được bản nháp (lỗi ${error.code || status}). Vui lòng thử lại.`,
+    };
   }
   return { revision: Number((data as { revision: number }[])[0].revision) };
 }
@@ -221,6 +237,29 @@ export async function publishPage(
   if (!PAGE_ID.test(String(pageId)) || !Number.isInteger(expectedRevision))
     return { error: "Không tìm thấy trang." };
   await requireUser();
+  // publish_page() doesn't validate the config: check the exact revision it would publish, with the same
+  // parse the public page uses, so a draft saved past the app's checks never goes live (and 404s).
+  let draft: Awaited<ReturnType<typeof readDraft>>;
+  try {
+    draft = await readDraft(pageId);
+  } catch (err) {
+    console.error("Publish check failed", err);
+    return { error: "Không xuất bản được. Vui lòng thử lại." };
+  }
+  if (!draft) return { error: "Không tìm thấy trang." };
+  if (draft.revision !== expectedRevision)
+    return {
+      conflict: true,
+      error: "Trang đã được lưu ở nơi khác. Tải lại trang trước khi xuất bản.",
+    };
+  try {
+    toV2(draft.config);
+  } catch {
+    return {
+      error:
+        "Bản nháp này không hợp lệ nên chưa thể xuất bản. Sửa và lưu lại bản nháp rồi thử lại.",
+    };
+  }
   const supabase = await createSessionClient();
   const { data, error, status } = await supabase
     .rpc("publish_page", {

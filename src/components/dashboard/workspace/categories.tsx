@@ -6,10 +6,9 @@ import {
   CATEGORY_SLUG,
   type Category,
   type ProductDb,
-  type Site,
+  type Site as V1Site,
   type Subcategory,
 } from "@/lib/schemas/site";
-import { catalogFor } from "@/templates/catalog";
 import { randomSuffix, slugify, withSuffix } from "@/lib/slug";
 import { Panel } from "@/components/dashboard/panel";
 import { Button } from "@/components/ui/button";
@@ -28,6 +27,12 @@ import type { UpdateDraft } from "./products";
 // ---------- Draft edits (V2-30c): each takes the draft Site, like attachProduct() in products.tsx ----------
 
 type Fields = { name: string; slug: string };
+/** The catalog part of a draft: the v2 editor draft (PageView) or a v1 Site. */
+type Site = Pick<V1Site, "catalog" | "slug">;
+
+/** Same as catalogFor() in src/templates/catalog.ts, for either draft shape. */
+export const catalogFor = (site: Site): ProductDb =>
+  site.catalog ?? { products: [], collections: [], categories: [] };
 
 function editable(site: Site) {
   const catalog = structuredClone(catalogFor(site));

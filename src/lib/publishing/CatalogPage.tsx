@@ -3,6 +3,7 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { BioPage } from "@/lib/renderer/BioPage";
 import { PageTracker } from "@/lib/publishing/PageTracker";
 import { getPublishedPage } from "@/lib/publishing/published";
+import { catalogSite } from "@/lib/schemas/to-v2";
 import { findCategory } from "@/templates/catalog";
 
 /**
@@ -25,7 +26,7 @@ export async function CatalogContent({
     permanentRedirect(
       [page.redirectTo, category, subcategory].filter(Boolean).join("/"),
     );
-  const match = findCategory(page.site, category, subcategory);
+  const match = findCategory(catalogSite(page.site), category, subcategory);
   if (!match) notFound();
   return (
     <main className="min-h-dvh">
@@ -43,7 +44,7 @@ export async function catalogMetadata(
 ): Promise<Metadata> {
   const page = await getPublishedPage(slug);
   if (!page || "redirectTo" in page) return {};
-  const match = findCategory(page.site, category, subcategory);
+  const match = findCategory(catalogSite(page.site), category, subcategory);
   if (!match) return {};
   const name = (match.subcategory ?? match.category).name;
   return { title: `${name} · ${page.site.profile.title}` };

@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { ArrowRight, Eye, MousePointer2, Percent, ShoppingBag, ChartNoAxesColumn } from "lucide-react";
-import { type Site } from "@/lib/schemas/site";
-import { catalogFor } from "@/templates/catalog";
+import type { PageView } from "@/lib/schemas/to-v2";
+import { catalogFor } from "./categories";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Segmented } from "@/components/dashboard/segmented";
@@ -59,9 +59,9 @@ export function HomeOverview({
   createPage,
   traffic: rows,
 }: {
-  site: Site;
+  site: PageView;
   sites: SiteSummary[];
-  drafts: Record<string, Site>;
+  drafts: Record<string, PageView>;
   landingUrl: string;
   /** The create form, or null when the role cannot create pages (V2-11d). */
   createPage: ReactNode;

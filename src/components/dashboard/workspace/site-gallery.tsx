@@ -3,7 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Pencil } from "lucide-react";
-import type { Site, SiteSummary } from "@/lib/schemas/site";
+import type { SiteSummary } from "@/lib/schemas/site";
+import type { PageView } from "@/lib/schemas/to-v2";
 import { templates } from "@/templates";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,8 +19,8 @@ export function SiteGallery({
   landingUrl,
 }: {
   sites: SiteSummary[];
-  drafts: Record<string, Site>;
-  active: Site;
+  drafts: Record<string, PageView>;
+  active: PageView;
   landingUrl: string;
 }) {
   const [desktop, setDesktop] = useState(false);
@@ -36,8 +37,9 @@ export function SiteGallery({
       <div className={desktop ? "grid gap-5" : "grid gap-5 lg:grid-cols-2 2xl:grid-cols-3"}>
         {ordered.slice(0, limit).map((s) => {
           const selected = s.slug === active.slug;
-          const id = selected ? active.template : s.template;
-          const tpl = templates[id] ?? templates.classic;
+          // summary.template is the v2 preset id; video-led is the v1 video-first template.
+          const id = selected ? active.presetId : s.template;
+          const preset = templates[id === "video-led" ? "video-first" : id]?.name ?? id;
           return (
             <Card key={s.slug} className="gap-5 rounded-[36px] p-5 sm:p-6">
               <div className="flex flex-wrap items-start justify-between gap-2">
@@ -47,7 +49,7 @@ export function SiteGallery({
                 </div>
                 <div className="flex flex-wrap gap-1">
                   {s.platform && <Badge variant="secondary">{s.platform}</Badge>}
-                  <Badge variant="secondary">{tpl.name}</Badge>
+                  <Badge variant="secondary">{preset}</Badge>
                 </div>
               </div>
               <div className="flex gap-2">

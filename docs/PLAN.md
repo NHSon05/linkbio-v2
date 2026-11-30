@@ -13,6 +13,7 @@ An Eosoft Linktree: companies sign in with their Eosoft identity, build Linktree
 | Public URL | System-wide `/{slug}`; suggested slug with random suffix when taken; editable; reserved names rejected; old `/{username}/{slug}` URLs redirect                                                                | Approved; rules pending (Q6)                 |
 | Tenancy    | Company is the tenant (one company per user; roles super_admin/owner/admin/editor/viewer); `pages` stays the Linktree table, gains `company_id`; our tables move to schema `linktree` to avoid Eosoft's names | Answered (Q4); data proposal awaits approval |
 | Templates  | JSON blocks + templates + one shared renderer; developers convert approved designs (`template-authoring.md`); no user HTML/JS/CSS; no GrapesJS                                                                | Approved                                     |
+| Builder    | Preset (initial layout, fixed after creation) + Style (tokens only) + free elements in one ordered list; flow Style → Preset; 5 presets, 3 styles; no auto-ranking (ARCHITECTURE §11a)                        | Approved 2026-11-30 (Sprint 10)              |
 | Rendering  | On-demand: cached per page (`'use cache'` + `cacheTag`), refreshed by `updateTag`; real 404 from the proxy                                                                                                    | Built                                        |
 | Identity   | Supabase Auth + Google, as Eosoft uses; current project = Staging, production = Eosoft's project; company-email allowlist later                                                                               | Answered (Q1–Q2)                             |
 | Catalog    | Source and depth                                                                                                                                                                                              | Pending (Q8)                                 |
@@ -26,6 +27,7 @@ An Eosoft Linktree: companies sign in with their Eosoft identity, build Linktree
 | 6      | Membership + global `/{slug}`                        | Two users cannot take the same slug; members edit per role; old URLs redirect; RLS suite green               | Q5–Q7                              |
 | 7      | SSO + Eosoft integration                             | Eosoft identity signs in; social page links to a Linktree; Eosoft-side changes show within the agreed window | Q1–Q5, Q9                          |
 | 8      | Catalog                                              | Category routes work with deep links, reload and Back/Forward; 404 for unknown categories                    | Q8                                 |
+| 10     | Dynamic page builder + Facebook demo                 | Any element added, removed, reordered and dragged; style change keeps content; demo reachable from Facebook  | Decisions D1–D4 (approved)         |
 | 9      | Release                                              | E2E on staging, security review, read-only production smoke test, mentor sign-off                            | Sprints 6–8                        |
 
 ## MVP user journeys

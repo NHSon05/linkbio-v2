@@ -1,14 +1,20 @@
 import "server-only";
 import { createSessionClient } from "@/lib/auth";
 import { fillDays, type TrafficDay } from "@/lib/analytics";
-import { siteFromConfig, type Site } from "@/lib/schemas/site";
+import type { StyleId } from "@/lib/schemas/page-v2";
+import { pageViewFromConfig, type PageView } from "@/lib/schemas/to-v2";
 
-/** A page with its current draft, as the dashboard edits it, and the live version visitors see. */
+/** A page with its current draft as a v2 config (V2-57, v1 converted on read), and the live version visitors see. */
 export type PageDraft = {
   id: string;
   revision: number;
-  site: Site;
-  live: { revision: number; site: Site } | null;
+  site: PageView;
+  live: { revision: number; site: PageView } | null;
+  /**
+   * The stored draft doesn't parse (saved past the app's checks), so `site` is a stand-in (the live version or
+   * an empty page). The editor treats it as unsaved: publishing saves the stand-in first, never `revision`.
+   */
+  invalid: boolean;
 };
 
 /** V2-11a role matrix, low to high (data-model.md). */
@@ -39,7 +45,7 @@ export async function listPageDrafts(): Promise<PageDraft[]> {
   const supabase = await createSessionClient();
   const { data: pages, error } = await supabase
     .from("pages")
-    .select("id, slug, draft_version_id, live_version_id")
+    .select("id, slug, draft_version_id, live_version_id, templates(key)")
     .order("updated_at", { ascending: false });
   if (error)
     throw new Error("Không đọc được danh sách trang: " + error.message);
@@ -67,15 +73,17 @@ export async function listPageDrafts(): Promise<PageDraft[]> {
     if (!version) return [];
     const live = page.live_version_id && byId.get(page.live_version_id);
     const liveSite = live && parseOrNull(live.config, page.slug);
+    const site = parseOrNull(version.config, page.slug);
     return [
       {
         id: page.id,
         revision: Number(version.revision),
         // A draft saved past the app's checks (direct RPC call) must not lock the company out of the dashboard.
         site:
-          parseOrNull(version.config, page.slug) ??
+          site ??
           liveSite ??
-          siteFromConfig(BROKEN_DRAFT, page.slug),
+          brokenDraft(templateKey(page.templates), page.slug),
+        invalid: !site,
         live:
           live && liveSite
             ? { revision: Number(live.revision), site: liveSite }
@@ -85,15 +93,74 @@ export async function listPageDrafts(): Promise<PageDraft[]> {
   });
 }
 
-const BROKEN_DRAFT = {
-  schemaVersion: 1,
-  template: "classic",
-  profile: { title: "Bản nháp lỗi, lưu lại để sửa" },
+/** The embedded `templates(key)` row: an object, or an array depending on how the relation is typed. */
+function templateKey(row: unknown): string | undefined {
+  const t = (Array.isArray(row) ? row[0] : row) as { key?: unknown } | null;
+  return typeof t?.key === "string" ? t.key : undefined;
+}
+
+// Same pattern as PageConfigV2Schema's presetId.
+const PRESET_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+const PRESET_STYLES: Record<string, StyleId> = {
+  "video-led": "dark",
+  bento: "bento",
 };
 
-function parseOrNull(config: unknown, slug: string): Site | null {
+/**
+ * Stand-in for a draft that doesn't parse and has no live version. It keeps the page's own preset, so its
+ * next save passes save_draft's D4 check (presetId = the template key, video-first saved as video-led).
+ */
+export function brokenDraft(
+  templateKey: string | undefined,
+  slug: string,
+): PageView {
+  const key = templateKey === "video-first" ? "video-led" : templateKey;
+  const presetId = key && PRESET_ID.test(key) ? key : "classic";
+  return pageViewFromConfig(
+    {
+      schemaVersion: 2,
+      presetId,
+      styleId: PRESET_STYLES[presetId] ?? "light",
+      profile: { title: "Bản nháp lỗi, lưu lại để sửa" },
+      elements: [
+        { id: "el-profile", type: "profile" },
+        { id: "el-socials", type: "social-links" },
+      ],
+    },
+    slug,
+  );
+}
+
+/**
+ * The draft version publish_page() would publish (RLS: the caller's company only); null when the page or
+ * its draft is not visible. Throws on a database error.
+ */
+export async function readDraft(
+  pageId: string,
+): Promise<{ revision: number; config: unknown } | null> {
+  const supabase = await createSessionClient();
+  const { data: page, error } = await supabase
+    .from("pages")
+    .select("draft_version_id")
+    .eq("id", pageId)
+    .maybeSingle();
+  if (error) throw new Error("Không đọc được trang: " + error.message);
+  if (!page) return null;
+  const { data: version, error: versionError } = await supabase
+    .from("page_versions")
+    .select("revision, config")
+    .eq("id", page.draft_version_id)
+    .maybeSingle();
+  if (versionError)
+    throw new Error("Không đọc được bản nháp: " + versionError.message);
+  return version
+    ? { revision: Number(version.revision), config: version.config }
+    : null;
+}
+
+function parseOrNull(config: unknown, slug: string): PageView | null {
   try {
-    return siteFromConfig(config, slug);
+    return pageViewFromConfig(config, slug);
   } catch (err) {
     console.error("Stored page config is invalid", slug, err);
     return null;

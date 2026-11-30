@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { cacheLife, cacheTag } from "next/cache";
 import { DB_SCHEMA, supabaseEnv } from "@/lib/auth";
-import { siteFromConfig, type Site } from "@/lib/schemas/site";
+import { pageViewFromConfig, type PageView } from "@/lib/schemas/to-v2";
 import { isValidGlobalSlug } from "@/lib/slug";
 
 /** V2-14a: cache tags. Every cached lookup of a path carries pathTag(path); one that found a page or a
@@ -10,7 +10,7 @@ import { isValidGlobalSlug } from "@/lib/slug";
 export const pageTag = (pageId: string) => `page:${pageId}`;
 export const pathTag = (path: string) => `path:${path}`;
 
-export type PublishedPage = { site: Site } | { redirectTo: string } | null;
+export type PublishedPage = { site: PageView } | { redirectTo: string } | null;
 
 const PATH = /^\/[a-z0-9][a-z0-9-]{2,29}$/;
 
@@ -49,7 +49,7 @@ export async function getPublishedPage(slug: string): Promise<PublishedPage> {
       ? { redirectTo: data.redirect_to }
       : null;
   try {
-    return { site: siteFromConfig(data.config, slug) };
+    return { site: pageViewFromConfig(data.config, slug) };
   } catch (err) {
     console.error("Published config is invalid", slug, err);
     return null;

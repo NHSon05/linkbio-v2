@@ -1,4 +1,4 @@
-import type { Site } from "@/lib/schemas/site";
+import type { PageView } from "@/lib/schemas/to-v2";
 import { Panel } from "@/components/dashboard/panel";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -6,7 +6,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ImageField } from "./image-field";
 import type { UpdateDraft } from "./products";
 
-export function Profile({ draft, update }: { draft: Site; update: UpdateDraft }) {
+export function Profile({ draft, update }: { draft: PageView; update: UpdateDraft }) {
   return (
     <Panel title="Hồ sơ">
       <div className="grid grid-cols-2 gap-3">

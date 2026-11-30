@@ -8,12 +8,13 @@ import { toast } from "sonner";
 import { publishPage, saveDraft } from "@/app/(dashboard)/actions";
 import type { PageDraft } from "@/lib/pages";
 import { fillDays, type TrafficDay } from "@/lib/analytics";
-import { summaryOf, type Site } from "@/lib/schemas/site";
+import type { SiteSummary } from "@/lib/schemas/site";
+import type { PageView } from "@/lib/schemas/to-v2";
 import { Panel, StatusPill } from "@/components/dashboard/panel";
 import { Button } from "@/components/ui/button";
-import { BlockEditor } from "@/components/dashboard/workspace/blocks";
 import { CreatePage } from "@/components/dashboard/workspace/create-page";
 import { Design } from "@/components/dashboard/workspace/design";
+import { ElementList } from "@/components/dashboard/workspace/elements";
 import { HomeOverview } from "@/components/dashboard/workspace/home";
 import {
   sections,
@@ -41,10 +42,20 @@ const headings = {
   products: "Sản phẩm affiliate",
 };
 
+/** The page switcher's row for a draft (summary.template = the v2 preset id). */
+const summaryOf = (page: PageView, published: boolean): SiteSummary => ({
+  slug: page.slug,
+  title: page.profile.title,
+  template: page.presetId,
+  platform: page.source?.platform ?? null,
+  canEdit: true,
+  publishedSlug: published ? page.slug : null,
+});
+
 const bySlug = <T,>(pages: PageDraft[], pick: (page: PageDraft) => T) =>
   Object.fromEntries(pages.map((page) => [page.site.slug, pick(page)]));
 
-/** Dashboard editor: drafts live in state until "Lưu nháp" calls save_draft() (FE-04). */
+/** Dashboard editor: v2 drafts (V2-57) live in state until "Lưu nháp" calls save_draft() (FE-04). */
 export default function Editor({
   email,
   landingUrl,
@@ -65,19 +76,25 @@ export default function Editor({
 }) {
   const params = useSearchParams();
   const view = sections.find((s) => s.id === params.get("tab"))?.id ?? "home";
-  const [saved, setSaved] = useState<Record<string, Site>>(() =>
+  const [saved, setSaved] = useState<Record<string, PageView>>(() =>
     bySlug(pages, (p) => p.site),
   );
-  const [drafts, setDrafts] = useState<Record<string, Site>>(() =>
+  const [drafts, setDrafts] = useState<Record<string, PageView>>(() =>
     bySlug(pages, (p) => p.site),
   );
   const [revisions, setRevisions] = useState<Record<string, number>>(() =>
     bySlug(pages, (p) => p.revision),
   );
+  // Drafts that didn't parse on load (pages.ts shows a stand-in): unsaved until the stand-in is saved.
+  const [invalid, setInvalid] = useState<Record<string, boolean>>(() =>
+    bySlug(pages, (p) => p.invalid),
+  );
   const [live, setLive] = useState<Record<string, PageDraft["live"]>>(() =>
     bySlug(pages, (p) => p.live),
   );
   const [saving, setSaving] = useState(false);
+  // V2-57: the element open in the list, outlined in the preview.
+  const [selected, setSelected] = useState<string | null>(null);
   // Viewers look but cannot change the draft.
   const locked = saving || !can.edit;
   const meta = bySlug(pages, (p) => p);
@@ -88,7 +105,10 @@ export default function Editor({
     ? params.get("slug")!
     : pages[0]?.site.slug;
   const draft = slug ? drafts[slug] : undefined;
-  const dirty = !!slug && JSON.stringify(saved[slug]) !== JSON.stringify(draft);
+  // An invalid stored draft counts as unsaved, so "Xuất bản" saves the stand-in first and never ships it.
+  const dirty =
+    !!slug &&
+    (invalid[slug] || JSON.stringify(saved[slug]) !== JSON.stringify(draft));
   const upToDate = !!slug && !dirty && live[slug]?.revision === revisions[slug];
   // Rename/delete remount the editor, which would drop unsaved edits on any page.
   const anyDirty = pages.some(
@@ -105,17 +125,21 @@ export default function Editor({
     });
   };
   /** Saves the current draft; returns its revision, or undefined after showing the error. */
-  async function persist(slug: string, draft: Site) {
-    const result = await saveDraft(meta[slug].id, revisions[slug], draft);
+  async function persist(slug: string, draft: PageView) {
+    // The slug is the page's address, not part of its config.
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { slug: _, ...config } = draft;
+    const result = await saveDraft(meta[slug].id, revisions[slug], config);
     if ("error" in result) {
       toast.error(result.error);
       return undefined;
     }
     setRevisions((prev) => ({ ...prev, [slug]: result.revision }));
     setSaved((prev) => ({ ...prev, [slug]: draft }));
+    setInvalid((prev) => ({ ...prev, [slug]: false }));
     return result.revision;
   }
-  async function run(task: (slug: string, draft: Site) => Promise<void>) {
+  async function run(task: (slug: string, draft: PageView) => Promise<void>) {
     if (!slug || !draft || saving) return;
     setSaving(true);
     try {
@@ -247,7 +271,13 @@ export default function Editor({
                             locked={locked}
                           />
                           <Profile draft={draft} update={update} />
-                          <BlockEditor draft={draft} update={update} />
+                          <ElementList
+                            draft={draft}
+                            update={update}
+                            locked={locked}
+                            selected={selected}
+                            onSelect={setSelected}
+                          />
                         </>
                       )}
                       {view === "slug" && (
@@ -272,18 +302,26 @@ export default function Editor({
                   </UploadAllowed>
                 )}
                 <div className="min-w-0 xl:sticky xl:top-20">
-                  <SitePreview site={draft} landingUrl={landingUrl} />
+                  <SitePreview
+                    site={draft}
+                    landingUrl={landingUrl}
+                    selected={
+                      view === "bio" ? (selected ?? undefined) : undefined
+                    }
+                  />
                 </div>
               </div>
               <footer className="sticky bottom-0 z-[5] flex flex-wrap items-center gap-2 rounded-lg border bg-card/95 px-3 py-2 shadow-soft backdrop-blur-sm">
                 <StatusPill dirty={!upToDate}>
-                  {dirty
-                    ? "Có thay đổi chưa lưu"
-                    : upToDate
-                      ? "Đã xuất bản"
-                      : live[slug]
-                        ? "Đã lưu · có thay đổi chưa xuất bản"
-                        : "Đã lưu · chưa xuất bản"}
+                  {invalid[slug]
+                    ? "Bản nháp đã lưu bị lỗi · lưu lại để sửa"
+                    : dirty
+                      ? "Có thay đổi chưa lưu"
+                      : upToDate
+                        ? "Đã xuất bản"
+                        : live[slug]
+                          ? "Đã lưu · có thay đổi chưa xuất bản"
+                          : "Đã lưu · chưa xuất bản"}
                 </StatusPill>
                 <div className="ml-auto flex flex-wrap gap-1.5">
                   {!can.edit && (

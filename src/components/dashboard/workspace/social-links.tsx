@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { ArrowUpRight, Link2, Plus, Trash2 } from "lucide-react";
-import type { Site } from "@/lib/schemas/site";
+import type { PageView } from "@/lib/schemas/to-v2";
 import { Panel } from "@/components/dashboard/panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,7 +19,7 @@ const networks = {
   spotify: "Spotify",
   website: "Website",
 };
-export function SocialLinks({ site, update, locked }: { site: Site; update: UpdateDraft; locked: boolean }) {
+export function SocialLinks({ site, update, locked }: { site: PageView; update: UpdateDraft; locked: boolean }) {
   const [network, setNetwork] = useState("instagram");
   const [url, setUrl] = useState("");
   const [error, setError] = useState("");

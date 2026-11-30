@@ -1,5 +1,5 @@
 /* eslint-disable @next/next/no-img-element -- user images come from many hosts; next/image needs each host configured. */
-import type { CSSProperties, ReactNode } from "react";
+import { Fragment, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -13,18 +13,18 @@ import {
 } from "lucide-react";
 import {
   luminance,
-  regionBlocks,
-  REGIONS,
-  themeOf,
-  variantOf,
   type Block,
   type Product,
-  type RegionName,
   type Site,
   type Template,
   type Theme,
 } from "@/lib/schemas/site";
-import { templates } from "@/templates";
+import {
+  resolveStyle,
+  type Element,
+  type ResolvedStyle,
+} from "@/lib/schemas/page-v2";
+import { catalogSite, type PageView } from "@/lib/schemas/to-v2";
 import {
   catalogFor,
   categoryProducts,
@@ -88,15 +88,49 @@ export function themeScaleVars(theme: Theme): Record<string, string> {
   return vars;
 }
 
+type Drawn = Exclude<Element, { type: "legacy" }>;
+type Layout = NonNullable<Drawn["styles"]["layout"]>;
+
+/** Elements that place page-level content; they never join a layout group. */
+const STANDALONE = new Set<string>(["profile", "social-links", "catalog"]);
+/** The leading run of these forms the desktop side column (ARCHITECTURE.md §11a.3). */
+const SIDE = new Set<string>(["profile", "social-links"]);
+/** v2 types drawn by the v1 block components, and the v1 type each one is drawn as. */
+const V1_TYPES: Partial<Record<Drawn["type"], string>> = {
+  button: "link",
+  card: "card",
+  banner: "banner",
+  video: "video",
+  "product-grid": "shop",
+  subscribe: "subscribe",
+};
+
+/** The element as the Block the existing components draw (same fields, v1 type name). */
+function toBlock(el: Drawn): Block | null {
+  const type = V1_TYPES[el.type];
+  return type ? ({ ...el.props, id: el.id, type } as Block) : null;
+}
+
+/**
+ * V2-55: renders a v2 page (from pageViewFromConfig). Same component for the editor preview and the public page.
+ * Pure: no hooks, no data fetching, so it renders on the server or client. `elements[]` order is render order:
+ * no regions, allowlists, max counts or ranking (V2-56).
+ */
 /** V2-31: with `view`, renders that category or subcategory of the catalog instead of the root page. */
-export function BioPage({ site, view }: { site: Site; view?: CategoryMatch }) {
-  const tpl = templates[site.template] ?? templates.classic;
-  const theme = themeOf(site, tpl);
+export function BioPage({
+  site: page,
+  view,
+}: {
+  site: PageView;
+  view?: CategoryMatch;
+}) {
+  const theme = resolveStyle(page);
+  const { look } = theme;
+  const site = catalogSite(page);
   const dark = luminance(theme.bg) < 0.5;
-  const cards = tpl.look === "cards";
-  const bento = tpl.look === "bento";
-  const accent = theme.accent ?? "#CBD77E";
-  const radius = Number(theme.radius ?? 24);
+  const cards = look === "cards";
+  const bento = look === "bento";
+  const { accent, radius } = theme;
   const style = {
     "--bio-accent": accent,
     "--bio-radius": `${radius}px`,
@@ -104,7 +138,7 @@ export function BioPage({ site, view }: { site: Site; view?: CategoryMatch }) {
       theme.button === "rounded" ? `${Math.min(radius, 16)}px` : "999px",
     "--bio-surface": dark ? "rgb(255 255 255 / 0.08)" : "#ffffff",
     "--bio-muted": dark ? "rgb(247 247 247 / 0.65)" : "rgb(40 40 40 / 0.6)",
-    // Only the cards look uses these, so other templates keep their exact markup.
+    // Only the cards look uses these, so other looks keep their exact markup.
     ...(cards && {
       "--bio-frame": dark ? "rgb(255 255 255 / 0.08)" : "rgb(40 40 40 / 0.05)",
       "--bio-ink": dark ? "#F7F7F7" : "#282828",
@@ -112,7 +146,7 @@ export function BioPage({ site, view }: { site: Site; view?: CategoryMatch }) {
     }),
     ...(bento && {
       "--bio-frame": dark ? "rgb(255 255 255 / 0.08)" : "rgb(40 40 40 / 0.05)",
-      "--bio-ink": theme.ink ?? "#282828", // #rrggbb only (ThemeSchema)
+      "--bio-ink": theme.ink ?? "#282828", // #rrggbb only (ColorSchema)
       "--bio-on-accent": luminance(accent) < 0.6 ? "#ffffff" : "#282828",
       // A light "Màu đậm" pick flips the text on the ink tiles and banner to dark.
       "--bio-on-ink":
@@ -121,73 +155,92 @@ export function BioPage({ site, view }: { site: Site; view?: CategoryMatch }) {
     background: theme.bg,
     color: dark ? "#F7F7F7" : "#282828",
     // shortcut: only Sora is loaded (layout.tsx); other fonts fall back to the system font until a font loader exists.
-    fontFamily: `"${theme.font ?? "Sora"}", var(--font-sora), system-ui, sans-serif`,
+    fontFamily: `"${theme.font}", var(--font-sora), system-ui, sans-serif`,
     ...themeScaleVars(theme),
   } as CSSProperties;
 
-  const region = (name: RegionName) => {
-    const blocks = regionBlocks(site, tpl, name);
-    if (!blocks.length) return null;
-    const variant = name === "main" ? variantOf(site, tpl, name) : "list";
-    return (
-      <div
-        data-region={name}
-        className={cn(
-          variant === "carousel"
-            ? "-mx-5 flex snap-x gap-3 overflow-x-auto px-5 pb-1 scrollbar-none *:w-[78%] *:shrink-0 *:snap-start @5xl:*:w-[calc(50%-0.375rem)]"
-            : cn("grid gap-3", variant === "grid-2" && "grid-cols-2"),
-          // Wide screens: the main list/grid uses the template's desktop column count.
-          name === "main" &&
-            variant !== "carousel" &&
-            DESKTOP_COLUMNS[tpl.desktopColumns],
-        )}
-      >
-        {blocks.map((block) =>
-          bento ? (
-            <BentoBlock
-              key={block.id}
-              block={block}
-              site={site}
-              featured={name === "hero"}
-              // A card's tone is its position among the region's cards.
-              tone={blocks.filter((b) => b.type === "card").indexOf(block)}
-            />
-          ) : (
-            <BlockView
-              key={block.id}
-              block={block}
-              site={site}
-              look={tpl.look}
-            />
-          ),
-        )}
-      </div>
-    );
-  };
-
-  const column = cn(
-    "mx-auto grid max-w-md gap-5 px-5 pt-8 pb-12 @5xl:gap-8 @5xl:px-10",
-    tpl.desktop === "grid" ? "@5xl:max-w-6xl" : "@5xl:max-w-3xl",
+  const shown = page.elements.filter(
+    (el): el is Drawn => el.type !== "legacy" && el.visible,
   );
   const categories = catalogFor(site).categories.map((c) => ({
     id: c.id,
     href: path(site.slug, c.slug),
     name: c.name,
   }));
-  const shown = REGIONS.flatMap((name) => regionBlocks(site, tpl, name));
-  // A shop block grouped by category already gives each category its own area and link.
-  const groupedShop =
-    shown.some((b) => b.type === "shop") && !!shopGroups(site);
-  const categoryNav = !groupedShop && (
-    <ChipNav label="Danh mục" items={categories} />
+
+  /** Draws a run of elements: profile/socials/catalog alone, the rest in groups of consecutive equal `layout`. */
+  const flow = (list: Drawn[]) => {
+    const out: ReactNode[] = [];
+    for (let i = 0; i < list.length;) {
+      const el = list[i];
+      if (el.type === "profile") {
+        // Profile directly followed by its socials draws as v1's one header.
+        const socials = list[i + 1]?.type === "social-links";
+        out.push(
+          <ProfileHeader
+            key={el.id}
+            site={site}
+            look={look}
+            socials={socials}
+          />,
+        );
+        i += socials ? 2 : 1;
+      } else if (el.type === "social-links") {
+        out.push(
+          <div key={el.id} className="grid justify-items-center">
+            <SocialList site={site} look={look} />
+          </div>,
+        );
+        i++;
+      } else if (el.type === "catalog") {
+        out.push(<ChipNav key={el.id} label="Danh mục" items={categories} />);
+        i++;
+      } else {
+        const layout = el.styles.layout ?? "stack";
+        let j = i + 1;
+        while (
+          j < list.length &&
+          !STANDALONE.has(list[j].type) &&
+          (list[j].styles.layout ?? "stack") === layout
+        )
+          j++;
+        out.push(
+          <Group
+            key={el.id}
+            layout={layout}
+            elements={list.slice(i, j)}
+            site={site}
+            theme={theme}
+            columns={page.desktop.columns}
+          />,
+        );
+        i = j;
+      }
+    }
+    return out;
+  };
+
+  const { mode } = page.desktop;
+  let side = 0;
+  while (side < shown.length && SIDE.has(shown[side].type)) side++;
+  // Desktop: the side run stays on the left while the rest scrolls on the right ("split" also keeps the next
+  // element there). No side run, or "grid": one column. Phones: one column, same order.
+  const left =
+    mode === "grid" || !side
+      ? []
+      : shown.slice(0, mode === "split" ? side + 1 : side);
+  const column = cn(
+    "mx-auto grid max-w-md gap-5 px-5 pt-8 pb-12 @5xl:gap-8 @5xl:px-10",
+    mode === "grid" ? "@5xl:max-w-6xl" : "@5xl:max-w-3xl",
   );
 
   // Container queries: the same markup adapts to the phone preview, the desktop preview and the real page.
   return (
     <div
       id={cards ? "top" : undefined}
-      data-template={tpl.id}
-      data-desktop={tpl.desktop}
+      data-preset={page.presetId}
+      data-style={page.styleId}
+      data-desktop={mode}
       style={style}
       className={cn(
         "@container min-h-full w-full",
@@ -206,33 +259,19 @@ export function BioPage({ site, view }: { site: Site; view?: CategoryMatch }) {
       )}
       {view ? (
         <div className={column}>
-          <CategoryView site={site} view={view} look={tpl.look} />
+          <CategoryView site={site} view={view} look={look} />
         </div>
-      ) : tpl.desktop !== "grid" ? (
-        // Desktop: the profile stays on the left while the content scrolls on the right ("center" keeps only
-        // the profile there, "split" also the hero). Phones: one column, same order.
+      ) : left.length ? (
         <div className="mx-auto grid max-w-md gap-5 px-5 pt-8 pb-12 @5xl:max-w-6xl @5xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @5xl:items-start @5xl:gap-10 @5xl:px-10">
-          <div className="grid gap-5 @5xl:sticky @5xl:top-8">
-            <ProfileHeader site={site} look={tpl.look} />
-            {tpl.desktop === "split" && region("hero")}
-          </div>
-          <div className="grid gap-5">
-            {tpl.desktop === "center" && region("hero")}
-            {region("main")}
-            {categoryNav}
-            {region("footer")}
-          </div>
+          <div className="grid gap-5 @5xl:sticky @5xl:top-8">{flow(left)}</div>
+          <div className="grid gap-5">{flow(shown.slice(left.length))}</div>
         </div>
       ) : (
-        <div className={column}>
-          <ProfileHeader site={site} look={tpl.look} />
-          {region("hero")}
-          {region("main")}
-          {categoryNav}
-          {region("footer")}
-        </div>
+        <div className={column}>{flow(shown)}</div>
       )}
-      {cards && !view && <PageNav blocks={shown} />}
+      {cards && !view && (
+        <PageNav blocks={shown.flatMap((el) => toBlock(el) ?? [])} />
+      )}
       {cards && (
         <p className="mt-3 pb-6 text-center text-xs text-(--bio-muted)">
           Smart Link-in-Bio
@@ -244,6 +283,185 @@ export function BioPage({ site, view }: { site: Site; view?: CategoryMatch }) {
         </p>
       )}
     </div>
+  );
+}
+
+const SLIDE =
+  "-mx-5 flex snap-x gap-3 overflow-x-auto px-5 pb-1 scrollbar-none *:w-[78%] *:shrink-0 *:snap-start @5xl:*:w-[calc(50%-0.375rem)]";
+
+/** Consecutive elements with the same `layout`: stack/list = 1 column, grid = 2 on phones, slide = scroller. */
+function Group({
+  layout,
+  elements,
+  site,
+  theme,
+  columns,
+}: {
+  layout: Layout;
+  elements: Drawn[];
+  site: Site;
+  theme: ResolvedStyle;
+  columns: number;
+}) {
+  const cards: Drawn[] = elements.filter((el) => el.type === "card");
+  return (
+    <div
+      data-layout={layout}
+      className={cn(
+        layout === "slide"
+          ? SLIDE
+          : cn("grid gap-3", layout === "grid" && "grid-cols-2"),
+        // Wide screens: list and grid use the page's desktop column count; stack stays 1 column.
+        (layout === "list" || layout === "grid") && DESKTOP_COLUMNS[columns],
+      )}
+    >
+      {elements.map((el) => {
+        const content = (
+          <ElementView
+            el={el}
+            site={site}
+            look={theme.look}
+            // A card's tone is its position among the group's cards.
+            tone={cards.indexOf(el)}
+          />
+        );
+        const vars = elementVars(el.styles, theme.button);
+        if (!vars) return <Fragment key={el.id}>{content}</Fragment>;
+        // display:contents keeps grid spans; a scroller item needs a real box to take the slide width.
+        return (
+          <div
+            key={el.id}
+            style={vars}
+            className={layout === "slide" ? undefined : "contents"}
+          >
+            {content}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** An element's own colours and radius, as the variables its component reads. Values are #rrggbb / 0–40 (schema). */
+function elementVars(
+  styles: Drawn["styles"],
+  button: ResolvedStyle["button"],
+): CSSProperties | undefined {
+  const vars: Record<string, string> = {};
+  if (styles.bg) {
+    const dark = luminance(styles.bg) < 0.5;
+    vars["--bio-surface"] = styles.bg;
+    vars.color = dark ? "#F7F7F7" : "#282828";
+    vars["--bio-muted"] = dark
+      ? "rgb(247 247 247 / 0.65)"
+      : "rgb(40 40 40 / 0.6)";
+  }
+  if (styles.accent) {
+    vars["--bio-accent"] = styles.accent;
+    vars["--bio-on-accent"] =
+      luminance(styles.accent) < 0.6 ? "#ffffff" : "#282828";
+  }
+  if (styles.radius !== undefined) {
+    vars["--bio-radius"] = `${styles.radius}px`;
+    if (button === "rounded")
+      vars["--bio-button-radius"] = `${Math.min(styles.radius, 16)}px`;
+  }
+  return Object.keys(vars).length ? (vars as CSSProperties) : undefined;
+}
+
+const SPACER = { sm: "h-2", md: "h-6", lg: "h-12" } as const;
+
+/** One element: the v2-only types here, the rest through the v1 block components. */
+function ElementView({
+  el,
+  site,
+  look,
+  tone,
+}: {
+  el: Drawn;
+  site: Site;
+  look: Template["look"];
+  tone: number;
+}) {
+  switch (el.type) {
+    case "text":
+      return el.props.text ? (
+        <p className="text-sm leading-relaxed whitespace-pre-line">
+          {el.props.text}
+        </p>
+      ) : null;
+    case "image": {
+      const src = safeUrl(el.props.src);
+      if (!src)
+        return (
+          <div className="grid aspect-video place-items-center rounded-(--bio-radius) bg-(--bio-surface) p-4 text-center text-xs text-(--bio-muted)">
+            Thêm ảnh để hiện ở đây
+          </div>
+        );
+      // A linked image is the link's only content, so it needs a name even without alt text.
+      const alt = el.props.alt || (safeUrl(el.props.url) ? "Mở liên kết" : "");
+      return (
+        <MaybeLink
+          url={el.props.url}
+          trackId={el.id}
+          className="block overflow-hidden rounded-(--bio-radius)"
+        >
+          <img alt={alt} src={src} className="w-full object-cover" />
+        </MaybeLink>
+      );
+    }
+    case "divider":
+      return <hr className="border-current/15" />;
+    case "spacer":
+      return <div aria-hidden className={SPACER[el.props.size ?? "md"]} />;
+    case "carousel": {
+      const items = el.props.items ?? [];
+      if (!items.length) return null;
+      return (
+        <section className="grid gap-3">
+          {el.props.title && (
+            <h2 className="text-base font-semibold">{el.props.title}</h2>
+          )}
+          <ul className={SLIDE}>
+            {items.map((item, i) => {
+              const image = safeUrl(item.thumbnail);
+              return (
+                <li key={i}>
+                  <MaybeLink
+                    url={item.url}
+                    trackId={item.id || el.id}
+                    className="block h-full overflow-hidden rounded-(--bio-radius) bg-(--bio-surface)"
+                  >
+                    {image && (
+                      <img
+                        alt=""
+                        src={image}
+                        className="aspect-video w-full object-cover"
+                      />
+                    )}
+                    <span className="block p-4 text-sm font-semibold">
+                      {item.text}
+                    </span>
+                  </MaybeLink>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      );
+    }
+  }
+  const block = toBlock(el);
+  if (!block) return null;
+  return look === "bento" ? (
+    <BentoBlock
+      block={block}
+      site={site}
+      featured={"featured" in el.props && !!el.props.featured}
+      tone={tone}
+    />
+  ) : (
+    <BlockView block={block} site={site} look={look} />
   );
 }
 
@@ -428,7 +646,16 @@ function CategoryView({
   );
 }
 
-function ProfileHeader({ site, look }: { site: Site; look: Template["look"] }) {
+function ProfileHeader({
+  site,
+  look,
+  socials,
+}: {
+  site: Site;
+  look: Template["look"];
+  /** The social-links element directly follows the profile element. */
+  socials: boolean;
+}) {
   const cards = look === "cards";
   const bento = look === "bento";
   const { profile } = site;
@@ -503,51 +730,60 @@ function ProfileHeader({ site, look }: { site: Site; look: Template["look"] }) {
           {profile.about}
         </p>
       )}
-      {!!profile.socials.length && (
-        <ul
-          className={
-            look === "default"
-              ? "mt-1 flex flex-wrap justify-center gap-1.5"
-              : "mt-3 flex flex-wrap justify-center gap-3"
-          }
-        >
-          {profile.socials.map((social, i) => {
-            const href = safeUrl(social.url);
-            // hasOwn: the type is user data and must not resolve to Object.prototype members.
-            const name = Object.hasOwn(NETWORKS, social.type)
-              ? NETWORKS[social.type]
-              : social.type;
-            return href ? (
-              <li key={i}>
-                <a
-                  href={href}
-                  data-block-id={"social-" + social.type}
-                  target="_blank"
-                  rel="noopener noreferrer nofollow"
-                  aria-label={look === "default" ? undefined : name}
-                  className={
-                    cards
-                      ? "grid size-14 place-items-center rounded-full bg-(--bio-surface) shadow-soft"
-                      : bento
-                        ? "grid size-12 place-items-center rounded-full bg-(--bio-surface) shadow-soft"
-                        : "block rounded-full bg-(--bio-surface) px-3 py-1 text-xs font-medium"
-                  }
-                >
-                  {look === "default" ? (
-                    name
-                  ) : (
-                    <SocialIcon
-                      type={social.type}
-                      className={bento ? "size-5" : "size-6"}
-                    />
-                  )}
-                </a>
-              </li>
-            ) : null;
-          })}
-        </ul>
-      )}
+      {socials && <SocialList site={site} look={look} />}
     </header>
+  );
+}
+
+/** The page's social links (the social-links element). */
+function SocialList({ site, look }: { site: Site; look: Template["look"] }) {
+  const cards = look === "cards";
+  const bento = look === "bento";
+  const { profile } = site;
+  if (!profile.socials.length) return null;
+  return (
+    <ul
+      className={
+        look === "default"
+          ? "mt-1 flex flex-wrap justify-center gap-1.5"
+          : "mt-3 flex flex-wrap justify-center gap-3"
+      }
+    >
+      {profile.socials.map((social, i) => {
+        const href = safeUrl(social.url);
+        // hasOwn: the type is user data and must not resolve to Object.prototype members.
+        const name = Object.hasOwn(NETWORKS, social.type)
+          ? NETWORKS[social.type]
+          : social.type;
+        return href ? (
+          <li key={i}>
+            <a
+              href={href}
+              data-block-id={"social-" + social.type}
+              target="_blank"
+              rel="noopener noreferrer nofollow"
+              aria-label={look === "default" ? undefined : name}
+              className={
+                cards
+                  ? "grid size-14 place-items-center rounded-full bg-(--bio-surface) shadow-soft"
+                  : bento
+                    ? "grid size-12 place-items-center rounded-full bg-(--bio-surface) shadow-soft"
+                    : "block rounded-full bg-(--bio-surface) px-3 py-1 text-xs font-medium"
+              }
+            >
+              {look === "default" ? (
+                name
+              ) : (
+                <SocialIcon
+                  type={social.type}
+                  className={bento ? "size-5" : "size-6"}
+                />
+              )}
+            </a>
+          </li>
+        ) : null;
+      })}
+    </ul>
   );
 }
 
@@ -785,7 +1021,10 @@ const TONES = [
     tile: "bg-linear-to-br from-(--bio-ink) to-[color-mix(in_oklab,var(--bio-ink),white_25%)] text-(--bio-on-ink)",
     box: "bg-(--bio-on-ink) text-(--bio-ink)",
   },
-  { tile: "bg-(--bio-ink) text-(--bio-on-ink)", box: "bg-(--bio-on-ink) text-(--bio-ink)" },
+  {
+    tile: "bg-(--bio-ink) text-(--bio-on-ink)",
+    box: "bg-(--bio-on-ink) text-(--bio-ink)",
+  },
   {
     tile: "bg-linear-to-br from-(--bio-accent) to-[color-mix(in_oklab,var(--bio-accent),white_25%)] text-(--bio-on-accent)",
     box: "bg-white text-(--bio-accent)",

@@ -1,14 +1,18 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { siteFromConfig, type Block, type Site } from "@/lib/schemas/site";
+import type { Block } from "@/lib/schemas/site";
+import {
+  catalogSite,
+  pageViewFromConfig,
+  type PageView,
+} from "@/lib/schemas/to-v2";
 import { findCategory, type CategoryMatch } from "@/templates/catalog";
 import { BioPage, FONT_SIZES, themeScaleVars } from "./BioPage";
+import { starters } from "./parity-fixtures";
 
 const render = (config: object) =>
-  renderToStaticMarkup(
-    <BioPage site={siteFromConfig(config, "test")} />,
-  );
+  renderToStaticMarkup(<BioPage site={pageViewFromConfig(config, "test")} />);
 
 const page = (blocks: Block[], extra: object = {}) =>
   render({
@@ -99,30 +103,24 @@ describe("BioPage", () => {
   });
 
   it("uses the template's desktop layout", () => {
-    const html = render({
+    const config = (blocks: Block[]) => ({
       schemaVersion: 1,
       template: "video-first",
       profile: { title: "Son", about: "Desktop intro", socials: [] },
-      blocks: [],
+      blocks,
+      layout: { hero: { blocks: blocks.map((b) => b.id) } },
     });
+    const html = render(config([{ id: "v", type: "video", title: "Clip" }]));
     expect(html).toContain('data-desktop="split"');
     expect(html).toContain("Desktop intro");
+    // An empty hero converts split to center (data-model.md "v1 → v2 conversion").
+    expect(render(config([]))).toContain('data-desktop="center"');
   });
 
-  // UI-02: the preview and (Sprint 3) the public page render this exact markup.
-  // Latest starter per template across all migrations (docs/template-authoring.md).
-  const sql = readdirSync("supabase/migrations")
-    .sort()
-    .map((f) => readFileSync(`supabase/migrations/${f}`, "utf8"))
-    .join("\n");
-  const starters = new Map<string, string>();
-  for (const [, json, key] of sql.matchAll(
-    /'(\{.*?\})'::jsonb where key = '([\w-]+)'/g,
-  ))
-    starters.set(key, json);
-  for (const [key, json] of starters)
+  // UI-02: the preview and the public page render this exact markup, through the same v1 → v2 read path.
+  for (const [key, config] of starters())
     it(`matches the ${key} starter snapshot`, () => {
-      expect(render(JSON.parse(json.replaceAll("''", "'")))).toMatchSnapshot();
+      expect(render(config)).toMatchSnapshot();
     });
 });
 
@@ -153,7 +151,7 @@ describe("theme scale (V2-06)", () => {
 describe("catalog categories (V2-31a)", () => {
   const XSS = "<img src=x onerror=alert(1)>";
   const shop = (products: object[], categories: object[]) =>
-    siteFromConfig(
+    pageViewFromConfig(
       {
         schemaVersion: 1,
         template: "classic",
@@ -191,9 +189,9 @@ describe("catalog categories (V2-31a)", () => {
       { id: "c2", slug: "trong", name: "Trống", items: [] },
     ],
   );
-  const view = (s: Site, category: string, sub?: string) =>
-    findCategory(s, category, sub) ?? undefined;
-  const html = (s: Site, v?: CategoryMatch) =>
+  const view = (s: PageView, category: string, sub?: string) =>
+    findCategory(catalogSite(s), category, sub) ?? undefined;
+  const html = (s: PageView, v?: CategoryMatch) =>
     renderToStaticMarkup(<BioPage site={s} view={v} />);
 
   it("links the root page to each top-level category", () => {
@@ -500,7 +498,7 @@ describe("shop areas per category", () => {
   ) =>
     renderToStaticMarkup(
       <BioPage
-        site={siteFromConfig(
+        site={pageViewFromConfig(
           {
             schemaVersion: 1,
             template,
@@ -655,7 +653,7 @@ describe("Bento look", () => {
       [{ id: "h", type: "link", text: "Featured", url: "https://a.vn" }],
       { hero: { blocks: ["h"] } },
     );
-    const hero = html.match(/<div data-region="hero".*?<\/a><\/div>/)![0];
+    const hero = html.match(/<div data-layout="stack".*?<\/a><\/div>/)![0];
     expect(hero).toContain("from-(--bio-accent)");
     expect(hero).toContain('<strong class="font-bold">Featured</strong>');
     expect(hero).toContain("lucide-chevron-right");
@@ -775,7 +773,7 @@ describe("Bento look", () => {
   });
 
   it("renders category pages with the bento variables and the tile grid", () => {
-    const site = siteFromConfig(
+    const site = pageViewFromConfig(
       {
         schemaVersion: 1,
         template: "bento",
@@ -790,7 +788,7 @@ describe("Bento look", () => {
       "son-shop",
     );
     const html = renderToStaticMarkup(
-      <BioPage site={site} view={findCategory(site, "sach")!} />,
+      <BioPage site={site} view={findCategory(catalogSite(site), "sach")!} />,
     );
     expect(html).toContain("--bio-ink:#0F3D4C");
     expect(html).toContain("--bio-frame:");

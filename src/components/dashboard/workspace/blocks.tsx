@@ -96,7 +96,7 @@ export function BlockEditor({
           return (
             <section
               key={region}
-              className="rounded-3xl bg-muted p-3"
+              className="rounded-xl bg-muted p-3"
               aria-label={spec.label ?? region}
             >
               <div className="mx-1 mb-2 flex items-center gap-2">

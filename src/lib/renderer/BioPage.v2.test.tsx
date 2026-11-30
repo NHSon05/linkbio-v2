@@ -639,3 +639,120 @@ describe("BioPage collections and the email social", () => {
     expect(html(page)).not.toContain("mailto:");
   });
 });
+
+describe("BioPage button, text and colour settings (Linktree-style)", () => {
+  const LINK = el("a", "button", { text: "a", url: "https://example.com/a" });
+  const page = (style: object, styleId = "dark", elements = [LINK]) =>
+    html(v2([...PROFILE, ...elements], { styleId, style }));
+  /** The class of the link with data-block-id="a". */
+  const linkClass = (out: string) =>
+    /<a [^>]*data-block-id="a"[^>]*class="([^"]*)"/.exec(out)![1];
+  const root = (out: string) => /^<div [^>]*>/.exec(out)![0];
+  const SOLID =
+    "block rounded-(--bio-button-radius) bg-(--bio-accent) px-5 py-3.5 text-center text-sm font-semibold text-[#282828]";
+
+  it("adds nothing for a page that sets none of the fields", () => {
+    const out = page({});
+    expect(linkClass(out)).toBe(SOLID);
+    expect(root(out)).not.toMatch(
+      /data-button|--bio-title|--bio-hard|--bio-button-text|:is\(h1/,
+    );
+    // Setting the style's own defaults draws the same buttons.
+    expect(linkClass(page({ buttonStyle: "solid" }))).toBe(SOLID);
+  });
+
+  it("outline: transparent, accent border and label", () => {
+    const out = page({ buttonStyle: "outline" });
+    expect(linkClass(out)).toBe(
+      "block rounded-(--bio-button-radius) px-5 py-3.5 text-center text-sm font-semibold border-2 border-(--bio-accent) bg-transparent text-(color:--bio-accent)",
+    );
+    expect(root(out)).toContain('data-button-style="outline"');
+  });
+
+  it("glass: translucent accent, blur, 1px border, page text colour", () => {
+    const cls = linkClass(page({ buttonStyle: "glass" }));
+    expect(cls).toContain(
+      "bg-[color-mix(in_srgb,var(--bio-accent)_35%,transparent)]",
+    );
+    expect(cls).toMatch(/(^| )border( |$)/);
+    expect(cls).toContain("backdrop-blur-md");
+    expect(cls).toContain("text-inherit");
+    expect(cls).not.toContain("bg-(--bio-accent)");
+  });
+
+  it("the button text colour wins over each style's label colour", () => {
+    for (const buttonStyle of ["solid", "glass", "outline"]) {
+      const out = page({ buttonStyle, buttonText: "#112233" });
+      const cls = linkClass(out);
+      expect(cls).toContain("text-(color:--bio-button-text)");
+      expect(cls).not.toMatch(
+        /text-\[#282828\]|text-inherit|text-\(color:--bio-accent\)/,
+      );
+      expect(root(out)).toContain("--bio-button-text:#112233");
+    }
+  });
+
+  it("draws each shadow; hard uses the page text colour", () => {
+    expect(linkClass(page({ buttonShadow: "none" }))).toBe(SOLID);
+    expect(linkClass(page({ buttonShadow: "soft" }))).toBe(
+      `${SOLID} shadow-soft`,
+    );
+    expect(linkClass(page({ buttonShadow: "strong" }))).toBe(
+      `${SOLID} shadow-[0_8px_24px_rgb(0_0_0/0.25)]`,
+    );
+    const hard = page({ buttonShadow: "hard" });
+    expect(linkClass(hard)).toBe(`${SOLID} shadow-[4px_4px_0_var(--bio-hard)]`);
+    expect(root(hard)).toContain("--bio-hard:#F7F7F7");
+    expect(root(page({ buttonShadow: "hard", text: "#abcdef" }))).toContain(
+      "--bio-hard:#abcdef",
+    );
+  });
+
+  it("bento rows keep their soft shadow unless the page picks another, and take the button style", () => {
+    expect(linkClass(page({}, "bento"))).toContain("shadow-soft");
+    const none = linkClass(page({ buttonShadow: "none" }, "bento"));
+    expect(none).not.toContain("shadow");
+    const outline = linkClass(page({ buttonStyle: "outline" }, "bento"));
+    expect(outline).toContain("border-2 border-(--bio-accent) bg-transparent");
+    expect(outline).not.toContain("bg-(--bio-surface)");
+  });
+
+  it("applies the page text, title colour and title font", () => {
+    const out = page({
+      font: "DM Sans",
+      text: "#123456",
+      title: "#654321",
+      titleFont: "Inter",
+    });
+    const r = root(out);
+    expect(r).toContain("color:#123456");
+    expect(r).toContain(
+      "--bio-muted:color-mix(in srgb, #123456 65%, transparent)",
+    );
+    expect(r).toContain("--bio-title:#654321");
+    expect(r).toContain(
+      "font-family:&quot;DM Sans&quot;, var(--font-dm-sans), system-ui, sans-serif",
+    );
+    expect(r).toContain(
+      "--bio-title-font:&quot;Inter&quot;, var(--font-inter), system-ui, sans-serif",
+    );
+    expect(r).toContain("[&amp;_:is(h1,h2)]:text-(color:--bio-title)");
+    expect(r).toContain(
+      "[&amp;_:is(h1,h2)]:font-(family-name:--bio-title-font)",
+    );
+  });
+
+  it("element overrides still win: the element's accent colours its outline", () => {
+    const out = page({ buttonStyle: "outline" }, "dark", [
+      el(
+        "a",
+        "button",
+        { text: "a", url: "https://example.com/a" },
+        { styles: { accent: "#112233" } },
+      ),
+    ]);
+    expect(out).toMatch(
+      /<div style="--bio-accent:#112233;[^"]*" class="contents"><a [^>]*class="[^"]*border-\(--bio-accent\)/,
+    );
+  });
+});

@@ -22,8 +22,10 @@ import {
 import {
   resolveStyle,
   type Element,
+  type Font,
   type HEADER_LAYOUTS,
   type ResolvedStyle,
+  type StyleOverrides,
 } from "@/lib/schemas/page-v2";
 import { catalogSite, type PageView } from "@/lib/schemas/to-v2";
 import {
@@ -91,6 +93,45 @@ export function themeScaleVars(theme: Theme): Record<string, string> {
   return vars;
 }
 
+/** The CSS variable app/layout.tsx's next/font loader sets for a FONTS entry ("DM Sans" → --font-dm-sans). */
+export const fontVar = (font: Font) =>
+  `--font-${font.toLowerCase().replaceAll(" ", "-")}`;
+export const fontStack = (font: Font) =>
+  `"${font}", var(${fontVar(font)}), system-ui, sans-serif`;
+
+/** Extra classes for button-like links: the button style's fill and the page's shadow choice. */
+type Btn = { fill: string; shadow?: string };
+const NO_BTN: Btn = { fill: "" };
+// Fixed class lists keyed by the schema enums: no user value reaches a class name.
+const BUTTON_FILL = {
+  solid: "",
+  glass:
+    "border border-[color-mix(in_srgb,var(--bio-accent),white_40%)] bg-[color-mix(in_srgb,var(--bio-accent)_35%,transparent)] text-inherit backdrop-blur-md",
+  outline:
+    "border-2 border-(--bio-accent) bg-transparent text-(color:--bio-accent)",
+} as const;
+const BUTTON_SHADOW = {
+  none: "",
+  soft: "shadow-soft",
+  strong: "shadow-[0_8px_24px_rgb(0_0_0/0.25)]",
+  hard: "shadow-[4px_4px_0_var(--bio-hard)]",
+} as const;
+
+/** Shadow only when the page sets one: today's default depends on the look (bento rows have one), not the style. */
+export function buttonLook(theme: ResolvedStyle, style: StyleOverrides): Btn {
+  return {
+    fill: cn(
+      BUTTON_FILL[theme.buttonStyle],
+      theme.buttonText && "text-(color:--bio-button-text)",
+    ),
+    shadow: style.buttonShadow && BUTTON_SHADOW[style.buttonShadow],
+  };
+}
+
+/** `base` with the button look; unchanged (same string) when there is none. */
+const withBtn = (base: string, btn: Btn) =>
+  btn.fill || btn.shadow ? cn(base, btn.fill, btn.shadow) : base;
+
 type Drawn = Exclude<Element, { type: "legacy" }>;
 type HeaderLayout = (typeof HEADER_LAYOUTS)[number];
 type Layout = NonNullable<Drawn["styles"]["layout"]>;
@@ -140,6 +181,7 @@ export function BioPage({
   const cards = look === "cards";
   const bento = look === "bento";
   const { accent, radius } = theme;
+  const btn = buttonLook(theme, page.style);
   const style = {
     "--bio-accent": accent,
     "--bio-radius": `${radius}px`,
@@ -163,9 +205,19 @@ export function BioPage({
     }),
     background: theme.bg,
     color: dark ? "#F7F7F7" : "#282828",
-    // shortcut: only Sora is loaded (layout.tsx); other fonts fall back to the system font until a font loader exists.
-    fontFamily: `"${theme.font}", var(--font-sora), system-ui, sans-serif`,
+    fontFamily: fontStack(theme.font),
     ...themeScaleVars(theme),
+    // The Linktree-style fields add variables only when set, so a page without them renders as before.
+    ...(theme.text && {
+      color: theme.text,
+      "--bio-muted": `color-mix(in srgb, ${theme.text} 65%, transparent)`,
+    }),
+    ...(theme.title && { "--bio-title": theme.title }),
+    ...(theme.titleFont && { "--bio-title-font": fontStack(theme.titleFont) }),
+    ...(theme.buttonText && { "--bio-button-text": theme.buttonText }),
+    ...(theme.buttonShadow === "hard" && {
+      "--bio-hard": theme.text ?? (dark ? "#F7F7F7" : "#282828"),
+    }),
   } as CSSProperties;
 
   const shown = page.elements.filter(
@@ -213,6 +265,7 @@ export function BioPage({
             el={el}
             site={site}
             theme={theme}
+            btn={btn}
             columns={page.desktop.columns}
             categories={categories}
           />,
@@ -234,6 +287,7 @@ export function BioPage({
             elements={list.slice(i, j)}
             site={site}
             theme={theme}
+            btn={btn}
             columns={page.desktop.columns}
           />,
         );
@@ -264,11 +318,15 @@ export function BioPage({
       data-preset={page.presetId}
       data-style={page.styleId}
       data-desktop={mode}
+      data-button-style={page.style.buttonStyle}
+      data-button-shadow={page.style.buttonShadow}
       style={style}
       className={cn(
         "@container min-h-full w-full",
         // clip, not hidden: the shapes must not scroll sideways, and the sticky desktop column must keep working.
         bento && "relative isolate overflow-x-clip",
+        theme.title && "[&_:is(h1,h2)]:text-(color:--bio-title)",
+        theme.titleFont && "[&_:is(h1,h2)]:font-(family-name:--bio-title-font)",
       )}
     >
       {bento && (
@@ -326,12 +384,14 @@ function Group({
   elements,
   site,
   theme,
+  btn,
   columns,
 }: {
   layout: Layout;
   elements: Drawn[];
   site: Site;
   theme: ResolvedStyle;
+  btn: Btn;
   columns: number;
 }) {
   const cards: Drawn[] = elements.filter((el) => el.type === "card");
@@ -352,6 +412,7 @@ function Group({
             el={el}
             site={site}
             look={theme.look}
+            btn={btn}
             // A card's tone is its position among the group's cards.
             tone={cards.indexOf(el)}
           />
@@ -388,12 +449,14 @@ function CollectionView({
   el,
   site,
   theme,
+  btn,
   columns,
   categories,
 }: {
   el: Collection;
   site: Site;
   theme: ResolvedStyle;
+  btn: Btn;
   columns: number;
   categories: { id: string; href: string; name: string }[];
 }) {
@@ -420,6 +483,7 @@ function CollectionView({
           elements={list.slice(i, j)}
           site={site}
           theme={theme}
+          btn={btn}
           columns={columns}
         />,
       );
@@ -448,6 +512,7 @@ function CollectionView({
                 el={first}
                 site={site}
                 look={theme.look}
+                btn={btn}
                 tone={0}
                 featured
               />
@@ -496,12 +561,14 @@ function ElementView({
   el,
   site,
   look,
+  btn,
   tone,
   featured,
 }: {
   el: Drawn;
   site: Site;
   look: Template["look"];
+  btn: Btn;
   tone: number;
   /** A showcase collection's first child: drawn as featured whatever its own setting. */
   featured?: boolean;
@@ -582,9 +649,10 @@ function ElementView({
       site={site}
       featured={featured || ("featured" in el.props && !!el.props.featured)}
       tone={tone}
+      btn={btn}
     />
   ) : (
-    <BlockView block={block} site={site} look={look} />
+    <BlockView block={block} site={site} look={look} btn={btn} />
   );
 }
 
@@ -1021,10 +1089,12 @@ function BlockView({
   block,
   site,
   look,
+  btn = NO_BTN,
 }: {
   block: Block;
   site: Site;
   look: Template["look"];
+  btn?: Btn;
 }) {
   const cards = look !== "default"; // bento reuses the cards look's shop areas
   const anchor = look === "cards" ? anchorId(block) : undefined; // bottom bar targets (Classic)
@@ -1034,7 +1104,10 @@ function BlockView({
         <MaybeLink
           url={block.url}
           trackId={block.id}
-          className="block rounded-(--bio-button-radius) bg-(--bio-accent) px-5 py-3.5 text-center text-sm font-semibold text-[#282828]"
+          className={withBtn(
+            "block rounded-(--bio-button-radius) bg-(--bio-accent) px-5 py-3.5 text-center text-sm font-semibold text-[#282828]",
+            btn,
+          )}
         >
           {block.text || block.title || "Liên kết"}
         </MaybeLink>
@@ -1202,7 +1275,10 @@ function BlockView({
               "mt-1 flex items-center justify-center gap-2 px-5 py-3.5 text-sm font-semibold",
               cards
                 ? "rounded-full bg-(--bio-ink) text-(--bio-on-ink)"
-                : "rounded-(--bio-button-radius) bg-(--bio-accent) text-[#282828]",
+                : withBtn(
+                    "rounded-(--bio-button-radius) bg-(--bio-accent) text-[#282828]",
+                    btn,
+                  ),
             )}
           >
             <Mail aria-hidden className="size-4" />
@@ -1242,15 +1318,19 @@ function BentoBlock({
   site,
   featured,
   tone,
+  btn,
 }: {
   block: Block;
   site: Site;
   featured: boolean;
   tone: number;
+  btn: Btn;
 }) {
   const title = block.text || block.title;
   if (featured)
-    return <BentoRow block={block} title={title || "Liên kết"} featured />;
+    return (
+      <BentoRow block={block} title={title || "Liên kết"} btn={btn} featured />
+    );
   switch (block.type) {
     case "card": {
       const { tile, box } = TONES[tone % TONES.length];
@@ -1277,13 +1357,14 @@ function BentoBlock({
       );
     }
     case "link":
-      return <BentoRow block={block} title={title || "Liên kết"} />;
+      return <BentoRow block={block} title={title || "Liên kết"} btn={btn} />;
     case "subscribe":
       // The whole row opens the owner's form; LinkBio stores no email and shows no input.
       return (
         <BentoRow
           block={block}
           title={block.title || block.text || "Đăng ký"}
+          btn={btn}
         />
       );
     case "banner": {
@@ -1335,10 +1416,12 @@ function BentoBlock({
 function BentoRow({
   block,
   title,
+  btn,
   featured = false,
 }: {
   block: Block;
   title: string;
+  btn: Btn;
   featured?: boolean;
 }) {
   return (
@@ -1346,10 +1429,12 @@ function BentoRow({
       url={block.url}
       trackId={block.id}
       className={cn(
-        "col-span-full flex items-center gap-4 rounded-(--bio-radius) p-4 shadow-soft",
+        "col-span-full flex items-center gap-4 rounded-(--bio-radius) p-4",
+        btn.shadow ?? "shadow-soft",
+        // The featured row keeps its accent gradient; plain rows take the button style.
         featured
           ? "bg-linear-to-r from-(--bio-accent) to-[color-mix(in_oklab,var(--bio-accent),white_25%)] text-(--bio-on-accent)"
-          : "bg-(--bio-surface)",
+          : cn("bg-(--bio-surface)", btn.fill),
       )}
     >
       <BlockIcon

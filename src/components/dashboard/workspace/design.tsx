@@ -7,7 +7,7 @@ import { Panel } from "@/components/dashboard/panel";
 import { cn } from "@/lib/utils";
 import type { UpdateDraft } from "./products";
 import {
-  BUTTON_LABELS,
+  BUTTON_STYLE_LABELS,
   ButtonsScreen,
   ColorsScreen,
   HeaderScreen,
@@ -20,7 +20,9 @@ import {
   fontStack,
   headerLayoutOf,
   isCustom,
+  ROUNDNESS,
   onColor,
+  roundnessOf,
   scaleLabel,
   type ScreenProps,
 } from "./design/screens";
@@ -83,7 +85,7 @@ export function designRows(draft: PageView): Record<ScreenId, Row> {
     },
     buttons: {
       label: "Nút",
-      value: `${BUTTON_LABELS[theme.button]} · ${theme.radius}px`,
+      value: `${BUTTON_STYLE_LABELS[theme.buttonStyle]} · ${ROUNDNESS[roundnessOf(theme)].label}`,
       tile: (
         <span className="grid size-full place-items-center bg-muted">
           <span

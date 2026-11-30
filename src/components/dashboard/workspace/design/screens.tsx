@@ -1,19 +1,34 @@
+import { useId, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
+  BUTTON_SHADOWS,
+  BUTTON_STYLES,
+  ColorSchema,
   FONTS,
   HEADER_LAYOUTS,
   STYLES,
   STYLE_IDS,
   resolveStyle,
+  type Font,
+  type ResolvedStyle,
   type StyleId,
   type StyleOverrides,
 } from "@/lib/schemas/page-v2";
 import { luminance } from "@/lib/schemas/site";
 import type { PageView } from "@/lib/schemas/to-v2";
+import { fontStack } from "@/lib/renderer/BioPage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Segmented } from "@/components/dashboard/segmented";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 import type { UpdateDraft } from "../products";
@@ -24,7 +39,6 @@ export type ScreenProps = {
   locked: boolean;
 };
 
-const NONE = "__none";
 // V2-06: the middle option is the template default, stored as "no value".
 export const SCALES = {
   fontSize: {
@@ -60,12 +74,7 @@ export const scaleLabel = (style: StyleOverrides, key: ScaleKey) => {
   return (options.find((o) => o.value === style[key]) ?? options[1]).label;
 };
 
-// "ink" only shows for styles that define it (Bento) or when the page already overrides it.
-const COLOR_LABELS = { bg: "Nền", accent: "Màu nhấn", ink: "Màu đậm" } as const;
-export const BUTTON_LABELS = { pill: "Bo tròn", rounded: "Bo góc" } as const;
-
-export const fontStack = (font: string) =>
-  `"${font}", var(--font-sora), system-ui, sans-serif`;
+export { fontStack };
 /** Readable text on `bg` (same threshold as the renderer's dark check). */
 export const onColor = (bg: string) =>
   luminance(bg) < 0.5 ? "#F7F7F7" : "#282828";
@@ -80,6 +89,12 @@ const STYLE_KEYS = [
   "radius",
   "button",
   "look",
+  "buttonStyle",
+  "buttonShadow",
+  "buttonText",
+  "text",
+  "title",
+  "titleFont",
 ] as const;
 
 /** True when the page overrides any style-owned token, so it no longer matches its style. */
@@ -252,122 +267,328 @@ export function HeaderScreen({ draft, update, locked }: ScreenProps) {
 }
 
 // ---------- Colours ----------
-function ColorField({
+type ColorKey = "bg" | "accent" | "ink" | "buttonText" | "text" | "title";
+
+/** The colour each field draws with now: the override, else what the renderer derives (BioPage). */
+export function effectiveColors(draft: PageView): Record<ColorKey, string> {
+  const t = resolveStyle(draft);
+  const text = t.text ?? onColor(t.bg);
+  return {
+    bg: t.bg,
+    accent: t.accent,
+    ink: t.ink ?? "#282828",
+    text,
+    title: t.title ?? text,
+    buttonText:
+      t.buttonText ??
+      (t.buttonStyle === "outline"
+        ? t.accent
+        : t.buttonStyle === "glass" || t.look === "bento"
+          ? text
+          : "#282828"),
+  };
+}
+
+/** Label on the left, control on the right (the Linktree-style sub-screen row). */
+function Field({
+  label,
+  htmlFor,
+  hint,
+  children,
+}: {
+  label: string;
+  htmlFor?: string;
+  hint?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <div className="grid gap-0.5">
+        <Label htmlFor={htmlFor}>{label}</Label>
+        {hint}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** Swatch (opens the native colour picker) + editable #rrggbb field + "Đặt lại" to clear the override. */
+function ColorChip({
   draft,
   update,
+  locked,
   k,
-}: Omit<ScreenProps, "locked"> & { k: keyof typeof COLOR_LABELS }) {
-  const value = resolveStyle(draft)[k];
+  label,
+  id,
+}: ScreenProps & { k: ColorKey; label: string; id: string }) {
+  const value = effectiveColors(draft)[k];
+  // The text being typed while it is not a valid colour yet; null = show the current value.
+  const [typed, setTyped] = useState<string | null>(null);
+  const invalid = typed !== null && !ColorSchema.safeParse(typed).success;
+  const set = (v: string) =>
+    update((d) => {
+      d.style[k] = v.toLowerCase();
+    });
   return (
-    <div className="grid gap-1.5">
-      <Label htmlFor={`theme-${k}`}>{COLOR_LABELS[k]}</Label>
+    <div className="grid justify-items-end gap-1">
       <div className="flex items-center gap-2">
-        <Input
-          id={`theme-${k}`}
-          type="color"
-          className="w-16 rounded-full p-1"
-          value={value ?? "#282828"}
-          onChange={(e) =>
-            update((d) => {
-              d.style[k] = e.target.value;
-            })
-          }
-        />
         {draft.style[k] && (
           <Button
             variant="link"
             size="xs"
-            onClick={() =>
+            disabled={locked}
+            aria-label={`Đặt lại ${label}`}
+            onClick={() => {
+              setTyped(null);
               update((d) => {
                 delete d.style[k];
-              })
-            }
+              });
+            }}
           >
             Đặt lại
           </Button>
         )}
+        <span className="flex items-center gap-2 rounded-lg border bg-card py-1 pr-1 pl-1.5">
+          <span
+            className="relative size-7 shrink-0 rounded-md border has-focus-visible:ring-2 has-focus-visible:ring-ring"
+            style={{ background: value }}
+          >
+            <input
+              type="color"
+              aria-label={`Chọn ${label.toLowerCase()} bằng bảng màu`}
+              disabled={locked}
+              className="absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+              value={value.toLowerCase()}
+              onChange={(e) => {
+                setTyped(null);
+                set(e.target.value);
+              }}
+            />
+          </span>
+          <Input
+            id={id}
+            aria-invalid={invalid || undefined}
+            aria-describedby={invalid ? `${id}-error` : undefined}
+            disabled={locked}
+            spellCheck={false}
+            maxLength={7}
+            className="h-7 w-24 border-0 px-1 font-mono text-sm uppercase shadow-none focus-visible:ring-2"
+            value={typed ?? value}
+            onChange={(e) => {
+              const v = e.target.value.trim();
+              if (ColorSchema.safeParse(v).success) {
+                setTyped(null);
+                set(v);
+              } else setTyped(v);
+            }}
+            onBlur={() => !invalid && setTyped(null)}
+          />
+        </span>
       </div>
+      {invalid && (
+        <p id={`${id}-error`} className="text-xs text-destructive">
+          Dùng dạng #rrggbb
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** A colour row: the visible label names the hex field. */
+function ColorRow(props: ScreenProps & { k: ColorKey; label: string }) {
+  const id = useId();
+  return (
+    <div className="flex items-start justify-between gap-3">
+      {/* Centred on the 38px chip, also when the error line shows below it. */}
+      <Label htmlFor={id} className="min-h-[38px]">
+        {props.label}
+      </Label>
+      <ColorChip {...props} id={id} />
     </div>
   );
 }
 
 const defaultsHint = (draft: PageView) => (
   <p className="text-xs text-muted-foreground">
-    Để trống = mặc định của chủ đề {STYLES[draft.styleId].name}.
+    Đặt lại = mặc định của chủ đề {STYLES[draft.styleId].name}.
   </p>
 );
 
-export function WallpaperScreen({ draft, update }: ScreenProps) {
+export function WallpaperScreen(props: ScreenProps) {
   return (
     <div className="grid gap-3">
       <p className="text-xs text-muted-foreground">Màu nền phủ toàn trang.</p>
-      <ColorField draft={draft} update={update} k="bg" />
+      <ColorRow {...props} k="bg" label="Màu nền" />
     </div>
   );
 }
 
-export function ColorsScreen({ draft, update }: ScreenProps) {
-  const keys =
-    STYLES[draft.styleId].ink || draft.style.ink
-      ? (["bg", "accent", "ink"] as const)
-      : (["bg", "accent"] as const);
+export function ColorsScreen(props: ScreenProps) {
+  const { draft } = props;
+  // "Màu đậm" only shows for styles that define it (Bento) or when the page already overrides it.
+  const ink = STYLES[draft.styleId].ink || draft.style.ink;
   return (
-    <div className="grid gap-3">
+    <div className="grid gap-4">
       {defaultsHint(draft)}
-      <div className="grid grid-cols-2 gap-3">
-        {keys.map((k) => (
-          <ColorField key={k} draft={draft} update={update} k={k} />
-        ))}
-      </div>
+      <ColorRow {...props} k="bg" label="Nền" />
+      <ColorRow {...props} k="accent" label="Nút" />
+      <ColorRow {...props} k="buttonText" label="Chữ trên nút" />
+      <ColorRow {...props} k="text" label="Chữ trang" />
+      <ColorRow {...props} k="title" label="Tiêu đề" />
+      {ink && <ColorRow {...props} k="ink" label="Màu đậm" />}
     </div>
   );
 }
 
 // ---------- Buttons ----------
-const clampRadius = (v: string) =>
-  Math.min(40, Math.max(0, Math.round(Number(v) || 0)));
+type ButtonStyle = (typeof BUTTON_STYLES)[number];
+type ButtonShadow = (typeof BUTTON_SHADOWS)[number];
+export const BUTTON_STYLE_LABELS: Record<ButtonStyle, string> = {
+  solid: "Đặc",
+  glass: "Kính",
+  outline: "Viền",
+};
+const SHADOW_LABELS: Record<ButtonShadow, string> = {
+  none: "Không",
+  soft: "Nhẹ",
+  strong: "Đậm",
+  hard: "Cứng",
+};
 
-export function ButtonsScreen({ draft, update }: ScreenProps) {
+/** Corner roundness steps, on the existing `button` + `radius` tokens. */
+export const ROUNDNESS = {
+  square: { label: "Vuông", radius: 0 },
+  slight: { label: "Bo nhẹ", radius: 8 },
+  round: { label: "Bo tròn", radius: 16 },
+  pill: { label: "Viên thuốc", radius: undefined },
+} as const;
+export type Roundness = keyof typeof ROUNDNESS;
+const STEPS = ["square", "slight", "round"] as const;
+
+/** The step nearest to what the buttons draw now ("rounded" caps the radius at 16px, as BioPage does). */
+export function roundnessOf(t: Pick<ResolvedStyle, "button" | "radius">) {
+  if (t.button === "pill") return "pill";
+  const r = Math.min(t.radius, 16);
+  return STEPS.reduce((best, s) =>
+    Math.abs(ROUNDNESS[s].radius - r) < Math.abs(ROUNDNESS[best].radius - r)
+      ? s
+      : best,
+  );
+}
+
+/** Writes a roundness step; values equal to the style's own are removed instead of stored. */
+export function setRoundness(draft: PageView, step: Roundness) {
   const base = STYLES[draft.styleId];
+  const button = step === "pill" ? "pill" : "rounded";
+  if (button === base.button) delete draft.style.button;
+  else draft.style.button = button;
+  const { radius } = ROUNDNESS[step];
+  if (radius === undefined) return;
+  if (radius === base.radius) delete draft.style.radius;
+  else draft.style.radius = radius;
+}
+
+/** The shadow the renderer draws when the page sets none: bento's rows have the soft one. */
+const shadowOf = (draft: PageView): ButtonShadow =>
+  draft.style.buttonShadow ??
+  (resolveStyle(draft).look === "bento" ? "soft" : "none");
+
+// Fixed previews of the three styles (the screenshot's grey card with a white button).
+const STYLE_PREVIEW: Record<ButtonStyle, string> = {
+  solid: "bg-white",
+  glass: "border border-white bg-white/50",
+  outline: "border-2 border-white",
+};
+const CARD_OPTION =
+  "h-auto flex-1 flex-col gap-2 rounded-lg! border bg-card p-1.5 pb-2.5 text-sm font-medium hover:bg-muted/50 data-[state=on]:ring-2 data-[state=on]:ring-primary";
+
+export function ButtonsScreen(props: ScreenProps) {
+  const { draft, update, locked } = props;
   const theme = resolveStyle(draft);
+  const base = STYLES[draft.styleId];
   return (
-    <div className="grid gap-4">
-      {defaultsHint(draft)}
-      <div className="grid gap-1.5">
-        <Label id="theme-button">Kiểu nút</Label>
+    <div className="grid gap-5">
+      <div className="grid gap-2">
+        <Label id="theme-button-style">Kiểu nút</Label>
+        <ToggleGroup
+          type="single"
+          aria-labelledby="theme-button-style"
+          className="w-full"
+          value={theme.buttonStyle}
+          disabled={locked}
+          onValueChange={(value) =>
+            value &&
+            update((d) => {
+              if (value === base.buttonStyle) delete d.style.buttonStyle;
+              else d.style.buttonStyle = value as ButtonStyle;
+            })
+          }
+        >
+          {BUTTON_STYLES.map((b) => (
+            <ToggleGroupItem key={b} value={b} className={CARD_OPTION}>
+              <span
+                aria-hidden
+                className="grid h-14 w-full place-items-center rounded-md bg-neutral-300"
+              >
+                <span
+                  className={cn("h-5 w-3/5 rounded-full", STYLE_PREVIEW[b])}
+                />
+              </span>
+              {BUTTON_STYLE_LABELS[b]}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </div>
+      <Field label="Bo góc">
+        <ToggleGroup
+          type="single"
+          aria-label="Bo góc"
+          value={roundnessOf(theme)}
+          disabled={locked}
+          onValueChange={(value) =>
+            value && update((d) => setRoundness(d, value as Roundness))
+          }
+        >
+          {(Object.keys(ROUNDNESS) as Roundness[]).map((r) => (
+            <ToggleGroupItem
+              key={r}
+              value={r}
+              aria-label={ROUNDNESS[r].label}
+              title={ROUNDNESS[r].label}
+              className="h-10 w-12 rounded-md! border data-[state=on]:ring-2 data-[state=on]:ring-primary"
+            >
+              <span
+                aria-hidden
+                className={cn(
+                  "mt-1.5 ml-1.5 size-4 border-t-2 border-l-2 border-current",
+                  r === "slight" && "rounded-tl-[3px]",
+                  r === "round" && "rounded-tl-md",
+                  r === "pill" && "rounded-tl-full",
+                )}
+              />
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </Field>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Label id="theme-button-shadow">Bóng nút</Label>
         <Segmented
-          aria-labelledby="theme-button"
-          className="w-fit"
-          options={[
-            { value: "pill", label: BUTTON_LABELS.pill },
-            { value: "rounded", label: BUTTON_LABELS.rounded },
-          ]}
-          value={theme.button}
+          aria-labelledby="theme-button-shadow"
+          options={BUTTON_SHADOWS.map((value) => ({
+            value,
+            label: SHADOW_LABELS[value],
+          }))}
+          value={shadowOf(draft)}
           onValueChange={(value) =>
             update((d) => {
-              if (value === base.button) delete d.style.button;
-              else d.style.button = value;
+              delete d.style.buttonShadow;
+              if (value !== shadowOf(d)) d.style.buttonShadow = value;
             })
           }
         />
       </div>
-      <div className="grid max-w-40 gap-1.5">
-        <Label htmlFor="theme-radius">Bo góc (px)</Label>
-        <Input
-          id="theme-radius"
-          type="number"
-          min={0}
-          max={40}
-          value={draft.style.radius ?? ""}
-          placeholder={String(base.radius)}
-          onChange={(e) =>
-            update((d) => {
-              if (e.target.value === "") delete d.style.radius;
-              else d.style.radius = clampRadius(e.target.value);
-            })
-          }
-        />
-      </div>
+      <ColorRow {...props} k="accent" label="Màu nút" />
+      <ColorRow {...props} k="buttonText" label="Màu chữ trên nút" />
     </div>
   );
 }
@@ -398,38 +619,83 @@ function Scale({
   );
 }
 
-export function TextScreen({ draft, update, locked }: ScreenProps) {
+export function TextScreen(props: ScreenProps) {
+  const { draft, update, locked } = props;
+  const theme = resolveStyle(draft);
   const base = STYLES[draft.styleId];
+  const altTitle = draft.style.titleFont !== undefined;
+  const fontSelect = (
+    id: string,
+    value: Font,
+    onChange: (font: Font) => void,
+  ) => (
+    <Select
+      value={value}
+      disabled={locked}
+      onValueChange={(v) => onChange(v as Font)}
+    >
+      <SelectTrigger
+        id={id}
+        className="w-44"
+        style={{ fontFamily: fontStack(value) }}
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {FONTS.map((f) => (
+          <SelectItem key={f} value={f} style={{ fontFamily: fontStack(f) }}>
+            {f}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
   return (
-    <div className="grid gap-4">
-      <ToggleGroup
-        type="single"
-        aria-label="Phông chữ"
-        className="grid w-full grid-cols-3"
-        value={draft.style.font ?? NONE}
-        disabled={locked}
-        onValueChange={(value) =>
-          value &&
+    <div className="grid gap-5">
+      <Field label="Phông chữ trang" htmlFor="theme-font">
+        {fontSelect("theme-font", theme.font, (font) =>
           update((d) => {
-            if (value === NONE) delete d.style.font;
-            else d.style.font = value as (typeof FONTS)[number];
-          })
+            if (font === base.font) delete d.style.font;
+            else d.style.font = font;
+          }),
+        )}
+      </Field>
+      <ColorRow {...props} k="text" label="Màu chữ trang" />
+      <Field
+        label="Phông chữ tiêu đề riêng"
+        htmlFor="theme-alt-title"
+        hint={
+          <p
+            id="theme-alt-title-hint"
+            className="text-xs text-muted-foreground"
+          >
+            Mặc định giống phông chữ trang
+          </p>
         }
       >
-        {[NONE, ...FONTS].map((f) => (
-          <ToggleGroupItem key={f} value={f} className={OPTION}>
-            <span
-              className="text-2xl font-semibold"
-              style={{ fontFamily: fontStack(f === NONE ? base.font : f) }}
-            >
-              Aa
-            </span>
-            <span className="text-xs">
-              {f === NONE ? `Mặc định (${base.font})` : f}
-            </span>
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
+        <Switch
+          id="theme-alt-title"
+          aria-describedby="theme-alt-title-hint"
+          checked={altTitle}
+          disabled={locked}
+          onCheckedChange={(on) =>
+            update((d) => {
+              if (on) d.style.titleFont = theme.font;
+              else delete d.style.titleFont;
+            })
+          }
+        />
+      </Field>
+      {altTitle && (
+        <Field label="Phông chữ tiêu đề" htmlFor="theme-title-font">
+          {fontSelect("theme-title-font", theme.titleFont ?? theme.font, (f) =>
+            update((d) => {
+              d.style.titleFont = f;
+            }),
+          )}
+        </Field>
+      )}
+      <ColorRow {...props} k="title" label="Màu tiêu đề" />
       <Scale draft={draft} update={update} k="fontSize" />
     </div>
   );

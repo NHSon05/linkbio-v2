@@ -2,7 +2,19 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { pageViewFromConfig, type PageView } from "@/lib/schemas/to-v2";
 import { Design, designRows, pickStyle, setHeaderLayout } from "./design";
-import { HeaderScreen } from "./design/screens";
+import { resolveStyle } from "@/lib/schemas/page-v2";
+import {
+  ButtonsScreen,
+  ColorsScreen,
+  HeaderScreen,
+  ROUNDNESS,
+  TextScreen,
+  effectiveColors,
+  isCustom,
+  roundnessOf,
+  setRoundness,
+  type Roundness,
+} from "./design/screens";
 
 const draft = () =>
   pageViewFromConfig(
@@ -34,7 +46,7 @@ describe("Design: menu rows", () => {
       theme: "Tối",
       header: "Burst",
       wallpaper: "Màu nền",
-      buttons: "Bo tròn · 24px",
+      buttons: "Đặc · Viên thuốc",
       text: "Sora",
       colors: undefined,
       layout: "Gọn · Vừa",
@@ -68,6 +80,12 @@ describe("Design: menu rows", () => {
       fontSize: "lg",
       spacing: "relaxed",
       width: "wide",
+      buttonStyle: "glass",
+      buttonShadow: "hard",
+      buttonText: "#333333",
+      text: "#444444",
+      title: "#555555",
+      titleFont: "Manrope",
     });
     const elements = JSON.stringify(d.elements);
     pickStyle(d, "bento");
@@ -108,5 +126,86 @@ describe("Design: Header", () => {
     expect(html).toMatch(/role="radiogroup"[^>]*aria-label="Bố cục header"/);
     expect(html).toMatch(/role="radio" aria-checked="true"[^>]*>.*?Hero</);
     expect(html).toMatch(/role="radio" aria-checked="false"[^>]*>.*?Classic</);
+  });
+});
+
+describe("Design: buttons, text and colours", () => {
+  it("counts each new field as Tùy chỉnh", () => {
+    for (const [k, v] of Object.entries({
+      buttonStyle: "outline",
+      buttonShadow: "soft",
+      buttonText: "#000000",
+      text: "#000000",
+      title: "#000000",
+      titleFont: "Inter",
+    })) {
+      const d = draft();
+      expect(isCustom(d.style)).toBe(false);
+      (d.style as Record<string, string>)[k] = v;
+      expect(isCustom(d.style), k).toBe(true);
+    }
+  });
+
+  it("roundness steps round-trip and map old radii to the nearest step", () => {
+    for (const styleId of ["light", "dark", "bento"] as const)
+      for (const step of Object.keys(ROUNDNESS) as Roundness[]) {
+        const d = draft();
+        d.styleId = styleId;
+        setRoundness(d, step);
+        expect(roundnessOf(resolveStyle(d)), `${styleId} ${step}`).toBe(step);
+      }
+    const at = (radius: number) => roundnessOf({ button: "rounded", radius });
+    expect([0, 3, 5, 8, 13, 16, 22, 40].map(at)).toEqual([
+      "square",
+      "square",
+      "slight",
+      "slight",
+      "round",
+      "round",
+      "round",
+      "round",
+    ]);
+    expect(roundnessOf({ button: "pill", radius: 0 })).toBe("pill");
+    // A step equal to the style's own value stores nothing.
+    const d = draft(); // dark: pill, 24
+    setRoundness(d, "pill");
+    expect(d.style).toEqual({});
+  });
+
+  it("shows the effective colours, derived like the renderer when unset", () => {
+    const d = draft(); // dark: #282828 background → light text
+    expect(effectiveColors(d)).toMatchObject({
+      text: "#F7F7F7",
+      title: "#F7F7F7",
+      buttonText: "#282828",
+    });
+    d.style.buttonStyle = "outline";
+    expect(effectiveColors(d).buttonText).toBe("#CBD77E");
+    d.style.title = "#123456";
+    expect(effectiveColors(d).title).toBe("#123456");
+  });
+
+  it("renders the sub-screens with labelled controls", () => {
+    const d = draft();
+    const props = { draft: d, update: () => {}, locked: false };
+    const buttons = renderToStaticMarkup(<ButtonsScreen {...props} />);
+    expect(buttons).toMatch(/role="radio" aria-checked="true"[^>]*>.*?Đặc</);
+    for (const name of ["Vuông", "Bo nhẹ", "Bo tròn", "Viên thuốc"])
+      expect(buttons).toContain(`aria-label="${name}"`);
+    for (const name of ["Không", "Nhẹ", "Đậm", "Cứng"])
+      expect(buttons).toContain(`>${name}</button>`);
+    expect(buttons).toContain("Màu chữ trên nút");
+    const text = renderToStaticMarkup(<TextScreen {...props} />);
+    expect(text).toContain("Phông chữ trang");
+    expect(text).toContain("Phông chữ tiêu đề riêng");
+    expect(text).not.toContain("Phông chữ tiêu đề<"); // second select only when on
+    d.style.titleFont = "Inter";
+    expect(renderToStaticMarkup(<TextScreen {...props} />)).toContain(
+      "Phông chữ tiêu đề<",
+    );
+    const colors = renderToStaticMarkup(<ColorsScreen {...props} />);
+    for (const label of ["Nền", "Nút", "Chữ trên nút", "Chữ trang", "Tiêu đề"])
+      expect(colors).toContain(`>${label}</label>`);
+    expect(colors).toContain('value="#F7F7F7"');
   });
 });

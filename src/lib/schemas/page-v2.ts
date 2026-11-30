@@ -19,6 +19,9 @@ export const FONTS = [
   "DM Sans",
   "Be Vietnam Pro",
 ] as const;
+export type Font = (typeof FONTS)[number];
+export const BUTTON_STYLES = ["solid", "glass", "outline"] as const;
+export const BUTTON_SHADOWS = ["none", "soft", "strong", "hard"] as const;
 export const RadiusSchema = z.number().int().min(0).max(40);
 /** Empty, an http(s) URL or a same-site path, the same rule the renderer applies (safeUrl). */
 export const UrlSchema = z
@@ -47,11 +50,31 @@ export const StyleOverridesSchema = z.strictObject({
   fontSize: z.enum(["sm", "md", "lg"]).optional(),
   spacing: z.enum(["compact", "normal", "relaxed"]).optional(),
   width: z.enum(["narrow", "normal", "wide"]).optional(),
+  buttonStyle: z.enum(BUTTON_STYLES).optional(),
+  buttonShadow: z.enum(BUTTON_SHADOWS).optional(),
+  /** Button label colour. Missing = today's (#282828 on solid, the accent on outline, page text on glass). */
+  buttonText: ColorSchema.optional(),
+  /** Page body text. Missing = derived from the background's luminance, as before. */
+  text: ColorSchema.optional(),
+  /** h1/h2 colour. Missing = the page text colour. */
+  title: ColorSchema.optional(),
+  /** h1/h2 font. Missing = the page font. */
+  titleFont: z.enum(FONTS).optional(),
 });
 export type StyleOverrides = z.infer<typeof StyleOverridesSchema>;
 
 type StyleTokens = Required<
-  Pick<StyleOverrides, "bg" | "accent" | "font" | "radius" | "button" | "look">
+  Pick<
+    StyleOverrides,
+    | "bg"
+    | "accent"
+    | "font"
+    | "radius"
+    | "button"
+    | "look"
+    | "buttonStyle"
+    | "buttonShadow"
+  >
 > &
   Pick<StyleOverrides, "ink">;
 
@@ -65,6 +88,8 @@ export const STYLES: Record<StyleId, { name: string } & StyleTokens> = {
     radius: 28,
     button: "pill",
     look: "cards",
+    buttonStyle: "solid",
+    buttonShadow: "none",
   },
   dark: {
     name: "Tối",
@@ -74,6 +99,8 @@ export const STYLES: Record<StyleId, { name: string } & StyleTokens> = {
     radius: 24,
     button: "pill",
     look: "default",
+    buttonStyle: "solid",
+    buttonShadow: "none",
   },
   bento: {
     name: "Bento",
@@ -84,6 +111,9 @@ export const STYLES: Record<StyleId, { name: string } & StyleTokens> = {
     radius: 22,
     button: "rounded",
     look: "bento",
+    buttonStyle: "solid",
+    // Bento's link rows carry the soft shadow; other looks' buttons have none.
+    buttonShadow: "soft",
   },
 };
 

@@ -132,6 +132,39 @@ describe("filterAllRows (V2-24c)", () => {
     ).toEqual([]);
     expect(filterAllRows(three, "giao thong")).toEqual([withPage]);
   });
+
+  it("filters by social page status, anything but 'active' counting as inactive", () => {
+    const unknown = row({
+      social_page_id: "00000000-0000-4000-8000-000000000014",
+      social_page_status: null,
+    });
+    const paused = row({
+      social_page_id: "00000000-0000-4000-8000-000000000015",
+      social_page_status: "paused",
+    });
+    const all = [withPage, withoutPage, orphan, unknown, paused];
+    expect(filterAllRows(all, "")).toEqual(all);
+    expect(filterAllRows(all, "", { status: "any" })).toEqual(all);
+    expect(filterAllRows(all, "", { status: "active" })).toEqual([
+      withPage,
+      orphan,
+    ]);
+    expect(filterAllRows(all, "", { status: "inactive" })).toEqual([
+      withoutPage,
+      unknown,
+      paused,
+    ]);
+    expect(
+      filterAllRows(all, "", { status: "active", platform: "facebook" }),
+    ).toEqual([orphan]);
+    expect(
+      filterAllRows(all, "", { status: "inactive", platform: "facebook" }),
+    ).toEqual([withoutPage]);
+    expect(
+      filterAllRows(all, "", { status: "inactive", linktree: "with" }),
+    ).toEqual([]);
+    expect(filterAllRows(all, "abc", { status: "active" })).toEqual([]);
+  });
 });
 
 describe("filterMineRows", () => {
@@ -353,7 +386,11 @@ describe("avatars", () => {
 describe("SocialPagePicker, Tất cả Linktree", () => {
   const fbWithPage = { ...withPage, platform_type: "facebook" };
   const html = renderToStaticMarkup(
-    <SocialPagePicker mine={[]} all={[fbWithPage, withoutPage]} />,
+    <SocialPagePicker
+      mine={[]}
+      all={[fbWithPage, withoutPage]}
+      initialStatus="any"
+    />,
   );
 
   it("links a Linktree to its editor and a social page without one to the create form", () => {
@@ -379,6 +416,8 @@ describe("SocialPagePicker, Tất cả Linktree", () => {
     expect(html).toContain("2 kết quả");
     expect(html).toContain('aria-label="Lọc theo niche"');
     expect(html).toContain("Tất cả niche");
+    expect(html).toContain('aria-label="Lọc theo trạng thái trang"');
+    expect(html).toContain("Tất cả trạng thái");
     expect(html).toContain("bg-cyan-100");
     expect(html).not.toContain("Trang trước");
   });
@@ -391,6 +430,42 @@ describe("SocialPagePicker, Tất cả Linktree", () => {
     expect(out).not.toContain("/shop");
     expect(out).toContain("Không có trang Facebook phù hợp.");
     expect(out).toContain("Đổi bộ lọc nền tảng");
+  });
+
+  it("opens on active social pages only", () => {
+    const out = renderToStaticMarkup(
+      <SocialPagePicker mine={[]} all={[fbWithPage, withoutPage]} />,
+    );
+    expect(out).toContain("Đang hoạt động");
+    expect(out).toContain("/shop");
+    expect(out).not.toContain("Fanpage ABC");
+    expect(out).not.toContain("Đang ẩn");
+    expect(out).toContain("1 kết quả");
+    expect(out).not.toContain("Đổi bộ lọc trạng thái");
+  });
+
+  it("hints at the status filter when it hides every match", () => {
+    const out = renderToStaticMarkup(
+      <SocialPagePicker mine={[]} all={[withoutPage]} />,
+    );
+    expect(out).not.toContain("Fanpage ABC");
+    expect(out).toContain("Không có trang đang hoạt động phù hợp.");
+    expect(out).toContain("Đổi bộ lọc trạng thái");
+    expect(out).not.toContain("Đổi bộ lọc nền tảng");
+  });
+
+  it("lists only inactive social pages, with the hidden badge, when asked", () => {
+    const out = renderToStaticMarkup(
+      <SocialPagePicker
+        mine={[]}
+        all={[fbWithPage, withoutPage]}
+        initialStatus="inactive"
+      />,
+    );
+    expect(out).toContain("Không hoạt động");
+    expect(out).toContain("Fanpage ABC");
+    expect(out).toContain("Đang ẩn");
+    expect(out).not.toContain("/shop");
   });
 
   it("paginates by 20 rows", () => {

@@ -43,6 +43,21 @@ const pageStatus = (isLive: boolean | null) => (
 );
 
 export type LinktreeFilter = "any" | "with" | "without";
+/** Social page status filter: Eosoft social_pages.status 'active', anything else (incl. null), or both. */
+export type StatusFilter = "active" | "inactive" | "any";
+
+const STATUS_LABELS: Record<StatusFilter, string> = {
+  active: "Đang hoạt động",
+  inactive: "Không hoạt động",
+  any: "Tất cả trạng thái",
+};
+
+const matchesStatus = (
+  row: { social_page_status: string | null },
+  status: StatusFilter,
+) =>
+  status === "any" ||
+  (row.social_page_status === "active") === (status === "active");
 
 /** Select value for "every platform" / "every user"; not a platform_type nor a user id (those are uuids). */
 export const ALL = "__all__";
@@ -163,6 +178,8 @@ export type AllFilters = MineFilters & {
   linktree?: LinktreeFilter;
   /** ALL, NO_HOLDER or a holder's user_id. */
   holder?: string;
+  /** The social page's status; every status by default. */
+  status?: StatusFilter;
 };
 
 /** V2-24c: the "Tất cả Linktree" rows matching a search term (already normalized) and the filters. */
@@ -174,6 +191,7 @@ export function filterAllRows(
     holder = ALL,
     platform = ALL,
     niche = ALL,
+    status = "any",
   }: AllFilters = {},
 ) {
   return rows.filter(
@@ -185,6 +203,7 @@ export function filterAllRows(
           : row.holders.some((h) => h.user_id === holder))) &&
       matchesPlatform(row, platform) &&
       matchesNiche(row, niche) &&
+      matchesStatus(row, status) &&
       normalize(
         [
           row.fullname,
@@ -341,19 +360,33 @@ function Pager({
 function EmptyRow({
   platformHint,
   platform,
+  statusHint = false,
 }: {
   platformHint: boolean;
   platform: string;
+  statusHint?: boolean;
 }) {
   return (
     <li className="p-3 text-sm">
-      {platformHint ? (
+      {platformHint || statusHint ? (
         <>
-          Không có trang {platformLabel(platform)} phù hợp.{" "}
-          <span className="text-muted-foreground">
-            Đổi bộ lọc nền tảng (chọn “Tất cả nền tảng” hoặc nền tảng khác) để
-            xem các trang còn lại.
-          </span>
+          {platformHint
+            ? `Không có trang ${platformLabel(platform)} phù hợp.`
+            : "Không có trang đang hoạt động phù hợp."}
+          {platformHint && (
+            <span className="text-muted-foreground">
+              {" "}
+              Đổi bộ lọc nền tảng (chọn “Tất cả nền tảng” hoặc nền tảng khác) để
+              xem các trang còn lại.
+            </span>
+          )}
+          {statusHint && (
+            <span className="text-muted-foreground">
+              {" "}
+              Đổi bộ lọc trạng thái (chọn “Không hoạt động” hoặc “Tất cả trạng
+              thái”) để xem các trang không hoạt động.
+            </span>
+          )}
         </>
       ) : (
         "Không tìm thấy trang phù hợp."
@@ -397,9 +430,12 @@ const CreateOrOpen = ({
 export function SocialPagePicker({
   mine,
   all,
+  initialStatus = "active",
 }: {
   mine: MySocialPage[];
   all: AnyLinktree[];
+  /** The status filter "Tất cả Linktree" opens on: active social pages by default. */
+  initialStatus?: StatusFilter;
 }) {
   const [tab, setTab] = useState<"mine" | "all">(
     mine.length || !all.length ? "mine" : "all",
@@ -409,6 +445,7 @@ export function SocialPagePicker({
   const [holder, setHolder] = useState<string>(ALL);
   const [platform, setPlatform] = useState<string>(DEFAULT_PLATFORM);
   const [niche, setNiche] = useState<string>(ALL);
+  const [status, setStatus] = useState<StatusFilter>(initialStatus);
   const [page, setPage] = useState(1);
   // Any change to what is listed starts again at page 1.
   const reset =
@@ -420,7 +457,7 @@ export function SocialPagePicker({
 
   const term = normalize(query.trim());
   const mineRows = filterMineRows(mine, term, { platform, niche });
-  const allFilters = { linktree: filter, holder, niche };
+  const allFilters = { linktree: filter, holder, niche, status };
   const allRows = filterAllRows(all, term, { ...allFilters, platform });
   // The platform filter alone hides every match: say so instead of "nothing found".
   const platformHint =
@@ -428,6 +465,13 @@ export function SocialPagePicker({
     (tab === "mine"
       ? !mineRows.length && filterMineRows(mine, term, { niche }).length > 0
       : !allRows.length && filterAllRows(all, term, allFilters).length > 0);
+  // Likewise when the default "active" status hides every match while inactive social pages match the rest.
+  const statusHint =
+    tab === "all" &&
+    status === "active" &&
+    !allRows.length &&
+    filterAllRows(all, term, { ...allFilters, platform, status: "any" })
+      .length > 0;
   const platforms = platformOptions([...mine, ...all]);
   const holders = holderOptions(all);
   const niches = nicheOptions([...mine, ...all]);
@@ -530,6 +574,26 @@ export function SocialPagePicker({
                   <SelectItem key={h.user_id} value={h.user_id}>
                     <HolderAvatar name={holderName(h)} url={h.avatar_url} />
                     {holderName(h)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          {tab === "all" && (
+            <Select
+              value={status}
+              onValueChange={(value) => reset(setStatus)(value as StatusFilter)}
+            >
+              <SelectTrigger
+                aria-label="Lọc theo trạng thái trang"
+                className="min-w-40"
+              >
+                <SelectValue>{STATUS_LABELS[status]}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {(Object.keys(STATUS_LABELS) as StatusFilter[]).map((value) => (
+                  <SelectItem key={value} value={value}>
+                    {STATUS_LABELS[value]}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -667,7 +731,11 @@ export function SocialPagePicker({
             </li>
           ))}
           {!allRows.length && (
-            <EmptyRow platformHint={platformHint} platform={platform} />
+            <EmptyRow
+              platformHint={platformHint}
+              platform={platform}
+              statusHint={statusHint}
+            />
           )}
         </ul>
       )}

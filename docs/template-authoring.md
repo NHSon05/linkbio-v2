@@ -23,15 +23,16 @@ The page content lives in the page draft (`blocks`, `layout`, `theme` overrides)
 1. **Map the design onto the existing model.** List the design's sections and match each one to a region and a block type from `BLOCK_SPECS` (`src/lib/renderer/blocks.ts`). Express its colours, font, corner radius, density and width as `themeDefaults`. If the design needs a block type or layout that does not exist, stop: that is renderer work (`ui-editor` agent) with its own task and tests, not part of a template.
 2. **Write the manifest.** Create `src/templates/<id>/template.json`. The `id` must match `^[a-z0-9][a-z0-9-]{0,39}$`. Copy an existing template (e.g. `classic/template.json`) and change it. `TemplateSchema` (`src/lib/schemas/site.ts`) validates it at import time.
 3. **Register it.** Import the JSON in `src/templates/index.ts` and add it to `raw`. The template picker and the editor read from there.
-4. **Add the database row and starter in one migration.** Create `supabase/migrations/<timestamp>_template_<id>.sql`:
+4. **Add the database row and starter in one migration in the EOS-SOFT repo** (`D:\EOS\EOS-SOFT\supabase\migrations\<timestamp>_linktree_template_<id>.sql`, on a new EOS-SOFT branch; see `AGENTS.md`). Since 2026-11-30 (Q-SP12) the starter exists only there:
    - `insert into linktree.templates (key, name, description, manifest, default_config) values (...)`, with `manifest` = the same JSON as `template.json` (the database copy is for reference; the app reads the JSON file). `create_page` and `save_draft` only accept keys that have an active row.
    - Then `update linktree.templates set default_config = '<starter>'::jsonb where key = '<id>';` with a starter that uses only block types the editor can edit (`EDITABLE_TYPES`), placed in regions that allow them. Escape `'` as `''`.
-5. **Run the checks.** `pnpm test` picks up the new starter from any migration, with the latest per template winning:
-   - `site.test.ts` "starts every template with valid sample content" checks that every registered template has a starter, the starter parses, and its blocks are editable and allowed.
-   - `BioPage.test.tsx` writes a new snapshot for the starter. Review it with `pnpm vitest run -u src/lib/renderer` and commit it.
+5. **Run the checks.** This repo's tests no longer read migrations (V2-24b), so nothing here validates the starter automatically:
+   - In EOS-SOFT, run its Vitest `tests/linktree-migration.test.ts` (partial starter checks).
+   - Here, add a fixture config for the template to `BioPage.test.tsx`, review the new snapshot with `pnpm vitest run -u src/lib/renderer`, and commit it.
+   - Check by hand that the starter uses only editable block types (`EDITABLE_TYPES`) in regions that allow them. A bad starter shows up only as a parse error in the editor.
    - Run `pnpm lint`, `pnpm typecheck` and `pnpm build`.
 6. **Look at it.** Check the phone and desktop previews in the editor, switch to and from the new template on a page that has content, and check a published page. Attach screenshots to the task.
-7. **Ship.** Apply the migration with `supabase db push` only after approval, then deploy. A template whose row exists but whose code is not deployed yet would fail, so deploy the code first, or in the same release.
+7. **Ship.** The EOS-SOFT migration is applied to Eosoft's database only with the user's explicit approval (never by an agent on its own), then deploy. A template whose row exists but whose code is not deployed yet would fail, so deploy the code first, or in the same release.
 
 ## Rules
 

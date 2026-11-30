@@ -1,6 +1,6 @@
 # Eosoft audit (V2-02)
 
-Status: answers received 2026-11-26 (working decisions). Still open: column-level DDL of the Eosoft tables, exact `social_pages` DDL, and final confirmation of Q5. No production system is changed by this audit; we only ask for exports and descriptions.
+Status: answers received 2026-11-26 (working decisions). Several were superseded on 2026-11-30 by the approved `v2-proposal/social-page-ownership.md` and `v2-proposal/ga4-analytics.md` (notes under each question). The `social_pages` DDL was read from EOS-SOFT's migrations, and Q5 is confirmed. No production system is changed by this audit; we only ask for exports and descriptions.
 
 Why: Sprints 6–7 change the database (membership, global slug, `social_pages.linktree_id`) and sign-in (SSO). None of that starts until these answers exist (`sprint-plan-v2.md` §4, Q1–Q5).
 
@@ -24,6 +24,8 @@ Never secrets: no service keys, passwords or connection strings in this doc or i
 
 Answer (2026-11-26): Eosoft uses **Supabase Auth with Google OAuth**. Production will share Eosoft's Supabase project. Until then, our current project (`link-bio-tree`) is **Staging/Demo** with standard Google sign-in; a company-email allowlist comes later.
 
+Superseded 2026-11-30: Google only, gated by Eosoft's `public.allowed_emails` (`public.is_active_app_user()`); email/password and onboarding removed.
+
 ### Q2 — Shared Supabase project and migrations
 
 1. Is "shared Supabase" Eosoft's existing project? Which environment do we get for staging?
@@ -31,6 +33,8 @@ Answer (2026-11-26): Eosoft uses **Supabase Auth with Google OAuth**. Production
 3. May we add tables (`linktree_members`, `cache_invalidations`), functions and RLS policies? Any naming rules (schema, prefixes)?
 
 Answer (2026-11-26): build and test on our current project (Staging) first. Migrations must not collide with Eosoft's existing tables (see "Eosoft tables" below): keep our tables in a separate schema or with a prefix until they are merged into Eosoft's project.
+
+Superseded 2026-11-30: one owner, EOS-SOFT. All migrations, RLS, functions, edge functions and cron live in the EOS-SOFT repo as a squashed baseline (V2-26a); this repo's `supabase/` is legacy. Staging is test data only.
 
 ### Q3 — `social_pages`
 
@@ -40,6 +44,8 @@ Answer (2026-11-26): build and test on our current project (Staging) first. Migr
 
 Answer (2026-11-26, working): `uuid` primary key; `linktree_id` set to null when a Linktree is deleted (`on delete set null`). Until the exact `social_pages` DDL is confirmed, Staging uses a placeholder table.
 
+Superseded 2026-11-30: there is no `social_pages.linktree_id`. Each social page has exactly one Linktree through `linktree.pages.social_page_id` (not null, unique, FK to `public.social_pages` `on delete cascade`). Only this app writes it.
+
 ### Q4 — Company, user and role
 
 1. Is the tenant the company (all staff can edit its Linktrees) or the individual user?
@@ -48,12 +54,16 @@ Answer (2026-11-26, working): `uuid` primary key; `linktree_id` set to null when
 
 Answer (2026-11-26): the tenant is the **company** (`company_id`). One user belongs to exactly one company. All staff of a company reach its Linktrees according to their role: `super_admin`, `owner`, `admin`, `editor`, `viewer`.
 
+Superseded 2026-11-30: no companies or LinkBio roles. Access follows the social page: its current holders (`public.user_social_page`, `holding_end_at IS NULL`; several allowed) and users with `admin`, `automation` or `superadmin` in `public.users.permission` have full rights.
+
 ### Q5 — Who writes Linktree and catalog data
 
 1. Will Eosoft's backend write Linktree, page or product data directly to the database, or only through this app?
 2. If directly: which tables, and how often? (This decides whether the signed refresh endpoint and outbox, V2-23, are needed for MVP.)
 
 Answer (2026-11-26, pending final confirmation): assume this app is the **only writer** of Linktree and catalog data for now. The signed refresh endpoint and outbox (V2-23) are deferred until Eosoft confirms.
+
+Confirmed 2026-11-30: only this app writes Linktree data; V2-23 stays deferred.
 
 ## Eosoft tables (confirmed 2026-11-26, names only)
 
@@ -77,4 +87,4 @@ Consequences:
 
 ## Follow-ups for the mentor (not Hoàng)
 
-Still open: column-level DDL for the tables above, exact `social_pages` DDL, Q5 confirmation, and the role permission matrix (what each of the five roles may do). Q6–Q12 in `sprint-plan-v2.md` §4: slug rules and redirect retention, member roles policy, catalog source, acceptable delay after publish, keeping email/Google sign-in, GA4 and consent, Vercel plan and staging project.
+Resolved 2026-11-30 (`sprint-plan-v2.md`, "Answers 2026-11-30"): `social_pages` DDL (read from EOS-SOFT migrations), Q5, roles (none; see Q4), sign-in (Google only), GA4 and consent, staging project (no longer needed). Our tables stay in `linktree`; Eosoft's `sites`/`site_*` tables are not used. Still open: Vercel plan.

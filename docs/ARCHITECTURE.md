@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-Multi-tenant link-in-bio SaaS. A user selects a system template, creates a page instance, edits content/design tokens, previews, saves a draft and publishes to a unique URL: `/{username}/{pageSlug}`.
+Eosoft link-in-bio app. A user signs in with Google (active `allowed_emails` row), picks one of their assigned Eosoft social pages, creates or edits that page's single Linktree from a system template, previews, saves a draft and publishes to a system-wide unique URL: `/{slug}`, `/{slug}/{category}`, `/{slug}/{category}/{subcategory}` on `https://lorelia.co`. Old `/{username}/{slug}` URLs answer 308.
 
 ## 2. MVP decisions
 
@@ -30,25 +30,27 @@ flowchart TD
  V --> R[Shared JSON renderer]
  R --> C[Vercel CDN / static pages]
  W[Visitor] --> C
- W --> T[Tracking API]
- T --> DB
+ W -->|after consent| G[GA4]
+ G --> SY[EOS-SOFT cron + edge function linktree-ga4-sync]
+ SY --> DB
  CR[Hourly reconciliation] --> H
 ```
 
 ## 4. Runtime boundaries
 
 - **Dashboard:** authenticated, dynamic Next.js routes and server actions.
-- **Public pages:** build-time data fetch and static HTML; no database query required for rendering a page view. Tracking is a separate best-effort request.
+- **Public pages:** build-time data fetch and static HTML; no database query required for rendering a page view. Analytics is GA4 in the browser after consent, outside `BioPage`.
 - **Build:** server-only Supabase credentials, restricted to CI/deployment environment. Never bundle service-role credentials into browser code.
 - **Shared renderer:** trusted, schema-validated configuration; no arbitrary HTML/JS/CSS execution.
 
 ## 5. Routing and tenancy
 
-- `/{username}/{pageSlug}`; usernames globally unique, slugs unique per owner.
-- `page_id` UUID is stable across username/slug changes.
-- Reserve routes such as `/dashboard`, `/login`, `/api`, `/templates`, `/_next` to prevent collisions.
-- Slug/username changes create redirect records; published redirects must be included in deployment routing.
+- `/{slug}`, `/{slug}/{category}`, `/{slug}/{category}/{subcategory}`; slugs unique system-wide (database constraint). Usernames have no URL role.
+- `page_id` UUID is stable across slug changes; analytics are keyed on it.
+- Reserved names (app routes such as `/dashboard`, `/login`, `/api`, `/templates`, `/_next`, and removed ones such as `/register`, `/onboarding`) exist only in EOS-SOFT's `linktree_private.linktree_reserved_names()`. A new top-level route needs an EOS-SOFT migration deployed first.
+- Renames of live pages create redirect records; the proxy answers 308 for them and 404 for unknown paths.
 - The template slug is a template identifier, **not** the page's global public identifier.
+- **Tenancy (approved 2026-11-30):** one Linktree per Eosoft social page (`pages.social_page_id`, unique, cascade on hard delete). Access follows the social page: its current holders (`user_social_page.holding_end_at IS NULL`, social page active) and elevated users (`admin`, `automation`, `superadmin`) have full rights; everyone else gets 404. A social page that is not active hides its Linktree (public 404, holders lose access) without deleting it. See `data-model.md`.
 
 ## 6. Editing and publishing
 
@@ -58,7 +60,7 @@ flowchart TD
 4. Preview draft with same renderer as public page.
 5. Publish (`publish_page(page_id, expected_revision)`) checks that the draft revision is the one the owner reviewed, then points `desired_version_id` and `live_version_id` at that immutable version. It is idempotent, and the page row lock serializes concurrent publishes.
 6. The server action refreshes the page's cache tag (`updateTag`). The next visitor gets the new snapshot, rendered by the same `BioPage` as the preview.
-7. Visitors read only through `get_published_page(username, slug)`, which returns the live config or a redirect for a renamed page and never a draft.
+7. Visitors read only through `linktree_get_published_page(p_path)` (server-only, secret key), which returns the live config or a redirect for a renamed page, never a draft, and nothing for a hidden page.
 
 ## 7. Rendering and styling
 
@@ -73,8 +75,8 @@ flowchart TD
 - RLS for all tenant-owned tables; server-side authorization for mutations and publish triggers.
 - Supabase Storage policies separate private drafts and public published assets.
 - Sanitize user-provided text and validate external URLs (`https:` only by default); reject `javascript:` and unsafe embeds.
-- Rate-limit create/edit/publish and tracking endpoints; verify deploy hooks and callbacks.
-- Tracking should avoid unnecessary personal data, support consent where required, and use retention/aggregation.
+- Rate-limit create/edit/publish and the slug check. There is no event endpoint (GA4).
+- Analytics: no gtag or Google request before consent; no user ids or full URLs sent; the dashboard reads daily aggregates only (`v2-proposal/ga4-analytics.md`).
 - Index owner and published route lookups; pagination for dashboard lists.
 
 ## 9. Deployment strategy and tradeoffs
@@ -87,10 +89,18 @@ Arbitrary user HTML/JS, custom domains, multi-region workers, free-form (Element
 
 ## 11. v2 direction (2026-11-26)
 
-- Environments: our Supabase project `link-bio-tree` is Staging/Demo; production will be Eosoft's Supabase project (Supabase Auth + Google, the same as today).
-- Our tables must not collide with Eosoft's `public` tables (`profiles`, `sites`, `site_members`, …). Approved: ours live in schema `linktree` (helpers in `linktree_private`); see `data-model.md` → "v2: Eosoft coexistence".
-- Tenant = company, one company per user, roles `super_admin`/`owner`/`admin`/`editor`/`viewer` (proposed matrix in `data-model.md`).
-- Writers: this app only, for now; external invalidation (V2-23) deferred.
+- Environments (2026-11-26): our Supabase project `link-bio-tree` became Staging/Demo; production is Eosoft's Supabase project. Since 2026-11-30 Staging is test data only and is not migrated (retired in V2-26c, with approval).
+- Our tables must not collide with Eosoft's `public` tables (`profiles`, `sites`, `site_members`, …). Approved: ours live in schema `linktree` (helpers in `linktree_private`); see `data-model.md`.
+- Tenancy: the 2026-11-26 company model (one company per user, roles `super_admin`/`owner`/`admin`/`editor`/`viewer`) was built and put on Staging, then superseded on 2026-11-30 by social-page ownership (below).
+- Writers: this app only (confirmed 2026-11-30); external invalidation (V2-23) deferred.
+
+### Decisions 2026-11-30 (approved by the user on 2026-11-30)
+
+- Sign-in: Google only, gated by `public.is_active_app_user()` in the callback and on every dashboard request. Email/password, confirmation, password reset and username onboarding are removed.
+- Public reads: `linktree_get_published_page` is granted to `service_role` only and called from server-only modules with the secret key; `anon` gets nothing in `linktree*`.
+- Ownership: one Linktree per Eosoft social page. Users sign in with an active `public.allowed_emails` email, pick one of their assigned social pages (`public.user_social_page`, open assignment), and edit its Linktree. Access follows the page, not the person. Users with `admin`, `automation` or `superadmin` permission have full rights on every Linktree. `companies` and `company_members` are dropped. This replaces the company tenancy above. Details: `docs/v2-proposal/social-page-ownership.md`.
+- Analytics: GA4 replaces our own tracking (`page_events`, `/api/v1/events`, `PageTracker`, `page_traffic`). There is one shared Eosoft property. gtag loads only after cookie consent. A pg_cron job and an Edge Function sync GA4 into daily tables, which the dashboard reads. The sync reuses EOS-SOFT's `GCP_SERVICE_ACCOUNT_KEY_ADSCONEX` (Viewer on the new property). Details: `docs/v2-proposal/ga4-analytics.md`.
+- Database code location: migrations, RLS, database functions, Edge Functions and cron live in the EOS-SOFT repo, not here. The 15 LinkBio migrations are squashed into a new baseline there (V2-26a). Production runs on Eosoft's database. The current Staging project is test data only. See `AGENTS.md`.
 
 ## 11a. Dynamic page builder (decided 2026-11-30, `linktree-requirements-2026-11-30.md`, Sprint 10)
 
@@ -202,8 +212,10 @@ For the last two rows, v1 already renders unknown ids as Classic (`templates[sit
 
 ## 12. Open decisions
 
-- Public hostname and whether dashboard shares the same domain.
-- Deployment trigger mechanism and deployment-ready verification provider.
-- Tracking consent/privacy requirements and analytics retention.
+- Whether the dashboard shares the public domain. (Decided 2026-11-30: public host is `lorelia.co`, apex canonical, `www` → 308 apex.)
+- Vercel plan (Firewall rate limits). Nothing in the 2026-11-30 decisions depends on it.
+- Whether Vercel's edge cache can serve a cached page without running the proxy (affects how fast a hidden page 404s; check in V2-24h).
 - Template licensing and allowed font catalog.
 - Builder questions that block V2-53: `data-model.md` → "v2 builder config" → "Open questions".
+
+Decided 2026-11-30: consent (gtag loads only after "Đồng ý"; GPC/DNT count as refusal; one choice per domain for 12 months; legal review skipped by the user, recorded as a risk) and retention (GA4 14 months, our daily tables indefinitely). Publishing is on-demand, so there is no deployment trigger or deployment-ready provider.

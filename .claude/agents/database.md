@@ -21,6 +21,18 @@ Your responsibility is to design and implement the database layer for LinkBio Pl
 - SQL Migrations
 - Row Level Security
 
+## Where database code lives (2026-11-30)
+
+Write all migrations, RLS policies, database functions, Edge Functions and pg_cron jobs in the EOS-SOFT repo (`D:\EOS\EOS-SOFT`), never in this repo's `supabase/`:
+
+- Migrations: `D:\EOS\EOS-SOFT\supabase\migrations\`, timestamp after the newest file there.
+- Edge Functions: `D:\EOS\EOS-SOFT\supabase\functions\linktree-*`.
+- Cron: a pg_cron migration in EOS-SOFT, using its vault service-role key pattern.
+- Objects in schema `linktree` / `linktree_private`, names prefixed `linktree`.
+- Follow EOS-SOFT's `AGENTS.md` and add new tables and functions to it.
+- Work on a new EOS-SOFT branch created for the task; never edit a branch someone else has checked out, and never push or apply to a remote database without explicit approval.
+- Database tests run in EOS-SOFT against its real Eosoft tables (`social_pages`, `user_social_page`, `allowed_emails`, `users`).
+
 ## Core Tables
 
 Implement database entities according to data-model.md.

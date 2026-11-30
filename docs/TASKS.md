@@ -206,6 +206,18 @@ Source: `docs/linktree-requirements-2026-11-30.md` (its T01–T14 map to V2-50..
 
 **Can start now (2026-11-30):** V2-51 (needs the user); deploy the v2 app to Vercel (V2-53 migration already on `link-bio-tree` since 2026-11-30; review M1); V2-59/V2-60 selection screens; V2-61.
 
+### Database move to EOS-SOFT (2026-11-30)
+
+**Approved 2026-11-30:** `docs/v2-proposal/social-page-ownership.md` (tasks V2-24a–h, amended V2-22a) and `docs/v2-proposal/ga4-analytics.md` (tasks V2-25a–l); those files hold the task details. Superseded or dropped: V2-11e, V2-15c item on company products, V2-20b, V2-21a/b, V2-03b and V2-20c (merged into V2-24d), AN-01/AN-02 storage (replaced by GA4), and the event rate limit in V2-41b.
+
+
+| ID     | Owner                 | Sub-task (files)                                                                                                                                                                                                                                                                                                  | Depends                                        | Done when                                                                                                                | Status                        |
+| ------ | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------- |
+| V2-26a | database              | Squashed baseline in EOS-SOFT (`D:\EOS\EOS-SOFT\supabase\migrations\`, new branch, timestamps after its newest migration). Written in the new model: social-page ownership, no companies, no `page_events`, plus GA4 daily tables. Then delete this repo's `supabase/migrations` and `supabase/tests` | Approval of both `docs/v2-proposal/` proposals | Baseline applies on a local EOS-SOFT Supabase; DB tests pass in EOS-SOFT; no LinkBio file under `supabase/migrations` | IN_PROGRESS 2026-11-30: worktree `D:\EOS\EOS-SOFT-linktree`, branch `feat/linktree-baseline` from `origin/main` |
+| V2-26b | devops                | Remove the Supabase start, RLS and Playwright-on-local-DB steps from `.github/workflows/ci.yml`; keep lint, typecheck, Vitest                                                                                                                                                                         | V2-26a                                         | CI green without the database                                                                                            | TODO                          |
+| V2-26c | orchestrator          | Point the app's env at Eosoft's Supabase. Retire or reset the current Staging project (needs explicit approval)                                                                                                                                                                                        | V2-26a, Eosoft approval                        | Dashboard works against Eosoft's database                                                                            | BLOCKED: Eosoft               |
+
+
 ## Handoff checklist
 
 Changed files; schema/API changes; migrations; commands executed and results; screenshots if UI; tests; risks; next dependencies. Avoid simultaneous edits to shared files without orchestrator approval.

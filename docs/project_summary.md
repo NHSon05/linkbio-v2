@@ -34,6 +34,16 @@ Update this file after each completed task: date, task ID, changed files, verifi
 
 ## Change log
 
+- 2026-11-30 V2-24c and V2-24d implemented (commit `87f7c16`, branch `feat/v2-24cd-social-pages`, not pushed).
+  - `/` is now a social-page picker. Elevated users also get "Tất cả Linktree". `?page=` opens one editor and `?social=` is the deep link.
+  - All RPCs use the `linktree_*` names. Error mapping lives in `src/lib/rpc-errors.ts`.
+  - Sign-in is gated by `is_active_app_user()`, and `/auth/inactive` signs out inactive users.
+  - Public reads go through the server-only secret-key client.
+  - `/api/v1/events` and `PageTracker` are removed.
+  - Checks run by the orchestrator: lint, typecheck, Vitest (275 passed) and build all passed.
+  - Not verified against a database: the `is_active_app_user` call through `.schema("public")`, the elevated read of `social_pages`, and the `user_banned` callback mapping. E2E is skipped.
+  - Follow-ups: `scripts/seed-demo.mjs` still uses the old RPCs; the docs need the new routes and the error mapping; there is no unsaved-changes prompt when leaving the editor.
+
 - 2026-11-30 V2-26a baseline is on Eosoft's database (EOS-SOFT PRs #693 and #694, merged and applied by the team; not by an agent). Confirmed by the user: the 6 migration versions are recorded in `schema_migrations`, and the review fixes are present. Still open: run the SQL test suites, and add `linktree` to the Data API exposed schemas. The app on `main` still uses the company model, so it cannot run against this database until V2-24c and V2-24d land.
 
 - 2026-11-30 Rebased onto `5f514ca` (v2 drag-drop builder). Conflicts were in docs only (both sides kept) plus `BioPage.test.tsx` and its snapshot, where the builder's v2 version was kept. **V2-24b is now partial:** the builder brought back tests that read `supabase/migrations` (`parity-fixtures.ts`, `page-v2.test.ts`, `site.test.ts`). They keep passing while the folder exists and must be detached when V2-26a lands. `20261130090000_builder_v2.sql` is being ported into the EOS-SOFT baseline. Checks after the rebase: lint, typecheck, Vitest (240 passed) and build all passed.

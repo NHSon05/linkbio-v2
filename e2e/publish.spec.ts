@@ -79,13 +79,42 @@ test("owner creates, saves and publishes a page at /{slug}", async ({
   await ctx.close();
 });
 
-// V2-13a/b: slugs are unique system-wide; a taken slug offers a free suggestion.
-test("second user typing a taken slug applies the suggestion", async ({
+test("a page name suggests a slug until the user edits it", async ({
+  page,
+}) => {
+  const user = await createUser("name");
+  await signUp(page, user);
+
+  const name = page.getByLabel("Tên trang", { exact: true });
+  const slug = page.getByLabel("Slug", { exact: true });
+  await expect(name).toHaveAccessibleDescription(/^Dùng để gợi ý slug\./);
+  const suffix = uid();
+  await name.fill(`Đánh giá Công nghệ ${suffix}`);
+  await expect(slug).toHaveValue(`danh-gia-cong-nghe-${suffix}`);
+  await name.clear();
+  await expect(slug).toHaveValue(user.username);
+
+  await name.fill(`Đồ gia dụng ${suffix}`);
+  await expect(slug).toHaveValue(`do-gia-dung-${suffix}`);
+  const custom = `review-${suffix}`;
+  await slug.fill(custom);
+  await name.fill("Tên trang mới");
+  await expect(slug).toHaveValue(custom);
+
+  await createPage(page);
+  await expect(page).toHaveURL(
+    (url) => url.searchParams.get("slug") === custom,
+  );
+});
+
+// V2-13a/b: slugs are unique system-wide; a taken slug offers a suffixed suggestion.
+test("a page name that generates a taken slug offers a suggestion", async ({
   browser,
 }) => {
   const son = await createUser("son");
   const tien = await createUser("tien");
-  const taken = `tech-${uid()}`;
+  const suffix = uid();
+  const taken = `danh-gia-cong-nghe-${suffix}`;
 
   const sonCtx = await browser.newContext();
   const sonPage = await sonCtx.newPage();
@@ -97,7 +126,10 @@ test("second user typing a taken slug applies the suggestion", async ({
   const tienPage = await tienCtx.newPage();
   await signUp(tienPage, tien);
   const field = tienPage.getByLabel("Slug", { exact: true });
-  await field.fill(taken);
+  await tienPage
+    .getByLabel("Tên trang", { exact: true })
+    .fill(`Đánh giá Công nghệ ${suffix}`);
+  await expect(field).toHaveValue(taken);
   await expect(slugStatus(tienPage)).toContainText("Slug này đã được dùng.");
   await expect(slugStatus(tienPage)).toContainText("Gợi ý:");
   await expect(
@@ -106,8 +138,7 @@ test("second user typing a taken slug applies the suggestion", async ({
 
   const apply = slugStatus(tienPage).getByRole("button", { name: /^Dùng / });
   const suggestion = (await apply.innerText()).replace(/^Dùng\s+/, "").trim();
-  expect(suggestion).toMatch(/^[a-z0-9][a-z0-9-]{2,29}$/);
-  expect(suggestion).not.toBe(taken);
+  expect(suggestion).toMatch(new RegExp(`^${taken}-[a-z0-9]{4}$`));
   await apply.click();
   await expect(field).toHaveValue(suggestion);
   expect(await createPage(tienPage)).toBe(suggestion);

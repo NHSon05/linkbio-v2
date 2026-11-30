@@ -179,7 +179,7 @@ function ShellContents({ email, sites, slug, view, saving, chooseSite, children 
           <Button
             variant="ghost"
             onClick={showSearch}
-            className="h-10 min-w-0 justify-start gap-2 rounded-full bg-muted px-3 text-muted-foreground sm:w-64"
+            className="min-w-0 justify-start gap-2 rounded-full bg-muted px-3 text-muted-foreground sm:w-64"
           >
             <Search />
             <span className="sr-only sm:not-sr-only sm:truncate">Tìm kiếm</span>

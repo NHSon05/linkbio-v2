@@ -177,7 +177,7 @@ export function Design({ draft, update, locked }: { draft: Site; update: UpdateD
                 <Input
                   id={`theme-${k}`}
                   type="color"
-                  className="h-9 w-16 rounded-full p-1"
+                  className="w-16 rounded-full p-1"
                   value={draft.theme[k] || tpl.themeDefaults[k] || "#000000"}
                   onChange={(e) =>
                     update((d) => {

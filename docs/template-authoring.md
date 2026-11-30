@@ -12,6 +12,8 @@ A template does not contain the page content. It decides:
 | Layout of the main region       | `regions.main.variants`, `defaultVariant`                     | `list`, `grid-2`, `carousel`                                                        |
 | Desktop layout                  | `desktop` (`center`, `split`, `grid`), `desktopColumns` (1–3) | `split` = profile left, content right                                               |
 | Default theme                   | `themeDefaults`                                               | `bg`, `accent`, `font`, `radius`, `button`; optional `fontSize`, `spacing`, `width` |
+| Shared styling                  | `look` (`default`, `cards`, `bento`)                          | `cards` = Classic section cards; `bento` = coloured tiles, featured hero row        |
+| Second colour (bento)           | `themeDefaults.ink` (`#rrggbb` only)                          | the "Màu đậm" picker appears only when the template sets it                         |
 | Starter content for new pages   | migration: `templates.default_config`                         | sample links and cards                                                              |
 
 The page content lives in the page draft (`blocks`, `layout`, `theme` overrides). That is why users can switch templates without losing content (tested in `src/lib/schemas/site.test.ts`): a block whose type the new template's region does not allow stays in the draft but is not drawn on the page (`regionBlocks`), and it shows again after switching back. Nothing is deleted.
@@ -22,8 +24,8 @@ The page content lives in the page draft (`blocks`, `layout`, `theme` overrides)
 2. **Write the manifest.** Create `src/templates/<id>/template.json`. The `id` must match `^[a-z0-9][a-z0-9-]{0,39}$`. Copy an existing template (e.g. `classic/template.json`) and change it. `TemplateSchema` (`src/lib/schemas/site.ts`) validates it at import time.
 3. **Register it.** Import the JSON in `src/templates/index.ts` and add it to `raw`. The template picker and the editor read from there.
 4. **Add the database row and starter in one migration.** Create `supabase/migrations/<timestamp>_template_<id>.sql`:
-   - `insert into public.templates (key, name, description, manifest, default_config) values (...)`, with `manifest` = the same JSON as `template.json` (the database copy is for reference; the app reads the JSON file). `create_page` and `save_draft` only accept keys that have an active row.
-   - Then `update public.templates set default_config = '<starter>'::jsonb where key = '<id>';` with a starter that uses only block types the editor can edit (`EDITABLE_TYPES`), placed in regions that allow them. Escape `'` as `''`.
+   - `insert into linktree.templates (key, name, description, manifest, default_config) values (...)`, with `manifest` = the same JSON as `template.json` (the database copy is for reference; the app reads the JSON file). `create_page` and `save_draft` only accept keys that have an active row.
+   - Then `update linktree.templates set default_config = '<starter>'::jsonb where key = '<id>';` with a starter that uses only block types the editor can edit (`EDITABLE_TYPES`), placed in regions that allow them. Escape `'` as `''`.
 5. **Run the checks.** `pnpm test` picks up the new starter from any migration, with the latest per template winning:
    - `site.test.ts` "starts every template with valid sample content" checks that every registered template has a starter, the starter parses, and its blocks are editable and allowed.
    - `BioPage.test.tsx` writes a new snapshot for the starter. Review it with `pnpm vitest run -u src/lib/renderer` and commit it.

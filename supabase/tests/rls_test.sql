@@ -191,6 +191,8 @@ select tests.ok((select new_path from linktree.url_redirects where old_path = '/
 reset role;
 
 -- ---------- public reads (anon) ----------
+-- Counted before switching role, so adding a template does not break the check.
+select count(*) as active_templates from linktree.templates where is_active \gset
 set local role anon;
 select tests.ok((select config->'profile'->>'title' from linktree.get_published_page('/tech-2')) = 'A', 'anon reads the live version, not the newer draft');
 select tests.ok((select page_id from linktree.get_published_page('/tech-2')) = :'page_a', 'public read returns the page id for cache tags');
@@ -207,7 +209,7 @@ select tests.throws($$select count(*) from linktree.company_members$$, '42501', 
 select tests.throws($$select linktree.create_page('classic', 'x-y-z')$$, '42501', 'anon cannot call create_page');
 select tests.throws($$select linktree.rename_page(gen_random_uuid(), 'x-y-z')$$, '42501', 'anon cannot call rename_page');
 select tests.throws($$select linktree.delete_page(gen_random_uuid())$$, '42501', 'anon cannot call delete_page');
-select tests.ok((select count(*) from linktree.templates) = 3, 'anon reads active templates');
+select tests.ok((select count(*) from linktree.templates) = :active_templates, 'anon reads active templates');
 select tests.ok((select count(*) from linktree.profiles where id in (:'user_a', :'user_b', :'user_c')) = 2, 'anon sees only claimed profiles');
 reset role;
 

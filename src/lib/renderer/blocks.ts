@@ -2,7 +2,7 @@ import type { Block } from "@/lib/schemas/site";
 
 /** A form field the block editor shows; `key` is the Block property it edits. */
 export type BlockField = {
-  key: "text" | "subtext" | "title" | "url" | "thumbnail";
+  key: "text" | "subtext" | "title" | "url" | "thumbnail" | "viewAll";
   label: string;
   kind: "text" | "textarea" | "url" | "image";
   placeholder?: string;
@@ -83,8 +83,37 @@ export const BLOCK_SPECS: Record<string, BlockSpec> = {
   shop: {
     label: "Cửa hàng",
     hint: "Hiển thị sản phẩm ở tab Sản phẩm affiliate.",
-    fields: [{ key: "title", label: "Tiêu đề", kind: "text" }],
+    fields: [
+      { key: "title", label: "Tiêu đề", kind: "text" },
+      {
+        key: "viewAll",
+        label: "Link “Xem tất cả”",
+        kind: "url",
+        placeholder: "https://…",
+      },
+    ],
     create: () => ({ title: "Sản phẩm của mình" }),
+  },
+  subscribe: {
+    label: "Đăng ký nhận tin",
+    hint: "Nút mở biểu mẫu của bạn (Google Form, Mailchimp…) ở tab mới. LinkBio không lưu email nào.",
+    fields: [
+      { key: "title", label: "Tiêu đề", kind: "text" },
+      { key: "subtext", label: "Mô tả", kind: "textarea" },
+      { key: "text", label: "Chữ trên nút", kind: "text" },
+      {
+        key: "url",
+        label: "Link biểu mẫu đăng ký",
+        kind: "url",
+        placeholder: "https://…",
+      },
+    ],
+    create: () => ({
+      title: "Nhận tin mới",
+      subtext: "",
+      text: "Đăng ký",
+      url: "",
+    }),
   },
 };
 

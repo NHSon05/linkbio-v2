@@ -44,6 +44,8 @@ const SCALES = [
   },
 ] as const;
 const FONTS = ["Sora", "Manrope", "Inter", "DM Sans", "Be Vietnam Pro"];
+// "ink" only shows for templates that define it (Bento).
+const COLOR_LABELS = { bg: "Nền", accent: "Màu nhấn", ink: "Màu đậm" } as const;
 
 export function Design({ draft, update, locked }: { draft: Site; update: UpdateDraft; locked: boolean }) {
   const tpl = templates[draft.template] ?? templates.classic;
@@ -170,9 +172,9 @@ export function Design({ draft, update, locked }: { draft: Site; update: UpdateD
 
       <Panel title="Giao diện" hint="Để trống = mặc định của template.">
         <div className="grid grid-cols-2 gap-3">
-          {(["bg", "accent"] as const).map((k) => (
+          {(tpl.themeDefaults.ink ? (["bg", "accent", "ink"] as const) : (["bg", "accent"] as const)).map((k) => (
             <div key={k} className="grid gap-1.5">
-              <Label htmlFor={`theme-${k}`}>{k === "bg" ? "Nền" : "Màu nhấn"}</Label>
+              <Label htmlFor={`theme-${k}`}>{COLOR_LABELS[k]}</Label>
               <div className="flex items-center gap-2">
                 <Input
                   id={`theme-${k}`}

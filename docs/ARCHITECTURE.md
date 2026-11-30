@@ -207,3 +207,7 @@ For the last two rows, v1 already renders unknown ids as Classic (`templates[sit
 - Tracking consent/privacy requirements and analytics retention.
 - Template licensing and allowed font catalog.
 - Builder questions that block V2-53: `data-model.md` → "v2 builder config" → "Open questions".
+
+## Dashboard URLs (2026-11-30)
+
+The dashboard lives at `/dashboard/{slug}` and `/dashboard/{slug}/{content|shop|design|website}` (one optional catch-all route; sections switch with `history.pushState` so unsaved drafts stay in Editor state). `src/proxy.ts` answers legacy `/?tab=…&slug=…` with a 308 to the new path. Mapping lives in `src/lib/dashboard-url.ts`.

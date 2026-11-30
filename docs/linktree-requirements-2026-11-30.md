@@ -6,11 +6,11 @@ Refactor the Visual Editor from a fixed-template model into a dynamic component-
 
 ## 2. Requirements confirmed by the mentor
 
-| Concept | Role | Examples |
-|---|---|---|
-| Preset | Initial layout and sample content arrangement | Classic, Video-led, Shop Grid, Bento |
-| Style | Visual appearance | Background, colors, fonts, radius |
-| Element | Independent content component | Profile, Video, Banner, Button, Carousel |
+| Concept | Role                                          | Examples                                 |
+| ------- | --------------------------------------------- | ---------------------------------------- |
+| Preset  | Initial layout and sample content arrangement | Classic, Video-led, Shop Grid, Bento     |
+| Style   | Visual appearance                             | Background, colors, fonts, radius        |
+| Element | Independent content component                 | Profile, Video, Banner, Button, Carousel |
 
 - Allow users to start with a blank page or a sample layout.
 - Do not lock elements to presets: users can select any element from the library, add, delete, and reorder elements.
@@ -37,24 +37,24 @@ flowchart TD
 
 Use a block-based model similar to WordPress Gutenberg. A free-form canvas like Elementor is not required initially.
 
-| Area | Function |
-|---|---|
-| Element Library | Select or drag elements onto the page |
-| Canvas | Display the landing page, select and reorder elements |
-| Properties Panel | Edit content, properties, and styles |
-| Toolbar | Switch mobile/desktop views, Save Draft, Publish |
+| Area             | Function                                              |
+| ---------------- | ----------------------------------------------------- |
+| Element Library  | Select or drag elements onto the page                 |
+| Canvas           | Display the landing page, select and reorder elements |
+| Properties Panel | Edit content, properties, and styles                  |
+| Toolbar          | Switch mobile/desktop views, Save Draft, Publish      |
 
 ### Functional scope
 
-| Feature | Proposed priority |
-|---|---|
-| Add / Delete / Edit Element | P0 |
-| Reorder and drag elements from Library to Canvas | P0 (POC first) |
-| Global Style | P0 |
-| Mobile/Desktop Preview | P0 |
-| Duplicate, Hide/Show | P1 |
-| Per-element style overrides | P1 |
-| Undo/Redo, nested containers, free resizing | P2 |
+| Feature                                          | Proposed priority |
+| ------------------------------------------------ | ----------------- |
+| Add / Delete / Edit Element                      | P0                |
+| Reorder and drag elements from Library to Canvas | P0 (POC first)    |
+| Global Style                                     | P0                |
+| Mobile/Desktop Preview                           | P0                |
+| Duplicate, Hide/Show                             | P1                |
+| Per-element style overrides                      | P1                |
+| Undo/Redo, nested containers, free resizing      | P2                |
 
 Drag-and-drop is a proposed implementation approach, not an explicit mentor requirement. Provide alternative add and move buttons for keyboard and mobile accessibility.
 
@@ -78,23 +78,41 @@ Retain Supabase JSONB and the existing draft/published mechanism. Separate Prese
     "borderRadius": 16
   },
   "elements": [
-    {"id": "el-01", "type": "profile", "props": {"title": "Tech Review"}, "styles": {}, "visible": true},
-    {"id": "el-02", "type": "video", "props": {"url": ""}, "styles": {"borderRadius": 24}, "visible": true},
-    {"id": "el-03", "type": "product-grid", "props": {"columns": 2}, "styles": {}, "visible": true}
+    {
+      "id": "el-01",
+      "type": "profile",
+      "props": { "title": "Tech Review" },
+      "styles": {},
+      "visible": true
+    },
+    {
+      "id": "el-02",
+      "type": "video",
+      "props": { "url": "" },
+      "styles": { "borderRadius": 24 },
+      "visible": true
+    },
+    {
+      "id": "el-03",
+      "type": "product-grid",
+      "props": { "columns": 2 },
+      "styles": {},
+      "visible": true
+    }
   ]
 }
 ```
 
 Slugs and ownership continue to be managed by the Linktree entity. Array order determines rendering order in the MVP. True multi-column layouts require an appropriate layout/container schema; do not assume a flat array can represent every layout.
 
-| Action | Behavior |
-|---|---|
-| Select a preset during page creation | Copy the initial configuration with independent IDs |
-| Change Style | Change appearance only; preserve elements and content |
-| Add/Delete/Reorder | Update the elements array |
-| Edit | Update props or styles |
-| Save Draft | Save JSONB without changing the public page |
-| Publish | Validate, update published configuration, and invalidate relevant caches |
+| Action                               | Behavior                                                                 |
+| ------------------------------------ | ------------------------------------------------------------------------ |
+| Select a preset during page creation | Copy the initial configuration with independent IDs                      |
+| Change Style                         | Change appearance only; preserve elements and content                    |
+| Add/Delete/Reorder                   | Update the elements array                                                |
+| Edit                                 | Update props or styles                                                   |
+| Save Draft                           | Save JSONB without changing the public page                              |
+| Publish                              | Validate, update published configuration, and invalidate relevant caches |
 
 Changing the preset of an existing page remains undecided. Do not automatically overwrite or lose data; require a preview and confirmation if the operation replaces content.
 
@@ -136,22 +154,22 @@ Demo flow: Facebook → Linktree → Catalog → Product/affiliate link. Linktre
 
 All statuses below are proposed TODO items; the repository has not been verified.
 
-| ID | Task | Priority | Proposed agent | Dependency |
-|---|---|---|---|---|
-| T01 | Create Facebook demo and seed data | P0 | frontend/database | — |
-| T02 | Publish, attach link, and verify demo | P0 | renderer/qa | T01 |
-| T03 | Separate Style and Preset | P0 | architect/ui-editor | — |
-| T04 | Remove element-locking constraints | P0 | ui-editor | T03,T05,T06 |
-| T05 | Refactor JSON Schema and migration plan | P0 | architect/database | T03 |
-| T06 | Build Element Registry | P0 | ui-editor | T05 |
-| T07 | Refactor Shared Renderer | P0 | renderer | T06 |
-| T08 | Add/Delete/Edit/Reorder Elements | P0 | ui-editor | T04,T07 |
-| T09 | Drag-and-drop POC | P0 | ui-editor | T08 |
-| T10 | Preset Selection with realistic preview | P0 | frontend | T07 |
-| T11 | Style Selection with realistic preview | P0 | frontend | T07 |
-| T12 | Global Style and per-element style overrides | P0/P1 | ui-editor | T05,T07 |
-| T13 | Test editor, publishing, and cache | P0 | qa/cache | T08,T09,T10,T11 |
-| T14 | Synchronize architecture, data model, and plan | P0 | orchestrator | T03; update again after implementation |
+| ID  | Task                                           | Priority | Proposed agent      | Dependency                             |
+| --- | ---------------------------------------------- | -------- | ------------------- | -------------------------------------- |
+| T01 | Create Facebook demo and seed data             | P0       | frontend/database   | —                                      |
+| T02 | Publish, attach link, and verify demo          | P0       | renderer/qa         | T01                                    |
+| T03 | Separate Style and Preset                      | P0       | architect/ui-editor | —                                      |
+| T04 | Remove element-locking constraints             | P0       | ui-editor           | T03,T05,T06                            |
+| T05 | Refactor JSON Schema and migration plan        | P0       | architect/database  | T03                                    |
+| T06 | Build Element Registry                         | P0       | ui-editor           | T05                                    |
+| T07 | Refactor Shared Renderer                       | P0       | renderer            | T06                                    |
+| T08 | Add/Delete/Edit/Reorder Elements               | P0       | ui-editor           | T04,T07                                |
+| T09 | Drag-and-drop POC                              | P0       | ui-editor           | T08                                    |
+| T10 | Preset Selection with realistic preview        | P0       | frontend            | T07                                    |
+| T11 | Style Selection with realistic preview         | P0       | frontend            | T07                                    |
+| T12 | Global Style and per-element style overrides   | P0/P1    | ui-editor           | T05,T07                                |
+| T13 | Test editor, publishing, and cache             | P0       | qa/cache            | T08,T09,T10,T11                        |
+| T14 | Synchronize architecture, data model, and plan | P0       | orchestrator        | T03; update again after implementation |
 
 ## 9. Acceptance criteria
 

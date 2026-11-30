@@ -104,6 +104,8 @@ export function resolveStyle(config: {
 
 // ---------- Elements ----------
 export const LAYOUTS = ["stack", "list", "grid", "slide"] as const;
+/** The Design panel's "Thiết kế header" layouts. */
+export const HEADER_LAYOUTS = ["classic", "hero", "burst"] as const;
 
 /** Per-element styling: `layout` (missing = stack) and the element's own colours and radius. */
 export const ElementStylesSchema = z.strictObject({
@@ -136,8 +138,10 @@ const CarouselItemSchema = z.strictObject({
 });
 
 export const ELEMENT_SCHEMAS = {
-  /** Places the page-level `profile`. */
-  profile: element("profile", {}),
+  /** Places the page-level `profile`. `headerLayout` missing = classic (the original header). */
+  profile: element("profile", {
+    headerLayout: z.enum(HEADER_LAYOUTS).optional(),
+  }),
   /** Places `profile.socials`. */
   "social-links": element("social-links", {}),
   text: element("text", { text: multiline.optional() }),

@@ -474,3 +474,70 @@ describe("BioPage v2 elements", () => {
     );
   });
 });
+
+describe("BioPage header layouts (Thiết kế header)", () => {
+  const withLayout = (headerLayout?: string, profile: object = {}) =>
+    v2(
+      [
+        el("el-profile", "profile", headerLayout ? { headerLayout } : {}),
+        el("el-socials", "social-links"),
+      ],
+      {
+        profile: {
+          title: "Son",
+          subtitle: "Bio",
+          avatar: "https://cdn.example.com/a.png",
+          socials: [{ type: "instagram", url: "https://instagram.com/son" }],
+          ...profile,
+        },
+      },
+    );
+  const header = (out: string) => out.match(/<header[\s\S]*?<\/header>/)![0];
+
+  it("draws classic exactly as a page without the setting", () => {
+    expect(html(withLayout("classic"))).toBe(html(withLayout()));
+    expect(header(html(withLayout()))).not.toContain("data-header-layout");
+  });
+
+  it.each(["hero", "burst"])(
+    "draws %s with the name as h1, the bio and the socials",
+    (layout) => {
+      const out = header(html(withLayout(layout)));
+      expect(out).toContain(`data-header-layout="${layout}"`);
+      expect(out).toMatch(/<h1[^>]*>Son<\/h1>/);
+      expect(out).toContain("Bio");
+      expect(out).toContain('href="https://instagram.com/son"');
+      expect(out).toContain('src="https://cdn.example.com/a.png"');
+      expect(out).toMatchSnapshot();
+    },
+  );
+
+  it("hero prefers the cover and falls back to a gradient without images", () => {
+    const cover = header(
+      html(withLayout("hero", { cover: "https://cdn.example.com/c.png" })),
+    );
+    expect(cover).toContain('src="https://cdn.example.com/c.png"');
+    expect(cover).not.toContain("a.png");
+    const none = header(html(withLayout("hero", { avatar: undefined })));
+    expect(none).not.toContain("<img");
+    expect(none).toContain("bg-linear-to-br");
+  });
+
+  it("burst clips the avatar with the fixed polygon", () => {
+    expect(header(html(withLayout("burst")))).toMatch(
+      /<img[^>]*style="clip-path:polygon\(50\.00% 0\.00%,/,
+    );
+  });
+
+  it.each(["hero", "burst"])(
+    "drops a javascript: avatar in %s even when the schema was bypassed",
+    (layout) => {
+      const page = withLayout(layout);
+      page.profile.avatar = "javascript:alert(1)";
+      const out = header(html(page));
+      expect(out).not.toContain("javascript:");
+      expect(out).not.toMatch(/<img[^>]*src=/);
+      expect(out).toMatch(/<h1[^>]*>Son<\/h1>/);
+    },
+  );
+});

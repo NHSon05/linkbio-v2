@@ -22,6 +22,7 @@ import {
 import {
   resolveStyle,
   type Element,
+  type HEADER_LAYOUTS,
   type ResolvedStyle,
 } from "@/lib/schemas/page-v2";
 import { catalogSite, type PageView } from "@/lib/schemas/to-v2";
@@ -89,6 +90,7 @@ export function themeScaleVars(theme: Theme): Record<string, string> {
 }
 
 type Drawn = Exclude<Element, { type: "legacy" }>;
+type HeaderLayout = (typeof HEADER_LAYOUTS)[number];
 type Layout = NonNullable<Drawn["styles"]["layout"]>;
 
 /** Elements that place page-level content; they never join a layout group. */
@@ -182,6 +184,8 @@ export function BioPage({
             site={site}
             look={look}
             socials={socials}
+            layout={el.props.headerLayout}
+            top={el === shown[0]}
           />,
         );
         i += socials ? 2 : 1;
@@ -646,24 +650,94 @@ function CategoryView({
   );
 }
 
+/** A scalloped badge outline: a circle whose radius waves 12 times. Fixed in code, never user CSS. */
+const BURST = `polygon(${Array.from({ length: 96 }, (_, i) => {
+  const a = (i / 96) * 2 * Math.PI;
+  const r = 46 + 4 * Math.cos(12 * a);
+  return `${(50 + r * Math.sin(a)).toFixed(2)}% ${(50 - r * Math.cos(a)).toFixed(2)}%`;
+}).join(",")})`;
+
 function ProfileHeader({
   site,
   look,
   socials,
+  layout,
+  top,
 }: {
   site: Site;
   look: Template["look"];
   /** The social-links element directly follows the profile element. */
   socials: boolean;
+  /** The profile element's `headerLayout`; missing = classic, drawn exactly as before. */
+  layout?: HeaderLayout;
+  /** The header is the page's first element, so the hero image may bleed to the top edge. */
+  top: boolean;
 }) {
   const cards = look === "cards";
   const bento = look === "bento";
   const { profile } = site;
   const cover = safeUrl(profile.cover);
   const avatar = safeUrl(profile.avatar);
+  const hero = layout === "hero";
+  const burst = layout === "burst";
+  const heroImage = cover ?? avatar;
+  const initial = profile.title.trim().charAt(0).toUpperCase();
   return (
-    <header className="grid justify-items-center gap-2 text-center">
-      {cover && (
+    <header
+      data-header-layout={hero || burst ? layout : undefined}
+      className="grid justify-items-center gap-2 text-center"
+    >
+      {hero ? (
+        // Phones: full-bleed over the column's gutter (and top padding when first), fading into the page
+        // background. Desktop: a tall rounded card capped so the sticky column never outgrows the screen.
+        <div
+          className={cn(
+            "relative w-full @5xl:mx-0 @5xl:mt-0 @5xl:w-full @5xl:max-w-full",
+            top && "-mx-5 -mt-8 w-[calc(100%+var(--spacing)*10)] max-w-none",
+          )}
+        >
+          {heroImage ? (
+            <img
+              alt=""
+              src={heroImage}
+              className={cn(
+                "aspect-4/5 max-h-[560px] w-full object-cover mask-b-from-50% @5xl:max-h-[60vh] @5xl:rounded-(--bio-radius)",
+                !top && "rounded-(--bio-radius)",
+              )}
+            />
+          ) : (
+            <div
+              aria-hidden
+              className={cn(
+                "aspect-4/5 max-h-[560px] w-full bg-linear-to-br from-(--bio-accent) to-(--bio-muted) mask-b-from-50% @5xl:max-h-[60vh] @5xl:rounded-(--bio-radius)",
+                !top && "rounded-(--bio-radius)",
+              )}
+            />
+          )}
+          {/* Over the faded bottom, where the page background already shows through. */}
+          <h1 className="absolute inset-x-5 bottom-3 text-3xl leading-[1.1] font-bold tracking-tight @5xl:text-4xl">
+            {profile.title}
+          </h1>
+        </div>
+      ) : burst ? (
+        avatar ? (
+          <img
+            alt=""
+            src={avatar}
+            style={{ clipPath: BURST }}
+            className="size-28 object-cover"
+          />
+        ) : (
+          <span
+            aria-hidden
+            style={{ clipPath: BURST }}
+            className="grid size-28 place-items-center bg-(--bio-accent) text-3xl font-semibold text-[#282828]"
+          >
+            {initial}
+          </span>
+        )
+      ) : null}
+      {!hero && !burst && cover && (
         <img
           alt=""
           src={cover}
@@ -676,7 +750,9 @@ function ProfileHeader({
           }
         />
       )}
-      {!(cards && cover) &&
+      {!hero &&
+        !burst &&
+        !(cards && cover) &&
         (avatar ? (
           <img
             alt=""
@@ -699,20 +775,24 @@ function ProfileHeader({
             {profile.title.trim().charAt(0).toUpperCase()}
           </span>
         ))}
-      <h1
-        className={
-          cards
-            ? cn(
-                "text-[2.75rem] leading-[1.05] font-bold tracking-tight",
-                cover && "-mt-16",
-              )
-            : bento
-              ? "mt-2 text-3xl font-bold tracking-tight"
-              : "text-xl font-semibold tracking-tight @5xl:text-3xl"
-        }
-      >
-        {profile.title}
-      </h1>
+      {!hero && (
+        <h1
+          className={
+            burst
+              ? "mt-1 text-2xl font-bold tracking-tight @5xl:text-3xl"
+              : cards
+                ? cn(
+                    "text-[2.75rem] leading-[1.05] font-bold tracking-tight",
+                    cover && "-mt-16",
+                  )
+                : bento
+                  ? "mt-2 text-3xl font-bold tracking-tight"
+                  : "text-xl font-semibold tracking-tight @5xl:text-3xl"
+          }
+        >
+          {profile.title}
+        </h1>
+      )}
       {profile.subtitle && (
         <p
           className={

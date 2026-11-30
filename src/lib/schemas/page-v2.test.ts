@@ -526,3 +526,45 @@ describe("PageConfigV2Schema", () => {
     },
   );
 });
+
+describe("profile headerLayout (Thiết kế header)", () => {
+  const page = (props: object) => ({
+    schemaVersion: 2,
+    presetId: "classic",
+    styleId: "dark",
+    profile: { title: "T" },
+    elements: [{ id: "p", type: "profile", props }],
+  });
+  const layoutOf = (props: object) => {
+    const el = PageConfigV2Schema.parse(page(props)).elements[0];
+    return el.type === "profile" ? el.props.headerLayout : "not a profile";
+  };
+
+  it("accepts classic, hero and burst", () => {
+    for (const l of ["classic", "hero", "burst"] as const)
+      expect(layoutOf({ headerLayout: l })).toBe(l);
+  });
+
+  it("rejects other values and extra props", () => {
+    for (const props of [
+      { headerLayout: "fancy" },
+      { headerLayout: "" },
+      { headerLayout: 1 },
+      { headerLayout: "hero", css: "x" },
+    ])
+      expect(PageConfigV2Schema.safeParse(page(props)).success).toBe(false);
+  });
+
+  it("is absent (classic) for old drafts and v1 conversions", () => {
+    expect(layoutOf({})).toBeUndefined();
+    const v1 = toV2(
+      PageConfigSchema.parse({
+        template: "classic",
+        profile: { title: "T", socials: [] },
+        blocks: [],
+      }),
+    );
+    const profile = v1.elements.find((e) => e.type === "profile");
+    expect(profile && "headerLayout" in profile.props).toBe(false);
+  });
+});

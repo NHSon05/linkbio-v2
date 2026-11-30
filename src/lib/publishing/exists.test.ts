@@ -13,6 +13,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import {
   APP_PATHS,
+  APP_ROOTS,
   isStrayPublicPath,
   lookupPublicPage,
   publicPagePath,
@@ -67,6 +68,9 @@ describe("publicPagePath", () => {
     "/son/tech-review",
     "/son/a",
     "/tech-review/laptops/macbook",
+    // Not app routes any more: reserved names are checked by the database alone (V2-24b).
+    "/dashboard",
+    "/register",
   ])("reads %j", (path) => {
     expect(publicPagePath(path)).toBe(path);
   });
@@ -75,9 +79,8 @@ describe("publicPagePath", () => {
     "/",
     "/ab",
     "/login",
-    "/dashboard",
+    "/auth/callback",
     "/auth/confirm",
-    "/register/resend",
     "/api/v1",
     "/api/v1/events",
     "/son/a/b/c",
@@ -95,6 +98,15 @@ describe("publicPagePath", () => {
 });
 
 describe("isStrayPublicPath (V2-31b)", () => {
+  it("lists the first segment of every app route", () => {
+    const roots = new Set(
+      staticAppPaths()
+        .filter((p) => p !== "/")
+        .map((p) => p.split("/")[1]),
+    );
+    expect([...roots].sort()).toEqual([...APP_ROOTS].sort());
+  });
+
   it("lists every static 2–3 segment app route", () => {
     const deep = staticAppPaths().filter((p) =>
       [3, 4].includes(p.split("/").length),
@@ -106,8 +118,9 @@ describe("isStrayPublicPath (V2-31b)", () => {
     "/login/x",
     "/api/foo",
     "/auth/x",
-    "/register/x/y",
-    "/dashboard/x",
+    "/auth/confirm",
+    "/auth/confirm/verify",
+    "/login/x/y",
     "/ab/laptop",
     "/son-hong/-x",
     "/son-hong/Laptop",

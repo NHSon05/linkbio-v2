@@ -10,34 +10,6 @@ import {
   googleLoginError,
   safeNext,
 } from "@/lib/auth";
-import { readAuthCredentials } from "@/lib/authForm";
-
-export type LoginState = { error?: string; email?: string; needsEmailConfirmation?: boolean };
-
-export async function signIn(_: LoginState, form: FormData): Promise<LoginState> {
-  const { email, password } = readAuthCredentials(form);
-  if (!email || !password) return { error: "Nhập email và mật khẩu.", email };
-
-  try {
-    const supabase = await createSessionClient();
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) {
-      const needsEmailConfirmation = error.code === "email_not_confirmed";
-      return {
-        error: needsEmailConfirmation
-          ? "Xác nhận email trước khi đăng nhập."
-          : "Không đăng nhập được. Kiểm tra email và mật khẩu.",
-        email,
-        needsEmailConfirmation,
-      };
-    }
-  } catch (error) {
-    console.error("Sign in failed", error);
-    return { error: "Không kết nối được tới Supabase.", email };
-  }
-
-  redirect(safeNext(form.get("next")));
-}
 
 export async function signInWithGoogle(form: FormData) {
   const next = safeNext(form.get("next"));

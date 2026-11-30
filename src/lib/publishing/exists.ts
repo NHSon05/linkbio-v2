@@ -8,13 +8,24 @@ const OLD_SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const TARGET = /^\/[a-z0-9][a-z0-9-]{2,29}$/;
 
 /**
+ * First segments of the app's own routes; exists.test.ts keeps this equal to src/app. This is routing only:
+ * reserved slug names live in the database (V2-24b), which keeps pages from taking these names.
+ */
+export const APP_ROOTS = ["api", "auth", "login"];
+
+/**
  * V2-14c / V2-31b: the address to look up for a public path, or null when it cannot be one (app routes,
- * reserved names, assets, 4+ segments). Two segments are either a category, /{slug}/{category}, or an old
+ * malformed slugs, assets, 4+ segments). Two segments are either a category, /{slug}/{category}, or an old
  * /{username}/{slug}; the username rule equals the global slug rule. Three segments are a subcategory.
  */
 export function publicPagePath(pathname: string) {
   const parts = pathname.split("/");
-  if (parts[0] !== "" || !isValidGlobalSlug(parts[1] ?? "")) return null;
+  if (
+    parts[0] !== "" ||
+    APP_ROOTS.includes(parts[1]) ||
+    !isValidGlobalSlug(parts[1] ?? "")
+  )
+    return null;
   if (parts.length === 2) return pathname;
   if (parts.length === 3) return OLD_SLUG.test(parts[2]) ? pathname : null;
   if (parts.length === 4)
@@ -25,13 +36,7 @@ export function publicPagePath(pathname: string) {
 }
 
 /** Static app routes with 2–3 segments; exists.test.ts keeps this equal to src/app. */
-export const APP_PATHS = [
-  "/api/v1/events",
-  "/auth/callback",
-  "/auth/confirm",
-  "/auth/confirm/verify",
-  "/register/resend",
-];
+export const APP_PATHS = ["/api/v1/events", "/auth/callback"];
 
 /**
  * A 2–3 segment path that reaches the public catalog routes but cannot be a public page (e.g. /login/x,

@@ -1,6 +1,5 @@
 import "server-only";
 import { createServerClient } from "@supabase/ssr";
-import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection, NextResponse } from "next/server";
@@ -20,14 +19,6 @@ export function supabaseEnv() {
   const env = getSupabaseEnv();
   if (!env) throw new Error("Missing Supabase URL or publishable key");
   return env;
-}
-
-// Các yêu cầu gửi email không cần ghi mã PKCE hoặc phiên vào cookie.
-export function createEmailRequestClient() {
-  const { url, key } = supabaseEnv();
-  return createClient(url, key, {
-    auth: { flowType: "pkce", persistSession: false, autoRefreshToken: false },
-  });
 }
 
 /** Supabase client bound to the session cookies of the current request. */
@@ -58,19 +49,6 @@ export async function requireUser() {
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) redirect("/login");
   return data.user;
-}
-
-/** The signed-in user's claimed username, or null before onboarding (ON-01). */
-export async function getUsername(userId: string) {
-  const supabase = await createSessionClient();
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("username")
-    .eq("id", userId)
-    .maybeSingle();
-  // Fail loudly (e.g. migrations not applied) instead of looping through /onboarding.
-  if (error) throw new Error("Không đọc được hồ sơ: " + error.message);
-  return (data?.username as string | null | undefined) ?? null;
 }
 
 /** Only allow redirects to paths on this site. */

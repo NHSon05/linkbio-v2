@@ -1,13 +1,7 @@
-import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { suggestSlug } from "@/lib/slug";
 import Editor from "@/components/dashboard/editor";
-import {
-  dashboardOrigin,
-  getSupabaseEnv,
-  getUsername,
-  requireUser,
-} from "@/lib/auth";
+import { dashboardOrigin, getSupabaseEnv, requireUser } from "@/lib/auth";
 import {
   atLeast,
   getMembership,
@@ -30,9 +24,6 @@ async function Dashboard() {
     );
   }
   const user = await requireUser();
-  // ON-01: onboarding (claiming a username) still comes before the dashboard.
-  const username = await getUsername(user.id);
-  if (!username) redirect("/onboarding");
   const [pages, traffic, { role }] = await Promise.all([
     listPageDrafts(),
     listPageTraffic(),
@@ -48,9 +39,13 @@ async function Dashboard() {
       traffic={traffic}
       // V2-11d: only hides controls; every action and RPC checks the role again.
       can={{ edit: atLeast(role, "editor"), manage: atLeast(role, "admin") }}
+      // V2-24g: no username step any more; Google supplies the name, else the e-mail's local part.
       suggestedSlug={suggestSlug(
         String(
-          user.user_metadata?.full_name || user.user_metadata?.name || username,
+          user.user_metadata?.full_name ||
+            user.user_metadata?.name ||
+            user.email?.split("@")[0] ||
+            "",
         ),
       )}
     />

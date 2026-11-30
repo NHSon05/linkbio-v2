@@ -1,18 +1,13 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { AUTH_LINK_HEADERS, getSupabaseEnv, GOOGLE_CALLBACK_PATH } from "@/lib/auth";
+import { getSupabaseEnv, GOOGLE_CALLBACK_PATH } from "@/lib/auth";
 import { isStrayPublicPath, lookupPublicPage, publicPagePath } from "@/lib/publishing/exists";
-import { EMAIL_CONFIRM_PATH, EMAIL_VERIFY_PATH } from "@/lib/emailConfirmation";
-
-const publicAuthPages = new Set(["/login", "/register", "/register/resend", "/forgot-password"]);
-const authCallbacks = new Set([GOOGLE_CALLBACK_PATH, EMAIL_VERIFY_PATH]);
 
 /** Refreshes the Supabase session cookie and sends signed-out visitors to /login. */
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
-  // Các callback tự xử lý xác thực và phiên đăng nhập.
-  if (pathname === EMAIL_CONFIRM_PATH) return NextResponse.next({ headers: AUTH_LINK_HEADERS });
-  if (authCallbacks.has(pathname)) return NextResponse.next();
+  // Callback Google tự xử lý xác thực và phiên đăng nhập.
+  if (pathname === GOOGLE_CALLBACK_PATH) return NextResponse.next();
   // Anonymous tracking beacons never use the session; skip the auth check for them.
   if (pathname === "/api/v1/events") return NextResponse.next();
   // Missing public pages must answer 404 here: the page itself streams, which fixes the status at 200.
@@ -48,7 +43,7 @@ export async function proxy(request: NextRequest) {
   if (pathname.startsWith("/api/")) return response;
 
   // Dashboard (/) cần đăng nhập; trang công khai /{slug} giữ nguyên.
-  if (!signedIn && (pathname === "/" || pathname.startsWith("/dashboard")) && !publicAuthPages.has(pathname)) {
+  if (!signedIn && (pathname === "/" || pathname.startsWith("/dashboard"))) {
     const target = new URL("/login", request.url);
     if (pathname !== "/") target.searchParams.set("next", pathname + search);
     return withCookies(NextResponse.redirect(target), response);

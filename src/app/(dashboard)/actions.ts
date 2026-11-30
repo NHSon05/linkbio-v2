@@ -67,6 +67,9 @@ export async function createPage(
       };
     if (status === 404)
       return { slug, template, error: "Chọn một mẫu thiết kế." };
+    // V2-24b: reserved names are known only to the database, which answers INVALID_SLUG for them.
+    if (error.message === "INVALID_SLUG")
+      return { slug, template, error: SLUG_HINT };
     if (status !== 400) console.error("Create page failed", error);
     return {
       slug,
@@ -198,6 +201,8 @@ export async function renamePage(
     if (status === 404) return { error: "Không tìm thấy trang." };
     if (status === 403)
       return { error: error.message === "NO_COMPANY" ? NO_COMPANY : FORBIDDEN };
+    // V2-24b: reserved names are known only to the database, which answers INVALID_SLUG for them.
+    if (error.message === "INVALID_SLUG") return { error: SLUG_HINT };
     if (status !== 400) console.error("Rename page failed", error);
     return { error: "Không đổi được slug. Vui lòng thử lại." };
   }

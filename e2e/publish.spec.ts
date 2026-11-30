@@ -15,7 +15,7 @@ import {
   visitAndTrack,
 } from "./helpers";
 
-// QA-01 / V2-15b: login → onboarding → create (suggested slug) → edit → save → publish at /{slug}.
+// QA-01 / V2-15b: login → create (suggested slug) → edit → save → publish at /{slug}.
 test("owner creates, saves and publishes a page at /{slug}", async ({
   browser,
 }) => {
@@ -23,7 +23,7 @@ test("owner creates, saves and publishes a page at /{slug}", async ({
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
   await signUp(page, son);
-  // The create form is pre-filled with a free slug suggested from the username.
+  // The create form is pre-filled with a free slug suggested from the e-mail local part (= username here).
   await expect(page.getByLabel("Slug", { exact: true })).toHaveValue(
     son.username,
   );

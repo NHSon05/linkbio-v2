@@ -14,7 +14,7 @@ describe("slug suggestion (V2-13a)", () => {
   });
 
   it("caps the length without a trailing dash", () => {
-    const slug = slugify("Một tiêu đề rất rất dài cho trang của công ty");
+    const slug = slugify("Một tiêu đề rất rất dài cho trang của cửa hàng");
     expect(slug.length).toBeLessThanOrEqual(30);
     expect(slug).not.toMatch(/-$/);
   });

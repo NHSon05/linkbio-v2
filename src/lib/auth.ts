@@ -51,6 +51,53 @@ export async function requireUser() {
   return data.user;
 }
 
+type SessionClient = Awaited<ReturnType<typeof createSessionClient>>;
+
+/**
+ * V2-24d: Eosoft's sign-in gate, `public.is_active_app_user()` (users.status = 'active' and an active
+ * allowed_emails row), asked with the caller's own session. true/false is the answer; null means the check
+ * itself failed (network, missing grant), which callers must treat as "not allowed", never as active.
+ */
+export async function isActiveAppUser(
+  supabase: SessionClient,
+): Promise<boolean | null> {
+  const { data, error } = await supabase
+    .schema("public")
+    .rpc("is_active_app_user");
+  if (error) {
+    console.error("is_active_app_user failed", error.code || "unknown");
+    return null;
+  }
+  return data === true;
+}
+
+/** Where a signed-in user who is not (or no longer) whitelisted is sent: it signs out, then shows /login. */
+export const INACTIVE_PATH = "/auth/inactive";
+export const INACTIVE_LOGIN = "/login?error=inactive";
+
+/**
+ * V2-24d: the dashboard's gate, checked on every request. Returns the signed-in, active user. Signed-out users
+ * go to /login; inactive or unlisted ones to INACTIVE_PATH, which signs out (a Server Component cannot clear
+ * cookies itself). A failed check throws instead, so an outage neither signs anyone out nor lets them in.
+ */
+export async function requireActiveUser() {
+  await connection();
+  const supabase = await createSessionClient();
+  const { data, error } = await supabase.auth.getUser();
+  if (error || !data.user) redirect("/login");
+  const active = await isActiveAppUser(supabase);
+  if (active === false) redirect(INACTIVE_PATH);
+  if (active === null) throw new Error("Không kiểm tra được quyền truy cập.");
+  return data.user;
+}
+
+/** Signs the current session out on this device (Server Actions and Route Handlers only: it sets cookies). */
+export async function signOutLocal() {
+  const supabase = await createSessionClient();
+  const { error } = await supabase.auth.signOut({ scope: "local" });
+  if (error) console.error("Sign out failed", error.code || error.name);
+}
+
 /** Only allow redirects to paths on this site. */
 export function safeNext(
   value: FormDataEntryValue | string | null | undefined,
@@ -84,8 +131,8 @@ export function authRedirect(path: string, status: 303 | 307) {
   });
 }
 
-export function googleLoginError(next: string) {
-  const query = new URLSearchParams({ error: "google" });
+export function googleLoginError(next: string, error = "google") {
+  const query = new URLSearchParams({ error });
   if (next !== "/") query.set("next", next);
   return `/login?${query}`;
 }

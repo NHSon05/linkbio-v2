@@ -12,10 +12,17 @@ import { SlugHint, slugBlocked, useSlugCheck } from "./slug-check";
 import { TemplatePicker } from "./template-picker";
 
 /**
- * FE-03/V2-13b: pick a template and slug (checked as you type), then create_page(). The slug follows the
- * page name until the user edits it; with no name it falls back to the account's suggestion.
+ * FE-03/V2-13b/V2-24c: create the Linktree of a social page. Pick a preset and slug (checked as you type), then
+ * linktree_create_page(). The slug follows the page name until the user edits it; with no name it falls back
+ * to the suggestion from the social page's name.
  */
-export function CreatePage({ suggestedSlug }: { suggestedSlug: string }) {
+export function CreatePage({
+  socialPageId,
+  suggestedSlug,
+}: {
+  socialPageId: string;
+  suggestedSlug: string;
+}) {
   const [state, action, pending] = useActionState<CreatePageState, FormData>(
     createPage,
     {},
@@ -37,6 +44,7 @@ export function CreatePage({ suggestedSlug }: { suggestedSlug: string }) {
 
   return (
     <form action={action} className="grid gap-4">
+      <input type="hidden" name="socialPageId" value={socialPageId} />
       <input type="hidden" name="template" value={template} />
       <TemplatePicker value={template} onChange={setTemplate} />
       <div className="grid gap-1.5">

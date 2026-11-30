@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import { BioPage } from "@/lib/renderer/BioPage";
-import { PageTracker } from "@/lib/publishing/PageTracker";
 import { getPublishedPage } from "@/lib/publishing/published";
 import { catalogSite } from "@/lib/schemas/to-v2";
 import { findCategory } from "@/templates/catalog";
@@ -31,8 +30,6 @@ export async function CatalogContent({
   return (
     <main className="min-h-dvh">
       <BioPage site={page.site} view={match} />
-      {/* Views count per page; the events API only knows /{slug}. */}
-      <PageTracker path={`/${slug}`} />
     </main>
   );
 }

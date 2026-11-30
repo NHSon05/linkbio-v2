@@ -1,6 +1,13 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { createPage, createUser, profileName, save, signUp } from "./helpers";
+import {
+  createPage,
+  createUser,
+  editorUrl,
+  profileName,
+  save,
+  signUp,
+} from "./helpers";
 
 // UI-RESP: every dashboard view at phone, tablet and desktop widths. CI uploads the PNGs (artifact
 // "dashboard-screens") for review, and the test records any view that scrolls sideways.
@@ -37,9 +44,10 @@ test("dashboard views at phone, tablet and desktop widths", async ({
   }
 
   await page.setViewportSize(WIDTHS[2]);
-  const slug = await createPage(page);
+  await createPage(page);
+  const url = (tab: string) => editorUrl(page, tab);
   await profileName(page).fill("Responsive Shop");
-  await page.goto(`/?tab=products&slug=${slug}`);
+  await page.goto(url("products"));
   await page.getByLabel("Đường dẫn sản phẩm").fill("https://example.com/a");
   await page
     .getByRole("button", { name: "Thêm sản phẩm", exact: true })
@@ -72,9 +80,7 @@ test("dashboard views at phone, tablet and desktop widths", async ({
   for (const view of VIEWS)
     for (const size of WIDTHS) {
       await page.setViewportSize(size);
-      await page.goto(
-        view === "home" ? `/?slug=${slug}` : `/?tab=${view}&slug=${slug}`,
-      );
+      await page.goto(url(view));
       await expect(
         page.getByRole("heading", { level: 1 }).first(),
       ).toBeVisible();
@@ -83,7 +89,7 @@ test("dashboard views at phone, tablet and desktop widths", async ({
 
   // Phone only: the navigation drawer and a dialog.
   await page.setViewportSize(WIDTHS[0]);
-  await page.goto(`/?tab=products&slug=${slug}`);
+  await page.goto(url("products"));
   await page
     .getByRole("button", { name: "Mở hoặc thu gọn điều hướng" })
     .first()

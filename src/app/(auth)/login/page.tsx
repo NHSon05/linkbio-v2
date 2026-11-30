@@ -30,6 +30,14 @@ async function Form({ searchParams }: Pick<PageProps<"/login">, "searchParams">)
           <AlertDescription>Không đăng nhập được với Google. Vui lòng thử lại.</AlertDescription>
         </Alert>
       )}
+      {/* V2-24d: signed out because the account is not an active, whitelisted Eosoft user. */}
+      {error === "inactive" && (
+        <Alert variant="destructive">
+          <AlertDescription>
+            Tài khoản chưa được cấp quyền. Liên hệ quản trị viên để được thêm vào danh sách truy cập.
+          </AlertDescription>
+        </Alert>
+      )}
       <GoogleSignInButton />
     </form>
   );

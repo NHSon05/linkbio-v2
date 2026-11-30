@@ -36,7 +36,7 @@ export function PageSettings({
   dirty: boolean;
 }) {
   const [slug, setSlug] = useState(current);
-  // A 409 from rename_page() (someone took the slug after the check) with its suggestion.
+  // A 409 from linktree_rename_page() (someone took the slug after the check) with its suggestion.
   const [taken, setTaken] = useState<{ slug: string; suggestion: string }>();
   const live = useSlugCheck(slug, current);
   const check =

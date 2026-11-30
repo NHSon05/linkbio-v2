@@ -4,11 +4,24 @@ import { cn } from "@/lib/utils";
 
 const layouts = { center: "Một cột", split: "Chia đôi", grid: "Dạng lưới" };
 
-/** Lưới chọn template dùng chung cho mọi người: tạo trang mới và tab thiết kế. */
+/**
+ * The presets linktree_create_page() accepts: the four v1 templates (manifests in src/templates) and the
+ * v2-only "blank" preset (profile and social links only), all seeded in linktree.templates.
+ */
+const options = [
+  ...templateIds.map((id) => ({
+    id,
+    name: templates[id].name,
+    desktop: templates[id].desktop,
+  })),
+  { id: "blank", name: "Trang trống", desktop: "center" as const },
+];
+
+/** Lưới chọn mẫu khi tạo Linktree mới. */
 export function TemplatePicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
   return (
     <div role="group" aria-label="Template" className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-      {templateIds.map((id) => (
+      {options.map(({ id, name, desktop }) => (
         <Button
           variant="ghost"
           key={id}
@@ -20,7 +33,7 @@ export function TemplatePicker({ value, onChange }: { value: string; onChange: (
             value === id && "border-olive bg-accent",
           )}
         >
-          <span className="template-sample" data-layout={templates[id].desktop} aria-hidden>
+          <span className="template-sample" data-layout={desktop} aria-hidden>
             <i />
             <span>
               <b />
@@ -29,10 +42,8 @@ export function TemplatePicker({ value, onChange }: { value: string; onChange: (
               <b />
             </span>
           </span>
-          {templates[id].name}
-          <small className="text-2xs leading-snug font-normal text-muted-foreground">
-            {layouts[templates[id].desktop]}
-          </small>
+          {name}
+          <small className="text-2xs leading-snug font-normal text-muted-foreground">{layouts[desktop]}</small>
         </Button>
       ))}
     </div>

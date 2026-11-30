@@ -12,7 +12,6 @@ import {
   createPage,
   uid,
   visit,
-  visitAndTrack,
 } from "./helpers";
 
 // QA-01 / V2-15b: login → create (suggested slug) → edit → save → publish at /{slug}.
@@ -57,25 +56,7 @@ test("owner creates, saves and publishes a page at /{slug}", async ({
   await publish(page);
   await expectPublicHeading(browser, path, "Son Review v2");
 
-  // AN-01/AN-02: a regular visit is recorded and shows up as a view on the Home tab.
-  expect(await visitAndTrack(browser, path)).toBe(202);
-  await expect
-    .poll(
-      async () => {
-        await page.goto(`/?tab=home&slug=${slug}`);
-        return Number(
-          await page
-            .locator('[data-slot="card"]')
-            .filter({ hasText: "Lượt xem" })
-            .locator("strong")
-            .first()
-            .innerText(),
-        );
-      },
-      { timeout: 20_000 },
-    )
-    .toBeGreaterThan(0);
-
+  // AN-01/AN-02 moved to GA4 (V2-25d/g): the Home tab shows zeros with a note until GA4 is connected.
   await ctx.close();
 });
 

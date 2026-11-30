@@ -28,7 +28,7 @@ export const admin = () =>
 /** Random suffix so slugs and usernames stay unique across CI retries. */
 export const uid = () => Math.random().toString(36).slice(2, 8);
 
-/** Creates a confirmed user and returns credentials plus a unique name (used for legacy /{username}/{slug} paths). */
+/** Creates a confirmed user and returns credentials plus a unique name (used to suggest slugs). */
 export async function createUser(prefix: string) {
   const id = uid();
   const email = `${prefix}-${id}@e2e.test`;
@@ -52,8 +52,10 @@ export type User = Awaited<ReturnType<typeof createUser>>;
  * Signs in; ends on the empty dashboard of an owner.
  * TODO(V2-24c): sign-in is Google only since V2-24g, and the e-mail/password login and the /onboarding
  * username step are gone, so the UI cannot sign a test user in. Every test that needs a signed-in user is
- * skipped here (not deleted) until V2-24c adds a way to start a session for a local test user (e.g. setting
- * the Supabase session cookie from a server-side sign-in) and the picker flow replaces "Tạo trang đầu tiên".
+ * skipped here (not deleted) until a way exists to start a session for a local test user (e.g. setting the
+ * Supabase session cookie from a server-side sign-in). Since V2-24c the dashboard home is the social page
+ * picker: a test user also needs an active allowed_emails row and a held social page, then picks it
+ * ("Tạo Linktree") to reach the create form.
  */
 export async function signUp(page: Page, user: User) {
   test.skip(
@@ -85,6 +87,18 @@ export async function signUpAndCreatePage(
 ) {
   await signUp(page, user);
   return createPage(page, slug);
+}
+
+/**
+ * V2-24c: the editor is `/?page=<page id>&tab=<view>`. Builds that URL for the page open in `page` (after
+ * createPage() the browser is on its editor).
+ */
+export function editorUrl(page: Page, tab?: string) {
+  const id = new URL(page.url()).searchParams.get("page");
+  if (!id) throw new Error("No page open in the editor: " + page.url());
+  const params = new URLSearchParams({ page: id });
+  if (tab && tab !== "home") params.set("tab", tab);
+  return "/?" + params;
 }
 
 export const profileName = (page: Page) =>
@@ -137,26 +151,4 @@ export async function expectRedirect(
   const response = await fetchOnce(request, from);
   expect(response.status()).toBe(308);
   expect(new URL(response.headers()["location"], "http://x").pathname).toBe(to);
-}
-
-/**
- * Visits like a regular browser so the tracker counts the view (it ignores automated browsers via
- * navigator.webdriver), and waits until the events endpoint accepted it.
- */
-export async function visitAndTrack(browser: Browser, path: string) {
-  const context = await browser.newContext();
-  await context.addInitScript(() =>
-    Object.defineProperty(Navigator.prototype, "webdriver", {
-      get: () => false,
-    }),
-  );
-  const visitor = await context.newPage();
-  const accepted = visitor.waitForResponse(
-    (r) =>
-      r.url().endsWith("/api/v1/events") && r.request().method() === "POST",
-  );
-  await visitor.goto(path);
-  const response = await accepted;
-  await context.close();
-  return response.status();
 }

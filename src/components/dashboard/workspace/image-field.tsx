@@ -9,8 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MAX_IMAGE_BYTES } from "@/lib/media";
 
-/** V2-11d: false for viewers, so the upload button is hidden (uploadImage() checks the role again). */
-export const UploadAllowed = createContext(true);
+/** V2-24c: the page whose folder uploads go to; null hides the upload button (no page open). */
+export const UploadPage = createContext<string | null>(null);
 
 /** Ô đường dẫn ảnh kèm nút tải ảnh lên Storage (FE-05). */
 export function ImageField({
@@ -25,7 +25,7 @@ export function ImageField({
   onChange: (url: string) => void;
 }) {
   const file = useRef<HTMLInputElement>(null);
-  const canUpload = use(UploadAllowed);
+  const pageId = use(UploadPage);
   const [uploading, startUpload] = useTransition();
 
   function upload(picked: File) {
@@ -36,6 +36,7 @@ export function ImageField({
     }
     startUpload(async () => {
       const form = new FormData();
+      form.set("pageId", pageId ?? "");
       form.set("file", picked);
       const result = await uploadImage(form);
       if ("error" in result) toast.error(result.error);
@@ -54,7 +55,7 @@ export function ImageField({
           placeholder="https://…"
           onChange={(e) => onChange(e.target.value)}
         />
-        {canUpload && (
+        {pageId && (
           <Button
             type="button"
             variant="outline"

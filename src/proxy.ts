@@ -8,10 +8,9 @@ export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   // Callback Google tự xử lý xác thực và phiên đăng nhập.
   if (pathname === GOOGLE_CALLBACK_PATH) return NextResponse.next();
-  // Anonymous tracking beacons never use the session; skip the auth check for them.
-  if (pathname === "/api/v1/events") return NextResponse.next();
   // Missing public pages must answer 404 here: the page itself streams, which fixes the status at 200.
-  // Old addresses (/{username}/{slug}, renamed slugs) move permanently with a 308 that keeps the query.
+  // Old addresses (renamed slugs, /{old}[/{category}…]) move permanently with a 308 that keeps the query.
+  // Hidden pages (social page not active) answer 404 here even while their render is cached (V2-24d).
   // Categories (/{slug}/{category}[/{sub}]) must exist in the live snapshot, else 404 (V2-31b).
   const publicPath = publicPagePath(pathname);
   const found = publicPath && (await lookupPublicPage(publicPath));

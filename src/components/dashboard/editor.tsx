@@ -14,18 +14,16 @@ import { Panel, StatusPill } from "@/components/dashboard/panel";
 import { Button } from "@/components/ui/button";
 import { CreatePage } from "@/components/dashboard/workspace/create-page";
 import { Design } from "@/components/dashboard/workspace/design";
-import { ElementList } from "@/components/dashboard/workspace/elements";
+import { ContentPage } from "@/components/dashboard/workspace/content";
 import { HomeOverview } from "@/components/dashboard/workspace/home";
 import {
   sections,
   WorkspaceShell,
   workspaceUrl,
+  type Section,
 } from "@/components/dashboard/workspace/navigation";
 import { SitePreview } from "@/components/dashboard/workspace/preview";
-import {
-  ProductManager,
-  type UpdateDraft,
-} from "@/components/dashboard/workspace/products";
+import type { UpdateDraft } from "@/components/dashboard/workspace/products";
 import { PageSettings } from "@/components/dashboard/workspace/page-settings";
 import { UploadAllowed } from "@/components/dashboard/workspace/image-field";
 
@@ -34,10 +32,10 @@ const TRAFFIC_WINDOW = 30;
 
 const headings = {
   home: "Tổng quan",
-  bio: "Link in bio",
+  bio: "Nội dung",
   slug: "Thiết kế theo slug",
   website: "Website",
-  products: "Sản phẩm affiliate",
+  products: "Nội dung",
 };
 
 /** The page switcher's row for a draft (summary.template = the v2 preset id). */
@@ -73,7 +71,11 @@ export default function Editor({
   suggestedSlug: string;
 }) {
   const params = useSearchParams();
-  const view = sections.find((s) => s.id === params.get("tab"))?.id ?? "home";
+  const tab = params.get("tab");
+  const view: Section =
+    tab === "products"
+      ? "products"
+      : (sections.find((s) => s.id === tab)?.id ?? "home");
   const [saved, setSaved] = useState<Record<string, PageView>>(() =>
     bySlug(pages, (p) => p.site),
   );
@@ -246,12 +248,26 @@ export default function Editor({
           ) : (
             <>
               <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(310px,1fr)]">
-                {view === "products" ? (
-                  <ProductManager
-                    site={draft}
+                {view === "bio" || view === "products" ? (
+                  <ContentPage
+                    draft={draft}
                     update={update}
                     locked={locked}
+                    canUpload={can.edit}
                     landingUrl={landingUrl}
+                    tab={view === "products" ? "shop" : "links"}
+                    onTab={(next) =>
+                      window.history.pushState(
+                        null,
+                        "",
+                        workspaceUrl(
+                          next === "shop" ? "products" : "bio",
+                          slug,
+                        ),
+                      )
+                    }
+                    selected={selected}
+                    onSelect={setSelected}
                   />
                 ) : (
                   // Viewers: no upload buttons (uploadImage() checks the role too).
@@ -259,37 +275,18 @@ export default function Editor({
                     <fieldset
                       disabled={locked}
                       className="grid min-w-0 gap-4"
-                      aria-label="Nội dung trang"
+                      aria-label="Thiết kế trang"
                     >
-                      {view === "bio" && (
-                        <>
-                          <ElementList
-                            draft={draft}
-                            update={update}
-                            locked={locked}
-                            selected={selected}
-                            onSelect={setSelected}
-                          />
-                        </>
+                      {can.manage && (
+                        <PageSettings
+                          key={slug}
+                          pageId={meta[slug!].id}
+                          slug={slug!}
+                          published={!!live[slug!]}
+                          dirty={anyDirty}
+                        />
                       )}
-                      {view === "slug" && (
-                        <>
-                          {can.manage && (
-                            <PageSettings
-                              key={slug}
-                              pageId={meta[slug!].id}
-                              slug={slug!}
-                              published={!!live[slug!]}
-                              dirty={anyDirty}
-                            />
-                          )}
-                          <Design
-                            draft={draft}
-                            update={update}
-                            locked={locked}
-                          />
-                        </>
-                      )}
+                      <Design draft={draft} update={update} locked={locked} />
                     </fieldset>
                   </UploadAllowed>
                 )}

@@ -32,7 +32,7 @@ import {
   type CategoryMatch,
 } from "@/templates/catalog";
 import { cn } from "@/lib/utils";
-import { safeUrl, videoEmbed } from "./blocks";
+import { safeMailto, safeUrl, videoEmbed } from "./blocks";
 import { SocialIcon } from "./social-icons";
 
 // Literal class names so Tailwind generates them.
@@ -51,6 +51,8 @@ const NETWORKS: Record<string, string> = {
   zalo: "Zalo",
   spotify: "Spotify",
   website: "Website",
+  whatsapp: "WhatsApp",
+  email: "Email",
 };
 
 /**
@@ -94,7 +96,12 @@ type HeaderLayout = (typeof HEADER_LAYOUTS)[number];
 type Layout = NonNullable<Drawn["styles"]["layout"]>;
 
 /** Elements that place page-level content; they never join a layout group. */
-const STANDALONE = new Set<string>(["profile", "social-links", "catalog"]);
+const STANDALONE = new Set<string>([
+  "profile",
+  "social-links",
+  "catalog",
+  "collection",
+]);
 /** The leading run of these forms the desktop side column (ARCHITECTURE.md §11a.3). */
 const SIDE = new Set<string>(["profile", "social-links"]);
 /** v2 types drawn by the v1 block components, and the v1 type each one is drawn as. */
@@ -199,6 +206,18 @@ export function BioPage({
       } else if (el.type === "catalog") {
         out.push(<ChipNav key={el.id} label="Danh mục" items={categories} />);
         i++;
+      } else if (el.type === "collection") {
+        out.push(
+          <CollectionView
+            key={el.id}
+            el={el}
+            site={site}
+            theme={theme}
+            columns={page.desktop.columns}
+            categories={categories}
+          />,
+        );
+        i++;
       } else {
         const layout = el.styles.layout ?? "stack";
         let j = i + 1;
@@ -274,7 +293,15 @@ export function BioPage({
         <div className={column}>{flow(shown)}</div>
       )}
       {cards && !view && (
-        <PageNav blocks={shown.flatMap((el) => toBlock(el) ?? [])} />
+        <PageNav
+          blocks={shown
+            .flatMap((el) =>
+              el.type === "collection"
+                ? el.children.filter((c) => c.visible)
+                : [el],
+            )
+            .flatMap((el) => toBlock(el) ?? [])}
+        />
       )}
       {cards && (
         <p className="mt-3 pb-6 text-center text-xs text-(--bio-muted)">
@@ -346,6 +373,95 @@ function Group({
   );
 }
 
+type Collection = Extract<Drawn, { type: "collection" }>;
+const COLLECTION_GROUP = {
+  list: "stack",
+  grid: "grid",
+  carousel: "slide",
+} as const;
+
+/**
+ * A collection: its title (h2) and visible children as one group. Showcase draws the first child large (bento's
+ * featured tile; other looks a taller, larger-text row) and the rest as a list. Empty = nothing.
+ */
+function CollectionView({
+  el,
+  site,
+  theme,
+  columns,
+  categories,
+}: {
+  el: Collection;
+  site: Site;
+  theme: ResolvedStyle;
+  columns: number;
+  categories: { id: string; href: string; name: string }[];
+}) {
+  const kids = el.children.filter((c) => c.visible);
+  if (!kids.length) return null;
+  const { layout, title } = el.props;
+  const group = (list: Drawn[], key: string, as: Layout = "stack") => {
+    // The catalog element draws on its own, as at the top level.
+    const out: ReactNode[] = [];
+    for (let i = 0; i < list.length;) {
+      if (list[i].type === "catalog") {
+        out.push(
+          <ChipNav key={list[i].id} label="Danh mục" items={categories} />,
+        );
+        i++;
+        continue;
+      }
+      let j = i + 1;
+      while (j < list.length && list[j].type !== "catalog") j++;
+      out.push(
+        <Group
+          key={key + i}
+          layout={as}
+          elements={list.slice(i, j)}
+          site={site}
+          theme={theme}
+          columns={columns}
+        />,
+      );
+      i = j;
+    }
+    return out;
+  };
+  const [first, ...rest] = kids;
+  return (
+    <section
+      data-collection={layout}
+      style={elementVars(el.styles, theme.button)}
+      className="grid gap-3"
+    >
+      {title && <h2 className="text-base font-semibold">{title}</h2>}
+      {layout === "showcase" ? (
+        <>
+          <div
+            data-featured=""
+            className="text-base [&_a]:min-h-16 [&_a]:text-base"
+          >
+            {first.type === "catalog" ? (
+              group([first], "f")
+            ) : (
+              <ElementView
+                el={first}
+                site={site}
+                look={theme.look}
+                tone={0}
+                featured
+              />
+            )}
+          </div>
+          {group(rest, "r")}
+        </>
+      ) : (
+        group(kids, "g", COLLECTION_GROUP[layout])
+      )}
+    </section>
+  );
+}
+
 /** An element's own colours and radius, as the variables its component reads. Values are #rrggbb / 0–40 (schema). */
 function elementVars(
   styles: Drawn["styles"],
@@ -381,11 +497,14 @@ function ElementView({
   site,
   look,
   tone,
+  featured,
 }: {
   el: Drawn;
   site: Site;
   look: Template["look"];
   tone: number;
+  /** A showcase collection's first child: drawn as featured whatever its own setting. */
+  featured?: boolean;
 }) {
   switch (el.type) {
     case "text":
@@ -461,7 +580,7 @@ function ElementView({
     <BentoBlock
       block={block}
       site={site}
-      featured={"featured" in el.props && !!el.props.featured}
+      featured={featured || ("featured" in el.props && !!el.props.featured)}
       tone={tone}
     />
   ) : (
@@ -830,7 +949,9 @@ function SocialList({ site, look }: { site: Site; look: Template["look"] }) {
       }
     >
       {profile.socials.map((social, i) => {
-        const href = safeUrl(social.url);
+        const mailto =
+          social.type === "email" ? safeMailto(social.url) : undefined;
+        const href = mailto ?? safeUrl(social.url);
         // hasOwn: the type is user data and must not resolve to Object.prototype members.
         const name = Object.hasOwn(NETWORKS, social.type)
           ? NETWORKS[social.type]
@@ -840,7 +961,7 @@ function SocialList({ site, look }: { site: Site; look: Template["look"] }) {
             <a
               href={href}
               data-block-id={"social-" + social.type}
-              target="_blank"
+              target={mailto ? undefined : "_blank"}
               rel="noopener noreferrer nofollow"
               aria-label={look === "default" ? undefined : name}
               className={

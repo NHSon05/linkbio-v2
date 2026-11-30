@@ -541,3 +541,101 @@ describe("BioPage header layouts (Thiết kế header)", () => {
     },
   );
 });
+
+describe("BioPage collections and the email social", () => {
+  const LINK = el("k1", "button", { text: "Một", url: "https://a.vn/1" });
+  const collection = (
+    layout: string,
+    children: object[] = [
+      LINK,
+      el("k2", "button", { text: "Hai", url: "https://a.vn/2" }),
+      el("k3", "card", { text: "Ba", url: "https://a.vn/3" }),
+    ],
+    more: object = {},
+  ) => ({
+    id: "col",
+    type: "collection",
+    props: { title: "Bộ sưu tập", layout },
+    children,
+    ...more,
+  });
+
+  it.each(["list", "grid", "carousel", "showcase"])(
+    "draws a %s collection with its title and children",
+    (layout) => {
+      const out = html(v2([...PROFILE, collection(layout)]));
+      expect(out).toContain(`data-collection="${layout}"`);
+      expect(out).toContain(
+        '<h2 class="text-base font-semibold">Bộ sưu tập</h2>',
+      );
+      expect(ids(out)).toEqual(["social-instagram", "k1", "k2", "k3"]);
+      expect(out).toMatchSnapshot();
+    },
+  );
+
+  it("lays children out per layout: list stack, grid 2 columns, carousel scroller, showcase first featured", () => {
+    const group = (layout: string) =>
+      html(v2([collection(layout)])).match(/data-layout="(\w+)"/g);
+    expect(group("list")).toEqual(['data-layout="stack"']);
+    expect(group("grid")).toEqual(['data-layout="grid"']);
+    expect(group("carousel")).toEqual(['data-layout="slide"']);
+    const showcase = html(v2([collection("showcase")]));
+    expect(showcase.indexOf("data-featured")).toBeLessThan(
+      showcase.indexOf('data-block-id="k1"'),
+    );
+    expect(showcase.indexOf('data-block-id="k1"')).toBeLessThan(
+      showcase.indexOf('data-layout="stack"'),
+    );
+  });
+
+  it("draws nothing for hidden or empty collections and skips hidden children", () => {
+    expect(html(v2([collection("list", [], {})]))).not.toContain(
+      "data-collection",
+    );
+    expect(
+      html(v2([collection("list", undefined, { visible: false })])),
+    ).not.toContain("data-collection");
+    const out = html(
+      v2([collection("list", [{ ...LINK, visible: false }, el("k9", "text")])]),
+    );
+    expect(out).not.toContain('data-block-id="k1"');
+    // Only an empty text left: the collection still draws its title.
+    expect(out).toContain("data-collection");
+  });
+
+  it("drops unsafe URLs in children even when the schema was bypassed", () => {
+    const page = v2([collection("list")]);
+    const c = page.elements[0] as Extract<
+      (typeof page.elements)[number],
+      { type: "collection" }
+    >;
+    (c.children[0].props as { url: string }).url = "javascript:alert(1)";
+    (c.children[1].props as { url: string }).url = "mailto:a@b.vn";
+    const out = html(page);
+    expect(out).not.toContain("javascript:");
+    expect(out).not.toContain("mailto:");
+    expect(ids(out)).toEqual(["k3"]);
+  });
+
+  it("renders the email social as mailto: without a new tab, and only for type email", () => {
+    const out = html(
+      v2(PROFILE, {
+        profile: {
+          title: "Son",
+          socials: [{ type: "email", url: "mailto:son@shop.vn" }],
+        },
+      }),
+    );
+    expect(out).toContain(
+      '<a href="mailto:son@shop.vn" data-block-id="social-email" rel="noopener noreferrer nofollow"',
+    );
+    // Bypassing the schema: mailto: on another type, or with headers, is dropped.
+    const page = v2(PROFILE);
+    page.profile.socials = [
+      { type: "website", url: "mailto:son@shop.vn" },
+      { type: "email", url: "mailto:son@shop.vn?bcc=x@y.vn" },
+      { type: "email", url: "mailto:son@shop.vn\r\nbcc:x@y.vn" },
+    ];
+    expect(html(page)).not.toContain("mailto:");
+  });
+});

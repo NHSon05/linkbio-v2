@@ -11,7 +11,6 @@ import {
   Link2,
   LogOut,
   Search,
-  ShoppingBag,
   UserRound,
 } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
@@ -38,17 +37,17 @@ import { signOut } from "@/app/(auth)/login/actions";
 
 export const sections = [
   { id: "home", title: "Trang chủ", icon: Home, keywords: "home thống kê lượt xem lượt nhấp" },
-  { id: "bio", title: "Link in bio", icon: Link2, keywords: "liên kết mạng xã hội hồ sơ" },
+  {
+    id: "bio",
+    title: "Nội dung",
+    icon: Link2,
+    keywords: "link in bio liên kết mạng xã hội hồ sơ bộ sưu tập cửa hàng sản phẩm affiliate",
+  },
   { id: "slug", title: "Slug", icon: LayoutTemplate, keywords: "template mẫu giao diện thiết kế" },
   { id: "website", title: "Website", icon: Globe2, keywords: "xem trang công khai" },
-  {
-    id: "products",
-    title: "Sản phẩm affiliate",
-    icon: ShoppingBag,
-    keywords: "my affiliate products sản phẩm của tôi",
-  },
 ] as const;
-export type Section = (typeof sections)[number]["id"];
+/** "products" = the Content page's "Cửa hàng" tab (its own page before; ?tab=products links keep working). */
+export type Section = (typeof sections)[number]["id"] | "products";
 
 export function workspaceUrl(view: Section, slug?: string) {
   const params = new URLSearchParams();
@@ -127,10 +126,10 @@ function ShellContents({ email, sites, slug, view, saving, chooseSite, children 
           <nav aria-label="Điều hướng chính">
             <SidebarMenu className="gap-1.5">
               {visible.map(({ id, title, icon: Icon }) => (
-                <SidebarMenuItem key={id} className={id === "products" ? "mt-3 border-t pt-4" : ""}>
+                <SidebarMenuItem key={id}>
                   <SidebarMenuButton
                     asChild
-                    isActive={view === id}
+                    isActive={view === id || (id === "bio" && view === "products")}
                     className="h-11 gap-3 rounded-md px-4 text-base data-active:bg-olive data-active:text-ink [&_svg]:size-[18px]"
                   >
                     <Link
@@ -140,7 +139,7 @@ function ShellContents({ email, sites, slug, view, saving, chooseSite, children 
                         event.preventDefault();
                         window.history.pushState(null, "", workspaceUrl(id, slug));
                       }}
-                      aria-current={view === id ? "page" : undefined}
+                      aria-current={view === id || (id === "bio" && view === "products") ? "page" : undefined}
                       onClick={() => setOpenMobile(false)}
                     >
                       <Icon />

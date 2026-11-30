@@ -71,7 +71,8 @@ test("element list: add, edit in place, reorder, hide, persist", async ({
   await card(page, buttonId)
     .getByRole("button", { name: "Sửa Liên kết", exact: true })
     .click();
-  const link = page.getByLabel("Liên kết", { exact: true });
+  // Scoped to the card: the "Liên kết" tab panel has the same name.
+  const link = card(page, buttonId).getByLabel("Liên kết", { exact: true });
   await link.fill("javascript:alert(1)");
   await link.press("Enter");
   await expect(

@@ -105,7 +105,8 @@ function fromV1(config: unknown): PageConfigV2 {
     for (let n = 2; taken.has(out) || (!own && reserved.has(out)); n++)
       out = `${id}-${n}`;
     // v2 ids are 1–100 characters; an empty or over-long v1 id gets a generated one (a legacy element keeps the original).
-    if (!out || out.length > ID_MAX) return claim("el-block", false);
+    if (!out || out.length > ID_MAX || /[\u0000-\u001F\u007F]/.test(out))
+      return claim("el-block", false);
     taken.add(out);
     return out;
   };

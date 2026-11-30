@@ -14,11 +14,21 @@ const query = (table: string) => {
 };
 const rpc = vi.fn();
 vi.mock("@/lib/auth", () => ({
-  createSessionClient: async () => ({ from: query, rpc }),
+  createSessionClient: async () => ({
+    from: query,
+    rpc,
+    schema: () => ({ from: query, rpc: async () => ({ data: true }) }),
+  }),
 }));
 
 import { PageConfigV2Schema } from "@/lib/schemas/page-v2";
-import { brokenDraft, getPageTraffic, loadPageDraft } from "./pages";
+import {
+  brokenDraft,
+  getPageTraffic,
+  listAllLinktrees,
+  loadPageDraft,
+  resolveSocialPage,
+} from "./pages";
 
 const PAGE = "00000000-0000-4000-8000-000000000001";
 
@@ -121,5 +131,76 @@ describe("getPageTraffic", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     rpc.mockResolvedValue({ data: null, error: { code: "PT400" } });
     expect(await getPageTraffic(PAGE, "2026-11-30")).toBeNull();
+  });
+});
+
+// V2-24c (amended): linktree_all_linktrees() returns every social page; a page without a Linktree has null page fields.
+describe("listAllLinktrees", () => {
+  const SOCIAL = "00000000-0000-4000-8000-000000000002";
+  const withPage = {
+    page_id: PAGE,
+    slug: "shop",
+    status: "active",
+    is_live: true,
+    updated_at: "2026-11-29T10:00:00Z",
+    social_page_id: "00000000-0000-4000-8000-000000000003",
+    fullname: "Shop",
+    platform_type: "tiktok",
+    social_page_status: "active",
+    holders: [{ user_id: "u1", fullname: "An" }],
+  };
+  const withoutPage = {
+    page_id: null,
+    slug: null,
+    status: null,
+    is_live: null,
+    updated_at: null,
+    social_page_id: SOCIAL,
+    fullname: "Fanpage",
+    platform_type: "facebook",
+    social_page_status: "active",
+    holders: null,
+  };
+  const rpcRows = (all: unknown[]) =>
+    rpc.mockImplementation(async (name: string) => ({
+      data: name === "linktree_all_linktrees" ? all : [],
+      error: null,
+    }));
+
+  it("keeps rows without a Linktree with null page fields, is_live false and holders []", async () => {
+    rpcRows([withPage, withoutPage]);
+    expect(await listAllLinktrees()).toEqual([
+      withPage,
+      { ...withoutPage, is_live: false, holders: [] },
+    ]);
+  });
+
+  it("throws on a database error", async () => {
+    rpc.mockResolvedValue({ data: null, error: { code: "42501" } });
+    await expect(listAllLinktrees()).rejects.toThrow();
+  });
+
+  it("resolveSocialPage opens a Linktree and offers the create form for an active page without one", async () => {
+    rpcRows([withPage, withoutPage]);
+    expect(await resolveSocialPage(withPage.social_page_id, "u1")).toEqual({
+      kind: "page",
+      pageId: PAGE,
+    });
+    tables.social_pages = [
+      {
+        id: SOCIAL,
+        fullname: "Fanpage",
+        platform_type: "facebook",
+        status: "active",
+      },
+    ];
+    expect(await resolveSocialPage(SOCIAL, "u1")).toEqual({
+      kind: "create",
+      socialPageId: SOCIAL,
+      fullname: "Fanpage",
+      platform: "facebook",
+    });
+    tables.social_pages = [{ id: SOCIAL, status: "inactive" }];
+    expect(await resolveSocialPage(SOCIAL, "u1")).toEqual({ kind: "missing" });
   });
 });

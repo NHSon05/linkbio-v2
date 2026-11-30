@@ -31,13 +31,16 @@ export type MySocialPage = {
   is_live: boolean | null;
 };
 
-/** V2-24c: a row of linktree_all_linktrees(); 0 rows for anyone who is not elevated (admin/automation). */
+/**
+ * V2-24c: a row of linktree_all_linktrees(): every social page for elevated users (admin/automation), 0 rows for
+ * anyone else. page_id, slug, status and updated_at are null while the social page has no Linktree yet.
+ */
 export type AnyLinktree = {
-  page_id: string;
-  slug: string;
-  status: string;
+  page_id: string | null;
+  slug: string | null;
+  status: string | null;
   is_live: boolean;
-  updated_at: string;
+  updated_at: string | null;
   social_page_id: string;
   fullname: string | null;
   platform_type: string | null;
@@ -54,15 +57,26 @@ export async function listMySocialPages(): Promise<MySocialPage[]> {
   return (data ?? []) as MySocialPage[];
 }
 
-/** V2-24c: every Linktree for elevated users ("Tất cả Linktree"); [] for everyone else. Throws on a database error. */
+/**
+ * V2-24c: every social page, with its Linktree when it has one, for elevated users ("Tất cả Linktree"); [] for
+ * everyone else. Throws on a database error.
+ */
 export async function listAllLinktrees(): Promise<AnyLinktree[]> {
   const supabase = await createSessionClient();
   const { data, error } = await supabase.rpc("linktree_all_linktrees");
   if (error) throw new Error("Không đọc được danh sách Linktree.");
-  return ((data ?? []) as AnyLinktree[]).map((row) => ({
-    ...row,
-    holders: Array.isArray(row.holders) ? row.holders : [],
-  }));
+  return ((data ?? []) as AnyLinktree[]).map((row) => {
+    const hasPage = typeof row.page_id === "string" && row.page_id !== "";
+    return {
+      ...row,
+      page_id: hasPage ? row.page_id : null,
+      slug: hasPage ? (row.slug ?? null) : null,
+      status: hasPage ? (row.status ?? null) : null,
+      updated_at: hasPage ? (row.updated_at ?? null) : null,
+      is_live: hasPage && row.is_live === true,
+      holders: Array.isArray(row.holders) ? row.holders : [],
+    };
+  });
 }
 
 export type SocialPageTarget =
@@ -101,7 +115,7 @@ export async function resolveSocialPage(
   const any = (await listAllLinktrees()).find(
     (row) => row.social_page_id === socialPageId,
   );
-  if (any) return { kind: "page", pageId: any.page_id };
+  if (any?.page_id) return { kind: "page", pageId: any.page_id };
   if (!(await isElevated(userId))) return { kind: "missing" };
 
   // Elevated users may create a Linktree for any active social page (Eosoft's RLS lets active users read them).

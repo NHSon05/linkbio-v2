@@ -94,7 +94,8 @@ test("element list: add, reorder by keyboard and buttons, persist", async ({
   await page.getByRole("button", { name: `Ẩn ${TEXT}`, exact: true }).click();
   await save(page);
   await page.reload();
-  expect(await order(page)).toEqual(moved);
+  // evaluateAll doesn't wait, and the list renders after the reload settles.
+  await expect.poll(() => order(page)).toEqual(moved);
   await expect(
     page.getByRole("button", { name: `Hiện ${TEXT}`, exact: true }),
   ).toBeVisible();

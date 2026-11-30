@@ -3,6 +3,7 @@ import {
   admin,
   createUser,
   profileName,
+  setProfileName,
   publish,
   signUp,
   signUpAndCreatePage,
@@ -18,7 +19,7 @@ test("viewer sees the company's page read-only", async ({ browser }) => {
   const ownerCtx = await browser.newContext();
   const ownerPage = await ownerCtx.newPage();
   await signUpAndCreatePage(ownerPage, owner, slug);
-  await profileName(ownerPage).fill("Team Page");
+  await setProfileName(ownerPage, "Team Page");
   await publish(ownerPage);
 
   const viewerCtx = await browser.newContext();
@@ -51,7 +52,7 @@ test("viewer sees the company's page read-only", async ({ browser }) => {
 
   // Bio editor: content is visible but locked, with no save or publish.
   await page.goto(`/?tab=bio&slug=${slug}`);
-  await expect(profileName(page)).toHaveValue("Team Page");
+  await expect(profileName(page)).toHaveText("Team Page");
   await expect(profileName(page)).toBeDisabled();
   await expect(page.getByText("Bạn chỉ có quyền xem.")).toBeVisible();
   await expect(

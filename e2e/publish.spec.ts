@@ -4,6 +4,7 @@ import {
   expectPublicHeading,
   fetchOnce,
   profileName,
+  setProfileName,
   publish,
   save,
   signUp,
@@ -33,10 +34,10 @@ test("owner creates, saves and publishes a page at /{slug}", async ({
   await expect(
     page.getByText("Chào mừng bạn ghé trang của mình").first(),
   ).toBeVisible(); // starter content
-  await profileName(page).fill("Son Review");
+  await setProfileName(page, "Son Review");
   await save(page);
   await page.reload();
-  await expect(profileName(page)).toHaveValue("Son Review");
+  await expect(profileName(page)).toHaveText("Son Review");
 
   // Not published yet: visitors get the not-found page.
   const anon = await visit(browser, path);
@@ -51,7 +52,7 @@ test("owner creates, saves and publishes a page at /{slug}", async ({
   await expectPublicHeading(browser, path, "Son Review");
 
   // A saved but unpublished edit stays private until the next publish.
-  await profileName(page).fill("Son Review v2");
+  await setProfileName(page, "Son Review v2");
   await save(page);
   await expectPublicHeading(browser, path, "Son Review");
   await publish(page);
@@ -119,7 +120,7 @@ test("a page name that generates a taken slug offers a suggestion", async ({
   const sonCtx = await browser.newContext();
   const sonPage = await sonCtx.newPage();
   await signUpAndCreatePage(sonPage, son, taken);
-  await profileName(sonPage).fill("Son Page");
+  await setProfileName(sonPage, "Son Page");
   await publish(sonPage);
 
   const tienCtx = await browser.newContext();
@@ -143,7 +144,7 @@ test("a page name that generates a taken slug offers a suggestion", async ({
   await expect(field).toHaveValue(suggestion);
   expect(await createPage(tienPage)).toBe(suggestion);
   // "Xuất bản" saves unsaved edits first.
-  await profileName(tienPage).fill("Tien Page");
+  await setProfileName(tienPage, "Tien Page");
   await publish(tienPage);
 
   await expectPublicHeading(browser, `/${taken}`, "Son Page");

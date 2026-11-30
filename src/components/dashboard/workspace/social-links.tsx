@@ -3,13 +3,12 @@
 import { useState, type FormEvent } from "react";
 import { ArrowUpRight, Link2, Plus, Trash2 } from "lucide-react";
 import type { PageView } from "@/lib/schemas/to-v2";
-import { Panel } from "@/components/dashboard/panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { UpdateDraft } from "./products";
 
-const networks = {
+export const networks: Record<string, string> = {
   instagram: "Instagram",
   tiktok: "TikTok",
   facebook: "Facebook",
@@ -19,6 +18,7 @@ const networks = {
   spotify: "Spotify",
   website: "Website",
 };
+/** The social links list and add form, shown in the profile header's "Sửa mạng xã hội" dialog. */
 export function SocialLinks({ site, update, locked }: { site: PageView; update: UpdateDraft; locked: boolean }) {
   const [network, setNetwork] = useState("instagram");
   const [url, setUrl] = useState("");
@@ -39,7 +39,7 @@ export function SocialLinks({ site, update, locked }: { site: PageView; update: 
     }
   }
   return (
-    <Panel title="Liên kết mạng xã hội" hint="Các liên kết xuất hiện dưới tên của bạn trên trang bio.">
+    <div>
       <ul className="divide-y">
         {site.profile.socials.map((s, i) => (
           <li key={i} className="flex min-w-0 items-center gap-2 py-2">
@@ -106,6 +106,6 @@ export function SocialLinks({ site, update, locked }: { site: PageView; update: 
           )}
         </form>
       )}
-    </Panel>
+    </div>
   );
 }

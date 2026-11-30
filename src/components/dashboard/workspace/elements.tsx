@@ -1,14 +1,12 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode, type Ref } from "react";
 import {
   DndContext,
-  DragOverlay,
   KeyboardSensor,
   PointerSensor,
   TouchSensor,
   closestCenter,
-  useDraggable,
   useSensor,
   useSensors,
   type Active,
@@ -26,16 +24,22 @@ import {
 import {
   ArrowDown,
   ArrowUp,
-  Eye,
-  EyeOff,
+  ChevronDown,
   GripVertical,
-  Pencil,
   Plus,
+  Search,
   Trash2,
 } from "lucide-react";
-import { Panel } from "@/components/dashboard/panel";
-import { Badge } from "@/components/ui/badge";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -45,11 +49,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { ELEMENTS, type ElementField } from "@/lib/elements/registry";
 import {
   addElement,
   canAdd,
+  headerLength,
   limitProblem,
   moveElement,
   removeElement,
@@ -59,6 +65,7 @@ import {
 import {
   ELEMENT_TYPES,
   LAYOUTS,
+  MAX_ELEMENTS,
   UrlSchema,
   type Element,
   type ElementType,
@@ -66,6 +73,8 @@ import {
 import type { PageView } from "@/lib/schemas/to-v2";
 import { cn } from "@/lib/utils";
 import { ImageField } from "./image-field";
+import { InlineEdit } from "./inline-edit";
+import { ProfileHeader } from "./profile";
 import type { UpdateDraft } from "./products";
 
 /** Types drawn on their own; the renderer ignores their `layout`. */
@@ -76,19 +85,18 @@ const LAYOUT_LABELS: Record<(typeof LAYOUTS)[number], string> = {
   grid: "Lưới 2 cột",
   slide: "Trượt ngang",
 };
+const URL_ERROR = "Chỉ dùng liên kết http(s) hoặc đường dẫn bắt đầu bằng /.";
+const urlProblem = (value: string) =>
+  UrlSchema.safeParse(value).success ? null : URL_ERROR;
 
-/**
- * The library type a dragged chip carries, or undefined for an element row. Read from dnd-kit `data`, never
- * from the id: element ids are user data and may look like anything. Unknown types answer undefined.
- */
-export function libraryType(
-  item: { data: { current?: Record<string, unknown> | null } } | null,
-): ElementType | undefined {
-  const type = item?.data.current?.library;
-  return typeof type === "string" && Object.hasOwn(ELEMENTS, type)
-    ? (type as ElementType)
-    : undefined;
-}
+type Editable = Exclude<Element, { type: "legacy" }>;
+
+/** The field a card edits in place as its title: the registry's first text field. */
+const titleField = (type: ElementType) =>
+  ELEMENTS[type].fields.find((f) => f.kind === "text" || f.kind === "textarea");
+/** The field a card edits in place under its title: the registry's first URL field. */
+const urlField = (type: ElementType) =>
+  ELEMENTS[type].fields.find((f) => f.kind === "url");
 
 /** Short name for lists and screen readers. */
 export function elementLabel(el: Element): string {
@@ -103,10 +111,30 @@ export function elementLabel(el: Element): string {
 const typeLabel = (el: Element) =>
   el.type === "legacy" ? "Khối cũ" : ELEMENTS[el.type].label;
 
+const editElement = (
+  update: UpdateDraft,
+  id: string,
+  fn: (target: Editable) => void,
+) =>
+  update((d) => {
+    const target = d.elements.find((e) => e.id === id);
+    if (target && target.type !== "legacy") fn(target);
+  });
+const setProp = (
+  update: UpdateDraft,
+  id: string,
+  key: string,
+  value: unknown,
+) =>
+  editElement(update, id, (t) => {
+    (t.props as Record<string, unknown>)[key] = value;
+  });
+
 /**
- * V2-57/58: the page's one ordered element list (Gutenberg-style). Add from the library (click inserts after the
- * selected element; pointer drag inserts where dropped), edit through the registry fields, show/hide, delete,
- * and reorder by drag handle (pointer, touch, keyboard) or the up/down buttons.
+ * V2-57/58, Linktree-style: the page's one ordered element list. Leading profile/social-links elements form the fixed
+ * profile header; "+ Thêm" opens a picker and inserts at the top of the cards. Each card edits its title and link in
+ * place, shows/hides with a switch, deletes with an undo toast, and reorders by drag handle (pointer, touch,
+ * keyboard) or the up/down buttons. Other registry fields sit under "Thêm tùy chọn".
  */
 export function ElementList({
   draft,
@@ -122,8 +150,12 @@ export function ElementList({
   onSelect: (id: string | null) => void;
 }) {
   const list = draft.elements;
-  // The library chip being dragged, for the overlay.
-  const [dragging, setDragging] = useState<ElementType | null>(null);
+  const head = headerLength(list);
+  const cards = list.slice(head);
+  // The card whose "Thêm tùy chọn" is open, and the card just added (its title opens for editing).
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [fresh, setFresh] = useState<string | null>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
   // True from pickup until the item first leaves its own slot (see onDragOver below).
   const justLifted = useRef(false);
   const sensors = useSensors(
@@ -136,22 +168,18 @@ export function ElementList({
     }),
   );
 
-  const nameOf = (active: Active | Over) => {
-    const type = libraryType(active);
-    if (type) return ELEMENTS[type].label;
-    const el = list.find((e) => e.id === active.id);
+  const nameOf = (item: Active | Over) => {
+    const el = list.find((e) => e.id === item.id);
     return el ? elementLabel(el) : "phần tử";
   };
   const position = ({ id }: { id: UniqueIdentifier }) => {
-    const i = list.findIndex((e) => e.id === id);
-    return `vị trí ${i + 1} trên ${list.length}`;
+    const i = cards.findIndex((e) => e.id === id);
+    return `vị trí ${i + 1} trên ${cards.length}`;
   };
   const announcements: Announcements = {
     onDragStart: ({ active }) => {
       justLifted.current = true;
-      return libraryType(active)
-        ? `Đã chọn ${nameOf(active)} từ thư viện.`
-        : `Đã nhấc ${nameOf(active)}, ${position(active)}.`;
+      return `Đã nhấc ${nameOf(active)}, ${position(active)}.`;
     },
     onDragOver: ({ active, over }) => {
       // Right after pickup dnd-kit reports the item over its own slot; announcing that would replace
@@ -171,50 +199,76 @@ export function ElementList({
       `Đã hủy kéo. ${nameOf(active)} giữ nguyên vị trí.`,
   };
 
-  function add(type: ElementType, index?: number) {
-    const at =
-      index ??
-      (selected
-        ? list.findIndex((e) => e.id === selected) + 1 || list.length
-        : list.length);
-    const { list: next, id } = addElement(list, type, at);
-    if (!id) return;
-    update((d) => {
-      d.elements = next;
-    });
-    onSelect(id);
-  }
-  function onDragEnd({ active, over }: DragEndEvent) {
-    setDragging(null);
-    if (!over) return;
-    const to = list.findIndex((e) => e.id === over.id);
-    const type = libraryType(active);
-    if (type) {
-      // Dropped on a row: before it, or after it when the dragged chip's centre is below the row's centre.
-      const rect = active.rect.current.translated;
-      const below =
-        !!rect &&
-        rect.top + rect.height / 2 > over.rect.top + over.rect.height / 2;
-      add(type, to < 0 ? list.length : to + (below ? 1 : 0));
-      return;
-    }
-    const from = list.findIndex((e) => e.id === active.id);
-    update((d) => {
-      d.elements = reorderElements(d.elements, from, to);
-    });
-  }
   const change = (fn: (list: Element[]) => Element[]) =>
     update((d) => {
       d.elements = fn(d.elements);
     });
+  /** Inserts `type` at the top of the cards (below the header) and returns its id. */
+  function add(type: ElementType) {
+    const { list: next, id } = addElement(list, type, head);
+    if (!id) return undefined;
+    update((d) => {
+      d.elements = next;
+    });
+    setFresh(id);
+    onSelect(id);
+    return id;
+  }
+  function onDragEnd({ active, over }: DragEndEvent) {
+    if (!over) return;
+    const from = list.findIndex((e) => e.id === active.id);
+    const to = list.findIndex((e) => e.id === over.id);
+    change((l) => reorderElements(l, from, to));
+  }
+  function remove(el: Element) {
+    const at = list.findIndex((e) => e.id === el.id);
+    change((l) => removeElement(l, el.id));
+    if (selected === el.id) onSelect(null);
+    addButton.current?.focus();
+    toast(`Đã xóa ${elementLabel(el)}.`, {
+      action: {
+        label: "Hoàn tác",
+        onClick: () =>
+          update((d) => {
+            if (!d.elements.some((e) => e.id === el.id))
+              d.elements.splice(Math.min(at, d.elements.length), 0, el);
+          }),
+      },
+    });
+  }
 
   const cap = limitProblem(draft);
+  const social = list.slice(0, head).find((e) => e.type === "social-links");
   return (
-    <Panel
-      title="Nội dung trang"
-      className="min-w-0"
-      hint="Thứ tự ở đây là thứ tự trên trang. Kéo tay nắm bên trái hoặc dùng nút mũi tên để sắp xếp."
-    >
+    <div className="grid min-w-0 gap-4">
+      {cap && (
+        <p
+          role="alert"
+          className="rounded-md bg-destructive/10 p-3 text-sm text-destructive"
+        >
+          {cap}
+        </p>
+      )}
+      <ProfileHeader
+        draft={draft}
+        update={update}
+        locked={locked}
+        social={social}
+        onToggleSocial={() =>
+          social && change((l) => toggleVisible(l, social.id))
+        }
+        onFocus={() =>
+          onSelect(
+            list.slice(0, head).find((e) => e.type === "profile")?.id ?? null,
+          )
+        }
+      />
+      <AddPicker
+        list={list}
+        disabled={locked}
+        buttonRef={addButton}
+        onPick={add}
+      />
       <DndContext
         id="element-list"
         sensors={sensors}
@@ -227,131 +281,180 @@ export function ElementList({
           },
         }}
         onDragStart={({ active }) => {
-          setDragging(libraryType(active) ?? null);
-          // dnd-kit's keyboard moves and collisions assume rows of similar height: an open row (with its
-          // edit form) could not leave its slot with the arrow keys. Close it while it is dragged.
-          if (active.id === selected) onSelect(null);
+          // dnd-kit's keyboard moves and collisions assume rows of similar height: an expanded card could not
+          // leave its slot with the arrow keys. Collapse it while it is dragged.
+          if (active.id === expanded) setExpanded(null);
         }}
-        onDragCancel={() => setDragging(null)}
         onDragEnd={onDragEnd}
       >
-        <div className="grid gap-4">
-          {cap && (
-            <p
-              role="alert"
-              className="rounded-md bg-destructive/10 p-3 text-sm text-destructive"
-            >
-              {cap}
-            </p>
-          )}
-          <section aria-labelledby="element-library" className="grid gap-2">
-            <h3 id="element-library" className="text-sm font-semibold">
-              Thêm phần tử
-              <span className="ml-2 text-xs font-normal text-muted-foreground">
-                Bấm để thêm sau phần tử đang chọn, hoặc kéo vào danh sách.
-              </span>
-            </h3>
-            <ul className="flex flex-wrap gap-1.5">
-              {ELEMENT_TYPES.map((type) => (
-                <LibraryItem
-                  key={type}
-                  type={type}
-                  disabled={locked || !canAdd(list, type)}
-                  onAdd={() => add(type)}
-                />
-              ))}
-            </ul>
-          </section>
-          <SortableContext
-            items={list.map((e) => e.id)}
-            strategy={verticalListSortingStrategy}
-          >
-            <ol aria-label="Các phần tử của trang" className="grid gap-2">
-              {list.map((el, i) => (
-                <ElementRow
-                  key={el.id}
-                  el={el}
-                  locked={locked}
-                  open={selected === el.id}
-                  first={i === 0}
-                  last={i === list.length - 1}
-                  onToggle={() => onSelect(selected === el.id ? null : el.id)}
-                  onMove={(dir) => change((l) => moveElement(l, el.id, dir))}
-                  onVisible={() => change((l) => toggleVisible(l, el.id))}
-                  onRemove={() => {
-                    change((l) => removeElement(l, el.id));
-                    if (selected === el.id) onSelect(null);
-                  }}
-                  update={update}
-                />
-              ))}
-              {!list.length && (
-                <li className="rounded-2xl border-thick border-dashed px-3 py-3.5 text-center text-xs text-muted-foreground">
-                  Trang chưa có phần tử nào. Thêm từ thư viện ở trên.
-                </li>
-              )}
-            </ol>
-          </SortableContext>
-        </div>
-        <DragOverlay>
-          {dragging && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-xs text-primary-foreground shadow-float">
-              <Plus className="size-3.5" />
-              {ELEMENTS[dragging].label}
-            </span>
-          )}
-        </DragOverlay>
+        <SortableContext
+          items={cards.map((e) => e.id)}
+          strategy={verticalListSortingStrategy}
+        >
+          <ol aria-label="Các phần tử của trang" className="grid gap-3">
+            {cards.map((el, i) => (
+              <ElementCard
+                key={el.id}
+                el={el}
+                locked={locked}
+                selected={selected === el.id}
+                expanded={expanded === el.id}
+                fresh={fresh === el.id}
+                first={i === 0}
+                last={i === cards.length - 1}
+                onSelect={() => selected !== el.id && onSelect(el.id)}
+                onExpand={() => setExpanded(expanded === el.id ? null : el.id)}
+                onMove={(dir) => change((l) => moveElement(l, el.id, dir))}
+                onVisible={() => change((l) => toggleVisible(l, el.id))}
+                onRemove={() => remove(el)}
+                update={update}
+              />
+            ))}
+            {!cards.length && (
+              <li className="rounded-2xl border-thick border-dashed px-3 py-3.5 text-center text-xs text-muted-foreground">
+                Trang chưa có phần tử nào. Bấm “Thêm” để bắt đầu.
+              </li>
+            )}
+          </ol>
+        </SortableContext>
       </DndContext>
-    </Panel>
+    </div>
   );
 }
 
-function LibraryItem({
-  type,
+/** Focuses a just-added card's title input (its starter text selected, so typing replaces it), or its drag handle. */
+function focusCard(id: string) {
+  const card = document.querySelector(`[data-element-id="${CSS.escape(id)}"]`);
+  const input = card?.querySelector<HTMLInputElement>("input, textarea");
+  if (input) {
+    input.focus();
+    input.select();
+  } else card?.querySelector<HTMLElement>("button")?.focus();
+}
+
+/** The full-width "+ Thêm" button and its element picker (all 14 registry types, searchable). */
+function AddPicker({
+  list,
   disabled,
-  onAdd,
+  buttonRef,
+  onPick,
 }: {
-  type: ElementType;
+  list: Element[];
   disabled: boolean;
-  onAdd: () => void;
+  buttonRef: Ref<HTMLButtonElement>;
+  onPick: (type: ElementType) => string | undefined;
 }) {
-  const { setNodeRef, listeners, attributes } = useDraggable({
-    // A number, so it can never equal an element id (always a string); `data` says what it is.
-    id: -1 - ELEMENT_TYPES.indexOf(type),
-    data: { library: type },
-    disabled,
-  });
-  // Pointer/touch drag only: Enter and Space keep meaning "add" (the keyboard path), not "pick up".
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { onKeyDown, ...pointer } = listeners ?? {};
-  const label = ELEMENTS[type].label;
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  // The element just added: focus goes into it, not back to "+ Thêm", when the dialog closes.
+  const picked = useRef<string | undefined>(undefined);
+  const q = query.trim().toLocaleLowerCase("vi");
+  const types = ELEMENT_TYPES.filter((t) =>
+    `${ELEMENTS[t].label} ${ELEMENTS[t].summary}`
+      .toLocaleLowerCase("vi")
+      .includes(q),
+  );
+  const full = list.length >= MAX_ELEMENTS;
   return (
-    <li>
-      <Button
-        ref={setNodeRef}
-        variant="outline"
-        size="sm"
-        className="touch-none rounded-full text-xs"
-        disabled={disabled}
-        aria-label={`Thêm ${label}`}
-        aria-describedby={attributes["aria-describedby"]}
-        onClick={onAdd}
-        {...pointer}
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) setQuery("");
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button
+          ref={buttonRef}
+          size="lg"
+          className="w-full rounded-full text-base"
+          disabled={disabled}
+        >
+          <Plus />
+          Thêm
+        </Button>
+      </DialogTrigger>
+      <DialogContent
+        className="sm:max-w-lg"
+        onCloseAutoFocus={(e) => {
+          const id = picked.current;
+          picked.current = undefined;
+          if (!id) return;
+          e.preventDefault();
+          focusCard(id);
+        }}
       >
-        <Plus />
-        {label}
-      </Button>
-    </li>
+        <DialogHeader>
+          <DialogTitle>Thêm phần tử</DialogTitle>
+          <DialogDescription>
+            Phần tử mới được thêm lên đầu danh sách.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="relative">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            type="search"
+            aria-label="Tìm loại phần tử"
+            placeholder="Tìm loại phần tử"
+            className="pl-8"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </div>
+        <ul className="-mx-1 grid max-h-[60vh] gap-1 overflow-y-auto px-1 sm:grid-cols-2">
+          {types.map((type) => {
+            const reason = canAdd(list, type)
+              ? null
+              : full
+                ? `Trang đã có tối đa ${MAX_ELEMENTS} phần tử.`
+                : "Trang đã có phần tử này.";
+            return (
+              <li key={type}>
+                {/* aria-disabled, not disabled: keyboard and screen-reader users can still reach the reason. */}
+                <button
+                  type="button"
+                  aria-label={ELEMENTS[type].label}
+                  aria-describedby={`pick-${type}`}
+                  aria-disabled={reason ? true : undefined}
+                  onClick={() => {
+                    if (reason) return;
+                    picked.current = onPick(type);
+                    setOpen(false);
+                  }}
+                  className="grid w-full gap-0.5 rounded-lg p-2.5 text-left outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-transparent"
+                >
+                  <span className="font-medium">{ELEMENTS[type].label}</span>
+                  <span
+                    id={`pick-${type}`}
+                    className="text-xs text-muted-foreground"
+                  >
+                    {reason ?? ELEMENTS[type].summary}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+          {!types.length && (
+            <li className="p-2.5 text-sm text-muted-foreground">
+              Không có loại phần tử nào khớp.
+            </li>
+          )}
+        </ul>
+      </DialogContent>
+    </Dialog>
   );
 }
 
-function ElementRow({
+function ElementCard({
   el,
   locked,
-  open,
+  selected,
+  expanded,
+  fresh,
   first,
   last,
-  onToggle,
+  onSelect,
+  onExpand,
   onMove,
   onVisible,
   onRemove,
@@ -359,10 +462,13 @@ function ElementRow({
 }: {
   el: Element;
   locked: boolean;
-  open: boolean;
+  selected: boolean;
+  expanded: boolean;
+  fresh: boolean;
   first: boolean;
   last: boolean;
-  onToggle: () => void;
+  onSelect: () => void;
+  onExpand: () => void;
   onMove: (dir: -1 | 1) => void;
   onVisible: () => void;
   onRemove: () => void;
@@ -379,10 +485,17 @@ function ElementRow({
   } = useSortable({ id: el.id, disabled: locked });
   const label = elementLabel(el);
   const legacy = el.type === "legacy";
+  const title = legacy ? undefined : titleField(el.type);
+  const url = legacy ? undefined : urlField(el.type);
+  const props = el.props as Record<string, unknown>;
+  const text = (key: string) =>
+    typeof props[key] === "string" ? (props[key] as string) : "";
   return (
     <li
       ref={setNodeRef}
       data-element-id={el.id}
+      onFocus={onSelect}
+      onClick={onSelect}
       style={{
         transform: transform
           ? `translate3d(${transform.x}px, ${transform.y}px, 0)`
@@ -391,128 +504,159 @@ function ElementRow({
       }}
       className={cn(
         "rounded-2xl bg-card text-sm shadow-soft",
-        !el.visible && "opacity-60",
-        open && "ring-2 ring-primary",
+        selected && "ring-2 ring-primary",
         isDragging && "relative z-10 shadow-float",
       )}
     >
-      <div className="flex flex-wrap items-center gap-1 px-2 py-2">
+      <div className="flex items-start gap-1.5 p-2 pr-3">
         <Button
           ref={setActivatorNodeRef}
           variant="ghost"
           size="icon-sm"
-          className="cursor-grab touch-none"
+          className="mt-0.5 cursor-grab touch-none text-muted-foreground"
           {...attributes}
           {...listeners}
           aria-label={`Kéo để sắp xếp ${label}`}
         >
           <GripVertical />
         </Button>
-        <Badge className="bg-olive text-[10px] tracking-[0.08em] text-olive-foreground uppercase">
-          {typeLabel(el)}
-        </Badge>
-        <span className="min-w-20 flex-1 truncate">
-          {label}
-          {!el.visible && !legacy && (
-            <span className="ml-1 text-xs text-muted-foreground">
-              (đang ẩn)
-            </span>
+        <div
+          className={cn(
+            "grid min-w-0 flex-1 gap-1 pt-1",
+            !el.visible && !legacy && "opacity-60",
           )}
-        </span>
-        <div className="ml-auto flex">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            disabled={first}
-            onClick={() => onMove(-1)}
-            aria-label={`Đưa ${label} lên`}
-          >
-            <ArrowUp />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            disabled={last}
-            onClick={() => onMove(1)}
-            aria-label={`Đưa ${label} xuống`}
-          >
-            <ArrowDown />
-          </Button>
-          {!legacy && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={onVisible}
-              aria-pressed={!el.visible}
-              aria-label={el.visible ? `Ẩn ${label}` : `Hiện ${label}`}
-            >
-              {el.visible ? <Eye /> : <EyeOff />}
-            </Button>
+        >
+          <span className="text-[10px] tracking-[0.08em] text-muted-foreground uppercase">
+            {typeLabel(el)}
+            {!el.visible && !legacy && " · đang ẩn"}
+          </span>
+          {title ? (
+            <InlineEdit
+              id={`el-${el.id}-${title.key}`}
+              label={title.label}
+              value={text(title.key)}
+              placeholder={`Thêm ${title.label.toLocaleLowerCase("vi")}`}
+              multiline={title.kind === "textarea"}
+              startEditing={fresh}
+              className="font-semibold"
+              onCommit={(value) => setProp(update, el.id, title.key, value)}
+            />
+          ) : (
+            <span className="truncate font-semibold">{label}</span>
           )}
-          <Button
-            variant={open ? "secondary" : "ghost"}
-            size="icon-sm"
-            onClick={onToggle}
-            aria-expanded={open}
-            aria-label={legacy ? `Xem ${label}` : `Sửa ${label}`}
-          >
-            <Pencil />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={onRemove}
-            aria-label={`Xóa ${label}`}
-          >
-            <Trash2 />
-          </Button>
-        </div>
-      </div>
-      {open && (
-        <div className="grid gap-3 border-t px-3 pt-3 pb-4">
-          {legacy ? (
+          {url && (
+            <InlineEdit
+              id={`el-${el.id}-${url.key}`}
+              label={url.label}
+              value={text(url.key)}
+              placeholder="Thêm liên kết"
+              validate={urlProblem}
+              className="text-xs text-muted-foreground"
+              onCommit={(value) => setProp(update, el.id, url.key, value)}
+            />
+          )}
+          {legacy && (
             <p className="text-xs text-muted-foreground">
               Khối này thuộc mẫu cũ và không còn được hỗ trợ, nên không hiện
               trên trang. Nội dung được giữ lại để không mất dữ liệu; bạn có thể
               xóa nếu không cần.
             </p>
-          ) : (
-            <ElementFields el={el} update={update} />
           )}
+        </div>
+        {!legacy && (
+          <Switch
+            className="mt-1.5"
+            checked={el.visible}
+            onCheckedChange={onVisible}
+            aria-label={`Hiện/Ẩn ${label}`}
+          />
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-0.5 px-2 pb-2 sm:pl-10">
+        {!legacy && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-muted-foreground"
+            aria-expanded={expanded}
+            aria-controls={`el-${el.id}-more`}
+            onClick={onExpand}
+          >
+            <ChevronDown className={expanded ? "rotate-180" : undefined} />
+            Thêm tùy chọn
+          </Button>
+        )}
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="text-muted-foreground"
+          disabled={first}
+          onClick={() => onMove(-1)}
+          aria-label={`Đưa ${label} lên`}
+        >
+          <ArrowUp />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="text-muted-foreground"
+          disabled={last}
+          onClick={() => onMove(1)}
+          aria-label={`Đưa ${label} xuống`}
+        >
+          <ArrowDown />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="ml-auto text-muted-foreground hover:text-destructive"
+          onClick={onRemove}
+          aria-label={`Xóa ${label}`}
+        >
+          <Trash2 />
+        </Button>
+      </div>
+      {expanded && !legacy && (
+        <div
+          id={`el-${el.id}-more`}
+          className="grid gap-3 border-t px-3 pt-3 pb-4"
+        >
+          <ElementFields
+            el={el}
+            skip={[title?.key, url?.key]}
+            update={update}
+          />
         </div>
       )}
     </li>
   );
 }
 
+/** The registry fields a card doesn't edit in place (`skip`), plus "Bố cục". */
 function ElementFields({
   el,
+  skip,
   update,
 }: {
-  el: Exclude<Element, { type: "legacy" }>;
+  el: Editable;
+  skip: (string | undefined)[];
   update: UpdateDraft;
 }) {
   const spec = ELEMENTS[el.type];
   const props = el.props as Record<string, unknown>;
-  const edit = (fn: (target: Exclude<Element, { type: "legacy" }>) => void) =>
-    update((d) => {
-      const target = d.elements.find((e) => e.id === el.id);
-      if (target && target.type !== "legacy") fn(target);
-    });
-  const setProp = (key: string, value: unknown) =>
-    edit((t) => {
-      (t.props as Record<string, unknown>)[key] = value;
-    });
-
-  const fields: ReactNode[] = spec.fields.map((field) => (
-    <Field
-      key={field.key}
-      id={`el-${el.id}-${field.key}`}
-      field={field}
-      value={props[field.key]}
-      onChange={(value) => setProp(field.key, value)}
-    />
-  ));
+  const edit = (fn: (target: Editable) => void) =>
+    editElement(update, el.id, fn);
+  const fields: ReactNode[] = spec.fields
+    .filter((field) => !skip.includes(field.key))
+    .map((field) => (
+      <Field
+        key={field.key}
+        id={`el-${el.id}-${field.key}`}
+        field={field}
+        value={props[field.key]}
+        onChange={(value) => setProp(update, el.id, field.key, value)}
+      />
+    ));
   if (!STANDALONE.has(el.type)) {
     const id = `el-${el.id}-layout`;
     fields.push(
@@ -551,12 +695,13 @@ function ElementFields({
       )}
       {el.type === "profile" && (
         <p className="text-xs text-muted-foreground">
-          Sửa tên, ảnh và giới thiệu ở mục Hồ sơ.
+          Sửa tên, ảnh và mô tả ở phần hồ sơ phía trên.
         </p>
       )}
       {el.type === "social-links" && (
         <p className="text-xs text-muted-foreground">
-          Thêm hoặc xóa liên kết ở mục Mạng xã hội.
+          Thêm hoặc xóa liên kết bằng nút bút chì cạnh biểu tượng mạng xã hội ở
+          phần hồ sơ.
         </p>
       )}
       {fields}
@@ -613,7 +758,7 @@ function Field({
     !UrlSchema.safeParse(text).success;
   const error = bad ? (
     <p id={id + "-error"} className="text-xs text-destructive">
-      Chỉ dùng liên kết http(s) hoặc đường dẫn bắt đầu bằng /.
+      {URL_ERROR}
     </p>
   ) : null;
   if (field.kind === "image")

@@ -4,7 +4,7 @@ import {
   createUser,
   expectPublicHeading,
   expectRedirect,
-  profileName,
+  setProfileName,
   publish,
   signUpAndCreatePage,
   uid,
@@ -16,7 +16,7 @@ async function publishedPage(browser: Browser, user: User, slug: string) {
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
   await signUpAndCreatePage(page, user, slug);
-  await profileName(page).fill("Redirect Page");
+  await setProfileName(page, "Redirect Page");
   await publish(page);
   return { ctx, page };
 }

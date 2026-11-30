@@ -16,6 +16,14 @@ export const SINGLE: readonly ElementType[] = [
   "catalog",
 ];
 
+/** How many leading elements are profile/social-links: the editor shows those as its fixed profile header. */
+export function headerLength(list: Element[]) {
+  let n = 0;
+  while (n < list.length && ["profile", "social-links"].includes(list[n].type))
+    n++;
+  return n;
+}
+
 /** `el-` + 12 random hex characters, never one of `taken`. */
 export function newElementId(taken: Iterable<string>): string {
   const used = new Set(taken);

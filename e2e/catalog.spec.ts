@@ -5,7 +5,7 @@ import {
   expectPublicHeading,
   expectRedirect,
   fetchOnce,
-  profileName,
+  setProfileName,
   publish,
   save,
   signUpAndCreatePage,
@@ -80,7 +80,7 @@ test("catalog categories persist in the editor and serve public routes", async (
 
   await test.step("owner builds a category tree and assigns a product", async () => {
     await signUpAndCreatePage(page, owner, slug);
-    await profileName(page).fill(TITLE);
+    await setProfileName(page, TITLE);
     // The sidebar switches views without a reload, so the unsaved title stays in the draft.
     await page
       .getByRole("navigation", { name: "Điều hướng chính" })

@@ -27,8 +27,6 @@ import {
   type UpdateDraft,
 } from "@/components/dashboard/workspace/products";
 import { PageSettings } from "@/components/dashboard/workspace/page-settings";
-import { Profile } from "@/components/dashboard/workspace/profile";
-import { SocialLinks } from "@/components/dashboard/workspace/social-links";
 import { UploadAllowed } from "@/components/dashboard/workspace/image-field";
 
 // Same window as listPageTraffic() (TRAFFIC_DAYS, server-only module).
@@ -265,12 +263,6 @@ export default function Editor({
                     >
                       {view === "bio" && (
                         <>
-                          <SocialLinks
-                            site={draft}
-                            update={update}
-                            locked={locked}
-                          />
-                          <Profile draft={draft} update={update} />
                           <ElementList
                             draft={draft}
                             update={update}

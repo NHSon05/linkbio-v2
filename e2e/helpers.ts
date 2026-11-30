@@ -85,8 +85,18 @@ export async function signUpAndCreatePage(
   return createPage(page, slug);
 }
 
+/** The profile name shown in place in the bio editor's header (a button; its text is the name). */
 export const profileName = (page: Page) =>
-  page.getByLabel("Tên", { exact: true });
+  page.getByRole("button", { name: "Sửa Tên", exact: true });
+
+/** Edits the profile name in place: click the name, type, Enter saves it into the draft. */
+export async function setProfileName(page: Page, name: string) {
+  await profileName(page).click();
+  const field = page.getByLabel("Tên", { exact: true });
+  await field.fill(name);
+  await field.press("Enter");
+  await expect(profileName(page)).toHaveText(name);
+}
 
 /** Clicks an editor action and waits for its toast. A toast left from the previous click (shown ~4s) must close
  *  first, or a quick second save/publish finds two identical toasts. */

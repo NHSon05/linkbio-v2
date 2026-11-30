@@ -1,6 +1,12 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { createPage, createUser, profileName, save, signUp } from "./helpers";
+import {
+  createPage,
+  createUser,
+  save,
+  setProfileName,
+  signUp,
+} from "./helpers";
 
 // UI-RESP: every dashboard view at phone, tablet and desktop widths. CI uploads the PNGs (artifact
 // "dashboard-screens") for review, and the test records any view that scrolls sideways.
@@ -38,7 +44,7 @@ test("dashboard views at phone, tablet and desktop widths", async ({
 
   await page.setViewportSize(WIDTHS[2]);
   const slug = await createPage(page);
-  await profileName(page).fill("Responsive Shop");
+  await setProfileName(page, "Responsive Shop");
   await page.goto(`/?tab=products&slug=${slug}`);
   await page.getByLabel("Đường dẫn sản phẩm").fill("https://example.com/a");
   await page

@@ -88,15 +88,18 @@ export async function signUpAndCreatePage(
 export const profileName = (page: Page) =>
   page.getByLabel("Tên", { exact: true });
 
-export async function save(page: Page) {
-  await page.getByRole("button", { name: "Lưu nháp", exact: true }).click();
-  await expect(page.getByText("Đã lưu bản nháp.")).toBeVisible();
+/** Clicks an editor action and waits for its toast. A toast left from the previous click (shown ~4s) must close
+ *  first, or a quick second save/publish finds two identical toasts. */
+async function act(page: Page, button: string, toast: string | RegExp) {
+  const done = page.getByText(toast);
+  await expect(done).toHaveCount(0);
+  await page.getByRole("button", { name: button, exact: true }).click();
+  await expect(done).toBeVisible();
 }
 
-export async function publish(page: Page) {
-  await page.getByRole("button", { name: "Xuất bản", exact: true }).click();
-  await expect(page.getByText(/^Đã xuất bản \//)).toBeVisible();
-}
+export const save = (page: Page) => act(page, "Lưu nháp", "Đã lưu bản nháp.");
+
+export const publish = (page: Page) => act(page, "Xuất bản", /^Đã xuất bản \//);
 
 /** Opens a public page as an anonymous visitor (fresh browser context, no session). */
 export async function visit(browser: Browser, path: string) {

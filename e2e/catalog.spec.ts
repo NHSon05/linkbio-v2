@@ -193,10 +193,15 @@ test("catalog categories persist in the editor and serve public routes", async (
 
     await crumbs.getByRole("link", { name: TITLE, exact: true }).click();
     await expectView(visitor, root, TITLE);
-    const categoryLink = visitor
-      .getByRole("navigation", { name: "Danh mục", exact: true })
-      .getByRole("link", { name: "Laptop", exact: true });
+    // The shop block gives each category its own area with a "Xem tất cả" link, so the chip list is hidden.
+    const categoryLink = visitor.getByRole("link", {
+      name: "Xem tất cả Laptop",
+      exact: true,
+    });
     await expect(categoryLink).toHaveAttribute("href", cat);
+    await expect(
+      visitor.getByRole("navigation", { name: "Danh mục", exact: true }),
+    ).toHaveCount(0);
 
     await visitor.goBack();
     await expectView(visitor, cat, "Laptop");

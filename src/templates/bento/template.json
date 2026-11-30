@@ -1,0 +1,21 @@
+{
+  "id": "bento",
+  "name": "Bento",
+  "description": "Ô màu 2 cột có icon, một link nổi bật và banner tài liệu. Hợp creator, agency có nhiều kênh.",
+  "desktop": "center",
+  "desktopColumns": 2,
+  "look": "bento",
+  "regions": {
+    "header": { "label": "Header", "allow": ["profile"] },
+    "hero": { "label": "Nổi bật", "allow": ["card", "link", "banner"], "max": 1, "rank": false },
+    "main": {
+      "label": "Nội dung chính",
+      "allow": ["card", "link", "banner", "shop", "video", "subscribe"],
+      "variants": ["grid-2", "list"],
+      "defaultVariant": "grid-2",
+      "rank": true
+    },
+    "footer": { "label": "Footer", "allow": ["link", "subscribe", "banner"], "rank": false }
+  },
+  "themeDefaults": { "bg": "#F3F4F6", "accent": "#F26B1D", "ink": "#0F3D4C", "font": "Sora", "radius": 22, "button": "rounded" }
+}

@@ -4,6 +4,7 @@
   "description": "Profile trên cùng, danh sách link và card. Giống Linktree, hợp page ít nội dung.",
   "desktop": "center",
   "desktopColumns": 2,
+  "look": "cards",
   "regions": {
     "header": { "label": "Header", "allow": ["profile"] },
     "hero": { "label": "Hero", "allow": ["hero-video", "banner", "release"], "max": 1, "rank": false },

@@ -7,8 +7,9 @@ import { TemplateSchema, type Template } from "@/lib/schemas/site";
 import classic from "./classic/template.json" with { type: "json" };
 import videoFirst from "./video-first/template.json" with { type: "json" };
 import shopGrid from "./shop-grid/template.json" with { type: "json" };
+import bento from "./bento/template.json" with { type: "json" };
 
-const raw = [classic, videoFirst, shopGrid];
+const raw = [classic, videoFirst, shopGrid, bento];
 
 export const templates: Record<string, Template> = Object.fromEntries(
   raw.map((t) => {

@@ -61,7 +61,7 @@ describe("page config schema v1", () => {
       .join("\n");
     const latest = new Map<string, ReturnType<typeof JSON.parse>>();
     for (const m of sql.matchAll(
-      /update public\.templates set default_config = '(\{"schemaVersion".*?\})'::jsonb/g,
+      /update (?:public|linktree)\.templates set default_config = '(\{"schemaVersion".*?\})'::jsonb/g,
     )) {
       const config = JSON.parse(m[1].replaceAll("''", "'"));
       latest.set(config.template, config);
@@ -101,6 +101,14 @@ describe("theme and template switching (V2-06)", () => {
       expect(
         SiteSchema.safeParse({ ...stored, slug: "abc", theme }).success,
       ).toBe(false);
+  });
+
+  it("keeps only #rrggbb ink colours and drops bad ones without failing the page", () => {
+    const ink = (value: unknown) =>
+      PageConfigSchema.parse({ ...stored, theme: { ink: value } }).theme.ink;
+    expect(ink("#0F3D4C")).toBe("#0F3D4C");
+    for (const bad of ["red", "#fff", "#0F3D4C;color:red", "url(x)", 5])
+      expect(ink(bad)).toBeUndefined();
   });
 
   it("keeps content, layout and theme when the template changes", () => {

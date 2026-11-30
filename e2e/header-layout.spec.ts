@@ -9,11 +9,14 @@ const previewLayout = (page: Page) =>
     .first()
     .evaluate((h) => h.getAttribute("data-header-layout") ?? "classic");
 
-// "Thiết kế header": pick Hero in the Design panel, the preview switches at once, and the choice survives save + reload.
+// "Thiết kế header": open the Header row of Giao diện, pick Hero, the preview switches at once, and the choice survives save + reload.
 test("header layout: pick Hero, save, reload", async ({ page }) => {
   const owner = await createUser("hdr");
   const slug = await signUpAndCreatePage(page, owner);
   await page.goto(`/?tab=slug&slug=${slug}`);
+  const openHeader = () =>
+    page.getByRole("button", { name: /^Header/ }).click();
+  await openHeader();
 
   const layouts = page.getByRole("radiogroup", { name: "Bố cục header" });
   const hero = layouts.getByRole("radio", { name: "Hero" });
@@ -26,6 +29,7 @@ test("header layout: pick Hero, save, reload", async ({ page }) => {
 
   await save(page);
   await page.reload();
+  await openHeader();
   await expect.poll(() => hero.getAttribute("aria-checked")).toBe("true");
   await expect.poll(() => previewLayout(page)).toBe("hero");
 });

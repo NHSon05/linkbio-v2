@@ -73,17 +73,21 @@ export async function getUsername(userId: string) {
   return (data?.username as string | null | undefined) ?? null;
 }
 
+/** Where sign-in lands without a `next` path. */
+export const DASHBOARD_HOME = "/dashboard";
+
 /** Only allow redirects to paths on this site. */
 export function safeNext(
   value: FormDataEntryValue | string | null | undefined,
 ) {
   const next = typeof value === "string" ? value : "";
   if (!next.startsWith("/") || next.startsWith("//") || /[\\\n\r\t]/.test(next))
-    return "/";
+    return DASHBOARD_HOME;
 
   const base = "https://dashboard.invalid";
   const url = new URL(next, base);
-  if (url.origin !== base || url.pathname.startsWith("//")) return "/";
+  if (url.origin !== base || url.pathname.startsWith("//"))
+    return DASHBOARD_HOME;
   return url.pathname + url.search + url.hash;
 }
 
@@ -108,6 +112,6 @@ export function authRedirect(path: string, status: 303 | 307) {
 
 export function googleLoginError(next: string) {
   const query = new URLSearchParams({ error: "google" });
-  if (next !== "/") query.set("next", next);
+  if (next !== DASHBOARD_HOME) query.set("next", next);
   return `/login?${query}`;
 }

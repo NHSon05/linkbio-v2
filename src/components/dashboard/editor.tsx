@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { ArrowUpRight, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { publishPage, saveDraft } from "@/app/(dashboard)/actions";
@@ -17,11 +17,10 @@ import { Design } from "@/components/dashboard/workspace/design";
 import { ContentPage } from "@/components/dashboard/workspace/content";
 import { HomeOverview } from "@/components/dashboard/workspace/home";
 import {
-  sections,
   WorkspaceShell,
   workspaceUrl,
-  type Section,
 } from "@/components/dashboard/workspace/navigation";
+import { parseWorkspacePath } from "@/lib/dashboard-url";
 import { SitePreview } from "@/components/dashboard/workspace/preview";
 import type { UpdateDraft } from "@/components/dashboard/workspace/products";
 import { PageSettings } from "@/components/dashboard/workspace/page-settings";
@@ -70,12 +69,9 @@ export default function Editor({
   /** V2-13b: pre-filled slug for the create form. */
   suggestedSlug: string;
 }) {
-  const params = useSearchParams();
-  const tab = params.get("tab");
-  const view: Section =
-    tab === "products"
-      ? "products"
-      : (sections.find((s) => s.id === tab)?.id ?? "home");
+  // Section switches use history.pushState (no navigation), so Editor and its unsaved drafts stay mounted.
+  const route = parseWorkspacePath(usePathname()) ?? { view: "home" };
+  const view = route.view;
   const [saved, setSaved] = useState<Record<string, PageView>>(() =>
     bySlug(pages, (p) => p.site),
   );
@@ -101,9 +97,10 @@ export default function Editor({
   const sites = pages.map((page) =>
     summaryOf(drafts[page.site.slug], !!live[page.site.slug]),
   );
-  const slug = drafts[params.get("slug") ?? ""]
-    ? params.get("slug")!
-    : pages[0]?.site.slug;
+  const slug =
+    route.slug && Object.hasOwn(drafts, route.slug)
+      ? route.slug
+      : pages[0]?.site.slug;
   const draft = slug ? drafts[slug] : undefined;
   // An invalid stored draft counts as unsaved, so "Xuất bản" saves the stand-in first and never ships it.
   const dirty =

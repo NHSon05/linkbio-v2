@@ -3,8 +3,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { AUTH_LINK_HEADERS, getSupabaseEnv, GOOGLE_CALLBACK_PATH } from "@/lib/auth";
 import { isStrayPublicPath, lookupPublicPage, publicPagePath } from "@/lib/publishing/exists";
 import { EMAIL_CONFIRM_PATH, EMAIL_VERIFY_PATH } from "@/lib/emailConfirmation";
+import { legacyDashboardUrl } from "@/lib/dashboard-url";
 
-const publicAuthPages = new Set(["/login", "/register", "/register/resend", "/forgot-password"]);
 const authCallbacks = new Set([GOOGLE_CALLBACK_PATH, EMAIL_VERIFY_PATH]);
 
 /** Refreshes the Supabase session cookie and sends signed-out visitors to /login. */
@@ -13,6 +13,9 @@ export async function proxy(request: NextRequest) {
   // Các callback tự xử lý xác thực và phiên đăng nhập.
   if (pathname === EMAIL_CONFIRM_PATH) return NextResponse.next({ headers: AUTH_LINK_HEADERS });
   if (authCallbacks.has(pathname)) return NextResponse.next();
+  // The dashboard moved from /?tab=…&slug=… to /dashboard/{slug}/{view}; old links and bookmarks follow.
+  if (pathname === "/")
+    return NextResponse.redirect(new URL(legacyDashboardUrl(request.nextUrl.searchParams), request.url), 308);
   // Anonymous tracking beacons never use the session; skip the auth check for them.
   if (pathname === "/api/v1/events") return NextResponse.next();
   // Missing public pages must answer 404 here: the page itself streams, which fixes the status at 200.
@@ -47,14 +50,14 @@ export async function proxy(request: NextRequest) {
   // API routes answer 401 themselves instead of redirecting.
   if (pathname.startsWith("/api/")) return response;
 
-  // Dashboard (/) cần đăng nhập; trang công khai /{slug} giữ nguyên.
-  if (!signedIn && (pathname === "/" || pathname.startsWith("/dashboard")) && !publicAuthPages.has(pathname)) {
+  // Dashboard (/dashboard) cần đăng nhập; trang công khai /{slug} giữ nguyên.
+  if (!signedIn && (pathname === "/dashboard" || pathname.startsWith("/dashboard/"))) {
     const target = new URL("/login", request.url);
-    if (pathname !== "/") target.searchParams.set("next", pathname + search);
+    if (pathname !== "/dashboard") target.searchParams.set("next", pathname + search);
     return withCookies(NextResponse.redirect(target), response);
   }
   if (signedIn && pathname === "/login") {
-    return withCookies(NextResponse.redirect(new URL("/", request.url)), response);
+    return withCookies(NextResponse.redirect(new URL("/dashboard", request.url)), response);
   }
   return response;
 }

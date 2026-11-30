@@ -13,7 +13,7 @@ export type ContentTab = "links" | "shop";
 /**
  * Linktree-style "Nội dung" page: the profile header with the social quick-add, then "Liên kết" (the element cards
  * and collections) | "Cửa hàng" (affiliate products and catalog categories). The tab follows the URL
- * (?tab=bio / ?tab=products) so old deep links keep working.
+ * (/dashboard/{slug}/content or /shop), so reload and deep links keep it.
  */
 export function ContentPage({
   draft,

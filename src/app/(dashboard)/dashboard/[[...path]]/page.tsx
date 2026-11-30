@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { suggestSlug } from "@/lib/slug";
 import Editor from "@/components/dashboard/editor";
@@ -14,16 +14,23 @@ import {
   listPageDrafts,
   listPageTraffic,
 } from "@/lib/pages";
+import { parseWorkspacePath, workspaceUrl } from "@/lib/dashboard-url";
 
-export default function Page() {
+/** /dashboard[/{slug}[/{view}]]: one route, so section switches (history.pushState) keep Editor mounted. */
+export default function Page({ params }: PageProps<"/dashboard/[[...path]]">) {
   return (
     <Suspense fallback={<main className="p-8 text-sm">Đang tải…</main>}>
-      <Dashboard />
+      <Dashboard params={params} />
     </Suspense>
   );
 }
 
-async function Dashboard() {
+async function Dashboard({
+  params,
+}: Pick<PageProps<"/dashboard/[[...path]]">, "params">) {
+  const { path = [] } = await params;
+  const route = parseWorkspacePath(["", "dashboard", ...path].join("/"));
+  if (!route) notFound();
   if (!getSupabaseEnv()) {
     return (
       <main className="p-8 text-sm">Thêm cấu hình Supabase vào .env.</main>
@@ -38,6 +45,11 @@ async function Dashboard() {
     listPageTraffic(),
     getMembership(user.id),
   ]);
+  // listPageDrafts() reads through RLS, so a slug missing here is not the user's (or does not exist).
+  if (route.slug && !pages.some((page) => page.site.slug === route.slug))
+    notFound();
+  if (!route.slug && pages.length)
+    redirect(workspaceUrl("home", pages[0].site.slug));
   return (
     // Remount when pages are created, renamed or deleted so local drafts reset.
     <Editor

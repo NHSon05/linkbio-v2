@@ -48,5 +48,5 @@ export async function claimUsername(
     };
   }
 
-  redirect("/");
+  redirect("/dashboard");
 }

@@ -7,6 +7,7 @@ import { MAX_IMAGE_BYTES, sniffImage } from "@/lib/media";
 import { atLeast, getMembership, readDraft } from "@/lib/pages";
 import { pageTag, pathTag } from "@/lib/publishing/published";
 import { createRateLimiter } from "@/lib/rate-limit";
+import { workspaceUrl } from "@/lib/dashboard-url";
 import { draftProblem } from "@/lib/elements/list";
 import { PageConfigV2Schema } from "@/lib/schemas/page-v2";
 import { toV2 } from "@/lib/schemas/to-v2";
@@ -75,7 +76,7 @@ export async function createPage(
     };
   }
 
-  redirect("/?" + new URLSearchParams({ tab: "bio", slug }));
+  redirect(workspaceUrl("bio", slug));
 }
 
 export type SaveDraftResult =
@@ -204,7 +205,7 @@ export async function renamePage(
   // The page's entry covers the old address (now a redirect); the new path may have cached a 404.
   updateTag(pageTag(pageId));
   updateTag(pathTag("/" + slug));
-  redirect("/?" + new URLSearchParams({ tab: "slug", slug }));
+  redirect(workspaceUrl("slug", slug));
 }
 
 /** FE-07: delete one of the company's pages through delete_page() (admin+); versions and redirects go with it. */
@@ -223,7 +224,7 @@ export async function deletePage(pageId: string): Promise<PageActionResult> {
     return { error: "Không xóa được trang. Vui lòng thử lại." };
   }
   updateTag(pageTag(pageId));
-  redirect("/");
+  redirect(workspaceUrl("home"));
 }
 
 export type PublishResult =

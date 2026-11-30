@@ -12,6 +12,7 @@ vi.mock("@/lib/auth", () => ({
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import {
+  APP_CATCH_ALLS,
   APP_PATHS,
   isStrayPublicPath,
   lookupPublicPage,
@@ -99,7 +100,16 @@ describe("isStrayPublicPath (V2-31b)", () => {
     const deep = staticAppPaths().filter((p) =>
       [3, 4].includes(p.split("/").length),
     );
-    expect(deep.sort()).toEqual([...APP_PATHS].sort());
+    expect(deep.sort()).toEqual(
+      [...APP_PATHS, ...Object.keys(APP_CATCH_ALLS)].sort(),
+    );
+  });
+
+  it("maps each catch-all route to its static prefix", () => {
+    for (const [route, prefix] of Object.entries(APP_CATCH_ALLS))
+      expect(route.startsWith(prefix) && route.slice(prefix.length)).toMatch(
+        /^\[\[?\.\.\.\w+\]\]?$/,
+      );
   });
 
   it.each([
@@ -107,7 +117,6 @@ describe("isStrayPublicPath (V2-31b)", () => {
     "/api/foo",
     "/auth/x",
     "/register/x/y",
-    "/dashboard/x",
     "/ab/laptop",
     "/son-hong/-x",
     "/son-hong/Laptop",
@@ -119,6 +128,8 @@ describe("isStrayPublicPath (V2-31b)", () => {
 
   it.each([
     ...APP_PATHS,
+    "/dashboard/x",
+    "/dashboard/x/content",
     "/son-hong",
     "/Son-Hong",
     "/son-hong/laptop",

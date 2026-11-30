@@ -22,6 +22,6 @@ export default function OnboardingPage() {
 
 async function Form() {
   const user = await requireUser();
-  if (await getUsername(user.id)) redirect("/");
+  if (await getUsername(user.id)) redirect("/dashboard");
   return <UsernameForm host={new URL(dashboardOrigin()).host} />;
 }

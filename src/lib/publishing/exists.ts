@@ -33,6 +33,9 @@ export const APP_PATHS = [
   "/register/resend",
 ];
 
+/** Catch-all app routes; their URL prefix is an app path at any depth. exists.test.ts keeps this equal to src/app. */
+export const APP_CATCH_ALLS = { "/dashboard/[[...path]]": "/dashboard/" };
+
 /**
  * A 2–3 segment path that reaches the public catalog routes but cannot be a public page (e.g. /login/x,
  * /son/Laptop). The proxy must answer 404 itself: inside the streamed route, notFound() keeps status 200.
@@ -43,6 +46,9 @@ export function isStrayPublicPath(pathname: string) {
   return (
     (parts.length === 3 || parts.length === 4) &&
     !APP_PATHS.includes(pathname) &&
+    !Object.values(APP_CATCH_ALLS).some((prefix) =>
+      pathname.startsWith(prefix),
+    ) &&
     !pathname.startsWith("/_") &&
     !parts[parts.length - 1].includes(".") &&
     publicPagePath(pathname) === null

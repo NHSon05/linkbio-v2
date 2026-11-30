@@ -58,11 +58,13 @@ async function expectView(page: Page, path: string, heading: string) {
 
 // Same as rename() in redirects.spec.ts.
 async function rename(page: Page, from: string, to: string) {
-  await page.goto(`/?tab=slug&slug=${from}`);
+  await page.goto(`/dashboard/${from}/design`);
   await page.getByLabel("Slug", { exact: true }).fill(to);
   await expect(page.locator("#page-slug-status")).toHaveText("Slug còn trống.");
   await page.getByRole("button", { name: "Đổi slug", exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`slug=${to}`));
+  await expect(page).toHaveURL(
+    (url) => url.pathname === `/dashboard/${to}/design`,
+  );
 }
 
 // V2-30c / V2-31b / V2-31c: categories built in the Products workspace survive save and reload, then serve
@@ -83,7 +85,7 @@ test("catalog categories persist in the editor and serve public routes", async (
     await setProfileName(page, TITLE);
     // The Content page's "Cửa hàng" tab switches without a reload, so the unsaved title stays in the draft.
     await page.getByRole("tab", { name: "Cửa hàng", exact: true }).click();
-    await expect(page).toHaveURL(/tab=products/);
+    await expect(page).toHaveURL(/\/shop$/);
     await expect(
       page.getByRole("tab", { name: "Cửa hàng", exact: true }),
     ).toHaveAttribute("aria-selected", "true");

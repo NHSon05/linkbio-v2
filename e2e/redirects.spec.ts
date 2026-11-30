@@ -22,12 +22,14 @@ async function publishedPage(browser: Browser, user: User, slug: string) {
 }
 
 async function rename(page: Page, from: string, to: string) {
-  await page.goto(`/?tab=slug&slug=${from}`);
+  await page.goto(`/dashboard/${from}/design`);
   const field = page.getByLabel("Slug", { exact: true });
   await field.fill(to);
   await expect(page.locator("#page-slug-status")).toHaveText("Slug còn trống.");
   await page.getByRole("button", { name: "Đổi slug", exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`slug=${to}`));
+  await expect(page).toHaveURL(
+    (url) => url.pathname === `/dashboard/${to}/design`,
+  );
 }
 
 // V2-13c / V2-14c: after renaming a published page, /{old} answers 308 to /{new}.

@@ -1,5 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createUser, save, signUpAndCreatePage } from "./helpers";
+import {
+  createUser,
+  profileName,
+  save,
+  setProfileName,
+  signUpAndCreatePage,
+} from "./helpers";
 
 const HANDLE = "son.e2e";
 const COLLECTION = "Bộ sưu tập E2E";
@@ -122,7 +128,7 @@ test("content page: social quick-add, collections, shop tab", async ({
 
   await test.step("the Shop tab shows the products UI, and its deep link works", async () => {
     await page.getByRole("tab", { name: "Cửa hàng", exact: true }).click();
-    await expect(page).toHaveURL(/tab=products/);
+    await expect(page).toHaveURL(/\/shop$/);
     await expect(page.getByLabel("Đường dẫn sản phẩm")).toBeVisible();
     await page.reload();
     await expect(
@@ -130,6 +136,49 @@ test("content page: social quick-add, collections, shop tab", async ({
     ).toHaveAttribute("aria-selected", "true");
     await expect(page.getByLabel("Đường dẫn sản phẩm")).toBeVisible();
     await page.getByRole("tab", { name: "Liên kết", exact: true }).click();
-    await expect(page).toHaveURL(/tab=bio/);
+    await expect(page).toHaveURL(/\/content$/);
   });
+});
+
+// Dashboard URLs are paths: old /?tab=…&slug=… links redirect, and switching sections keeps unsaved drafts
+// (history.pushState, no remount); Back/Forward and reload keep the section.
+test("dashboard paths: old links redirect and sections keep the draft", async ({
+  page,
+}) => {
+  const owner = await createUser("url");
+  const slug = await signUpAndCreatePage(page, owner);
+
+  await page.goto(`/?tab=bio&slug=${slug}`);
+  await expect(page).toHaveURL(
+    (url) => url.pathname === `/dashboard/${slug}/content`,
+  );
+
+  await setProfileName(page, "Unsaved Title");
+  const unsaved = page.getByText("Có thay đổi chưa lưu");
+  await expect(unsaved).toBeVisible();
+  await page.getByRole("link", { name: "Slug", exact: true }).click();
+  await expect(page).toHaveURL(
+    (url) => url.pathname === `/dashboard/${slug}/design`,
+  );
+  await expect(unsaved).toBeVisible();
+
+  await page.goBack();
+  await expect(page).toHaveURL(
+    (url) => url.pathname === `/dashboard/${slug}/content`,
+  );
+  await expect(profileName(page)).toHaveText("Unsaved Title");
+  await expect(unsaved).toBeVisible();
+  await page.goForward();
+  await expect(page).toHaveURL(
+    (url) => url.pathname === `/dashboard/${slug}/design`,
+  );
+  await expect(unsaved).toBeVisible();
+
+  await page.reload();
+  await expect(page).toHaveURL(
+    (url) => url.pathname === `/dashboard/${slug}/design`,
+  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Thiết kế theo slug" }),
+  ).toBeVisible();
 });

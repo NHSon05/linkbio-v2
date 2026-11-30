@@ -63,7 +63,7 @@ test("owner creates, saves and publishes a page at /{slug}", async ({
   await expect
     .poll(
       async () => {
-        await page.goto(`/?tab=home&slug=${slug}`);
+        await page.goto(`/dashboard/${slug}`);
         return Number(
           await page
             .locator('[data-slot="card"]')
@@ -104,7 +104,7 @@ test("a page name suggests a slug until the user edits it", async ({
 
   await createPage(page);
   await expect(page).toHaveURL(
-    (url) => url.searchParams.get("slug") === custom,
+    (url) => url.pathname === `/dashboard/${custom}/content`,
   );
 });
 

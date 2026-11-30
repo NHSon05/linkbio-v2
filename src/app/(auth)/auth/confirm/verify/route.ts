@@ -16,7 +16,7 @@ export async function POST(request: NextRequest) {
       const supabase = await createSessionClient();
       // Supabase chấp nhận cả mã khôi phục với loại "email"; chỉ dùng loại dành cho đăng ký.
       const { data, error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "signup" });
-      if (!error && data.session) destination = "/";
+      if (!error && data.session) destination = "/dashboard";
     }
   } catch {
     // Giữ thông báo chung cho liên kết lỗi và không ghi mã xác nhận vào nhật ký.

@@ -34,6 +34,7 @@ import {
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { SiteSummary } from "@/lib/schemas/site";
 import { signOut } from "@/app/(auth)/login/actions";
+import { workspaceUrl, type Section } from "@/lib/dashboard-url";
 
 export const sections = [
   { id: "home", title: "Trang chủ", icon: Home, keywords: "home thống kê lượt xem lượt nhấp" },
@@ -46,15 +47,7 @@ export const sections = [
   { id: "slug", title: "Slug", icon: LayoutTemplate, keywords: "template mẫu giao diện thiết kế" },
   { id: "website", title: "Website", icon: Globe2, keywords: "xem trang công khai" },
 ] as const;
-/** "products" = the Content page's "Cửa hàng" tab (its own page before; ?tab=products links keep working). */
-export type Section = (typeof sections)[number]["id"] | "products";
-
-export function workspaceUrl(view: Section, slug?: string) {
-  const params = new URLSearchParams();
-  if (view !== "home") params.set("tab", view);
-  if (slug) params.set("slug", slug);
-  return params.size ? "/?" + params : "/";
-}
+export { workspaceUrl, type Section };
 
 type Props = {
   email: string;

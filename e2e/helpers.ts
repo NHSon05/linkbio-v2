@@ -72,7 +72,7 @@ export async function createPage(page: Page, slug?: string) {
   await expect(slugStatus(page)).toHaveText("Slug còn trống.");
   const created = await field.inputValue();
   await page.getByRole("button", { name: "Tạo trang", exact: true }).click();
-  await expect(page).toHaveURL(/tab=bio/);
+  await expect(page).toHaveURL(/\/dashboard\/[^/]+\/content$/);
   return created;
 }
 

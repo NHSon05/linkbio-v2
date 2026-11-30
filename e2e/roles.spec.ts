@@ -41,7 +41,7 @@ test("viewer sees the company's page read-only", async ({ browser }) => {
   if (moveError) throw moveError;
 
   // Home: the owner's page is listed, but there is no create form.
-  await page.goto("/");
+  await page.goto("/dashboard");
   await expect(page.getByRole("heading", { name: "Tổng quan" })).toBeVisible();
   await expect(
     page.getByText(`/${slug}`, { exact: true }).first(),
@@ -51,7 +51,7 @@ test("viewer sees the company's page read-only", async ({ browser }) => {
   ).toHaveCount(0);
 
   // Bio editor: content is visible but locked, with no save or publish.
-  await page.goto(`/?tab=bio&slug=${slug}`);
+  await page.goto(`/dashboard/${slug}/content`);
   await expect(profileName(page)).toHaveText("Team Page");
   await expect(profileName(page)).toBeDisabled();
   await expect(page.getByText("Bạn chỉ có quyền xem.")).toBeVisible();
@@ -63,7 +63,7 @@ test("viewer sees the company's page read-only", async ({ browser }) => {
   ).toHaveCount(0);
 
   // Settings: no rename or delete.
-  await page.goto(`/?tab=slug&slug=${slug}`);
+  await page.goto(`/dashboard/${slug}/design`);
   await expect(page.getByText("Bạn chỉ có quyền xem.")).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Đổi slug", exact: true }),

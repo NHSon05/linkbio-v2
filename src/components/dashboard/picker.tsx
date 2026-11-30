@@ -2,16 +2,35 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Plus } from "lucide-react";
-import type { AnyLinktree, MySocialPage } from "@/lib/pages";
+import { ArrowRight, ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import type { AnyLinktree, Holder, MySocialPage } from "@/lib/pages";
 import { Panel, StatusPill } from "@/components/dashboard/panel";
 import { Segmented } from "@/components/dashboard/segmented";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  normalizeNiche,
+  resolveNiche,
+  type NicheFields,
+  type NicheStyle,
+} from "@/lib/niche";
+import { cn } from "@/lib/utils";
 import { workspaceUrl } from "./workspace/navigation";
 
-const normalize = (s: string) => s.toLocaleLowerCase("vi").normalize("NFD").replace(/[̀-ͯ]/g, "").replaceAll("đ", "d");
+const normalize = (s: string) =>
+  s
+    .toLocaleLowerCase("vi")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replaceAll("đ", "d");
 
 const date = new Intl.DateTimeFormat("vi-VN", {
   dateStyle: "short",
@@ -25,16 +44,349 @@ const pageStatus = (isLive: boolean | null) => (
 
 export type LinktreeFilter = "any" | "with" | "without";
 
-/** V2-24c: the "Tất cả Linktree" rows matching a search term (already normalized) and the Linktree filter. */
-export function filterAllRows(rows: AnyLinktree[], term: string, filter: LinktreeFilter) {
+/** Select value for "every platform" / "every user"; not a platform_type nor a user id (those are uuids). */
+export const ALL = "__all__";
+/** Holder select value for social pages nobody holds. */
+export const NO_HOLDER = "__none__";
+/** The platform the picker opens on. */
+export const DEFAULT_PLATFORM = "facebook";
+export const PAGE_SIZE = 20;
+
+const PLATFORM_LABELS: Record<string, string> = {
+  facebook: "Facebook",
+  tiktok: "TikTok",
+  instagram: "Instagram",
+  youtube: "YouTube",
+  threads: "Threads",
+  x: "X",
+  twitter: "X (Twitter)",
+  zalo: "Zalo",
+  shopee: "Shopee",
+  linkedin: "LinkedIn",
+  pinterest: "Pinterest",
+  telegram: "Telegram",
+};
+
+const platformKey = (platform: string | null | undefined) =>
+  (platform ?? "").trim().toLowerCase();
+
+/** Display name of a platform_type: known platforms get their brand spelling, anything else is shown as-is. */
+export const platformLabel = (platform: string) =>
+  PLATFORM_LABELS[platformKey(platform)] ?? platform;
+
+/**
+ * The platform filter's options: the distinct platform_type values of the rows (case-insensitive), always with
+ * the default platform so it stays selectable when no row has it. Sorted by label.
+ */
+export function platformOptions(rows: { platform_type: string | null }[]) {
+  const options = new Map<string, string>([
+    [DEFAULT_PLATFORM, platformLabel(DEFAULT_PLATFORM)],
+  ]);
+  for (const row of rows) {
+    const key = platformKey(row.platform_type);
+    if (key && !options.has(key))
+      options.set(key, platformLabel(row.platform_type!.trim()));
+  }
+  return [...options]
+    .map(([value, label]) => ({ value, label }))
+    .sort((a, b) => a.label.localeCompare(b.label, "vi"));
+}
+
+const matchesPlatform = (
+  row: { platform_type: string | null },
+  platform: string,
+) => platform === ALL || platformKey(row.platform_type) === platform;
+
+/** The distinct holders of the rows, sorted by name (Vietnamese collation); unnamed holders last. */
+export function holderOptions(rows: AnyLinktree[]): Holder[] {
+  const byId = new Map<string, Holder>();
+  // Only active users are offered, once the database says who is active; an older RPC without `active` lists all.
+  const knowsActive = rows.some((row) =>
+    row.holders.some((h) => h.active !== undefined),
+  );
+  for (const row of rows)
+    for (const h of row.holders)
+      if ((!knowsActive || h.active === true) && !byId.has(h.user_id))
+        byId.set(h.user_id, h);
+  return [...byId.values()].sort(
+    (a, b) =>
+      Number(!a.fullname) - Number(!b.fullname) ||
+      (a.fullname ?? "").localeCompare(b.fullname ?? "", "vi", {
+        sensitivity: "base",
+      }) ||
+      a.user_id.localeCompare(b.user_id),
+  );
+}
+
+/** The niche filter's options: the distinct niches of the rows with their badge style, sorted by label. */
+export function nicheOptions(rows: Partial<NicheFields>[]): NicheStyle[] {
+  const byValue = new Map<string, NicheStyle>();
+  for (const row of rows) {
+    const style = resolveNiche(row);
+    if (!byValue.has(style.value)) byValue.set(style.value, style);
+  }
+  return [...byValue.values()].sort(
+    (a, b) =>
+      a.label.localeCompare(b.label, "vi", { sensitivity: "base" }) ||
+      a.value.localeCompare(b.value),
+  );
+}
+
+const matchesNiche = (row: Partial<NicheFields>, niche: string) =>
+  niche === ALL || normalizeNiche(row.niche) === niche;
+
+/** Small niche tag (icon + label), colored like EOS-SOFT's niche badges. */
+export function NicheTag({ row }: { row: Partial<NicheFields> }) {
+  const { label, className, icon: Icon } = resolveNiche(row);
+  return (
+    <span
+      title={"Niche: " + label}
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10px] leading-none font-medium whitespace-nowrap",
+        className,
+      )}
+    >
+      <Icon aria-hidden="true" className="size-3" />
+      {label}
+    </span>
+  );
+}
+
+export type MineFilters = {
+  /** ALL or a lower-cased platform_type. */
+  platform?: string;
+  /** ALL or a niche value. */
+  niche?: string;
+};
+
+export type AllFilters = MineFilters & {
+  linktree?: LinktreeFilter;
+  /** ALL, NO_HOLDER or a holder's user_id. */
+  holder?: string;
+};
+
+/** V2-24c: the "Tất cả Linktree" rows matching a search term (already normalized) and the filters. */
+export function filterAllRows(
+  rows: AnyLinktree[],
+  term: string,
+  {
+    linktree = "any",
+    holder = ALL,
+    platform = ALL,
+    niche = ALL,
+  }: AllFilters = {},
+) {
   return rows.filter(
     (row) =>
-      (filter === "any" || (filter === "with") === Boolean(row.page_id)) &&
+      (linktree === "any" || (linktree === "with") === Boolean(row.page_id)) &&
+      (holder === ALL ||
+        (holder === NO_HOLDER
+          ? row.holders.length === 0
+          : row.holders.some((h) => h.user_id === holder))) &&
+      matchesPlatform(row, platform) &&
+      matchesNiche(row, niche) &&
       normalize(
-        [row.fullname, row.platform_type, row.slug, ...row.holders.map((h) => h.fullname)].filter(Boolean).join(" "),
+        [
+          row.fullname,
+          row.platform_type,
+          row.slug,
+          resolveNiche(row).label,
+          ...row.holders.map((h) => h.fullname),
+        ]
+          .filter(Boolean)
+          .join(" "),
       ).includes(term),
   );
 }
+
+/** The "Trang của tôi" rows matching a search term (already normalized), the platform and the niche filters. */
+export function filterMineRows(
+  rows: MySocialPage[],
+  term: string,
+  { platform = ALL, niche = ALL }: MineFilters = {},
+) {
+  return rows.filter(
+    (row) =>
+      matchesPlatform(row, platform) &&
+      matchesNiche(row, niche) &&
+      normalize(
+        [row.fullname, row.platform_type, row.slug, resolveNiche(row).label]
+          .filter(Boolean)
+          .join(" "),
+      ).includes(term),
+  );
+}
+
+/** Client-side pagination: the requested page clamped to 1..pages, and its slice of the rows. */
+export function paginate<T>(rows: T[], page: number, size = PAGE_SIZE) {
+  const pages = Math.max(1, Math.ceil(rows.length / size));
+  const current = Math.min(Math.max(1, Math.trunc(page) || 1), pages);
+  return {
+    page: current,
+    pages,
+    total: rows.length,
+    items: rows.slice((current - 1) * size, current * size),
+  };
+}
+
+/** An avatar URL safe to put in <img src>: absolute http(s) only, anything else (javascript:, data:, relative) is null. */
+export function safeAvatarUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" || parsed.protocol === "http:"
+      ? parsed.href
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** One or two letters for an avatar fallback: the first letters of the first and last words. */
+export function initials(name: string | null | undefined) {
+  const words = (name ?? "").trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return "?";
+  const first = (w: string) => Array.from(w)[0] ?? "";
+  return (
+    first(words[0]) + (words.length > 1 ? first(words[words.length - 1]) : "")
+  ).toLocaleUpperCase("vi");
+}
+
+/** A holder's avatar (external, e.g. Google): initials in a circle when there is no usable URL or it fails to load. */
+export function HolderAvatar({
+  name,
+  url,
+}: {
+  name: string;
+  url: string | null;
+}) {
+  const [failed, setFailed] = useState(false);
+  const src = safeAvatarUrl(url);
+  if (!src || failed) {
+    return (
+      <span
+        aria-hidden="true"
+        className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-[9px] font-semibold text-muted-foreground"
+      >
+        {initials(name)}
+      </span>
+    );
+  }
+  return (
+    /* eslint-disable-next-line @next/next/no-img-element -- Ảnh đại diện từ nhà cung cấp đăng nhập (Google). */
+    <img
+      src={src}
+      alt=""
+      width={20}
+      height={20}
+      loading="lazy"
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      className="size-5 shrink-0 rounded-full object-cover"
+    />
+  );
+}
+
+function Pager({
+  label,
+  page,
+  pages,
+  total,
+  onPage,
+}: {
+  label: string;
+  page: number;
+  pages: number;
+  total: number;
+  onPage: (page: number) => void;
+}) {
+  if (!total) return null;
+  return (
+    <nav
+      aria-label={label}
+      className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground"
+    >
+      <span>{total} kết quả</span>
+      {pages > 1 && (
+        <div className="flex items-center gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => onPage(page - 1)}
+            disabled={page <= 1}
+            aria-label="Trang trước"
+          >
+            <ChevronLeft />
+            Trước
+          </Button>
+          <span aria-live="polite" className="min-w-20 text-center">
+            Trang {page} / {pages}
+          </span>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => onPage(page + 1)}
+            disabled={page >= pages}
+            aria-label="Trang sau"
+          >
+            Sau
+            <ChevronRight />
+          </Button>
+        </div>
+      )}
+    </nav>
+  );
+}
+
+function EmptyRow({
+  platformHint,
+  platform,
+}: {
+  platformHint: boolean;
+  platform: string;
+}) {
+  return (
+    <li className="p-3 text-sm">
+      {platformHint ? (
+        <>
+          Không có trang {platformLabel(platform)} phù hợp.{" "}
+          <span className="text-muted-foreground">
+            Đổi bộ lọc nền tảng (chọn “Tất cả nền tảng” hoặc nền tảng khác) để
+            xem các trang còn lại.
+          </span>
+        </>
+      ) : (
+        "Không tìm thấy trang phù hợp."
+      )}
+    </li>
+  );
+}
+
+const CreateOrOpen = ({
+  pageId,
+  socialPageId,
+}: {
+  pageId: string | null;
+  socialPageId: string;
+}) =>
+  pageId ? (
+    <Button asChild variant="secondary">
+      <Link href={workspaceUrl("home", pageId)} prefetch={false}>
+        Mở trình chỉnh sửa
+        <ArrowRight />
+      </Link>
+    </Button>
+  ) : (
+    <Button asChild>
+      <Link
+        href={"/?" + new URLSearchParams({ social: socialPageId })}
+        prefetch={false}
+      >
+        <Plus />
+        Tạo Linktree
+      </Link>
+    </Button>
+  );
 
 /**
  * V2-24c: the dashboard home. Holders pick one of the social pages they hold: its Linktree opens in the editor,
@@ -42,14 +394,62 @@ export function filterAllRows(rows: AnyLinktree[], term: string, filter: Linktre
  * social page from linktree_all_linktrees() (filled only for them), with or without a Linktree. Lists only; every
  * action, including creating a Linktree for a hidden social page, is checked by the server and the database.
  */
-export function SocialPagePicker({ mine, all }: { mine: MySocialPage[]; all: AnyLinktree[] }) {
-  const [tab, setTab] = useState<"mine" | "all">(mine.length || !all.length ? "mine" : "all");
+export function SocialPagePicker({
+  mine,
+  all,
+}: {
+  mine: MySocialPage[];
+  all: AnyLinktree[];
+}) {
+  const [tab, setTab] = useState<"mine" | "all">(
+    mine.length || !all.length ? "mine" : "all",
+  );
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<LinktreeFilter>("any");
+  const [holder, setHolder] = useState<string>(ALL);
+  const [platform, setPlatform] = useState<string>(DEFAULT_PLATFORM);
+  const [niche, setNiche] = useState<string>(ALL);
+  const [page, setPage] = useState(1);
+  // Any change to what is listed starts again at page 1.
+  const reset =
+    <T,>(set: (value: T) => void) =>
+    (value: T) => {
+      set(value);
+      setPage(1);
+    };
+
   const term = normalize(query.trim());
-  const match = (...parts: (string | null | undefined)[]) => normalize(parts.filter(Boolean).join(" ")).includes(term);
-  const mineRows = mine.filter((row) => match(row.fullname, row.platform_type, row.slug));
-  const allRows = filterAllRows(all, term, filter);
+  const mineRows = filterMineRows(mine, term, { platform, niche });
+  const allFilters = { linktree: filter, holder, niche };
+  const allRows = filterAllRows(all, term, { ...allFilters, platform });
+  // The platform filter alone hides every match: say so instead of "nothing found".
+  const platformHint =
+    platform !== ALL &&
+    (tab === "mine"
+      ? !mineRows.length && filterMineRows(mine, term, { niche }).length > 0
+      : !allRows.length && filterAllRows(all, term, allFilters).length > 0);
+  const platforms = platformOptions([...mine, ...all]);
+  const holders = holderOptions(all);
+  const niches = nicheOptions([...mine, ...all]);
+  const selectedNiche = niches.find((n) => n.value === niche);
+  const holderName = (h: Holder) => h.fullname || "Chưa đặt tên";
+  const minePage = paginate(mineRows, page);
+  const allPage = paginate(allRows, page);
+  const current = tab === "mine" ? minePage : allPage;
+  const platformLabelText =
+    platform === ALL ? "Tất cả nền tảng" : platformLabel(platform);
+  const holderLabel =
+    holder === ALL
+      ? "Tất cả người dùng"
+      : holder === NO_HOLDER
+        ? "Chưa có người giữ"
+        : holderName(
+            holders.find((h) => h.user_id === holder) ?? {
+              user_id: holder,
+              fullname: null,
+              avatar_url: null,
+            },
+          );
 
   return (
     <div className="grid max-w-5xl gap-5">
@@ -64,7 +464,7 @@ export function SocialPagePicker({ mine, all }: { mine: MySocialPage[]; all: Any
           <Segmented
             aria-label="Danh sách"
             value={tab}
-            onValueChange={setTab}
+            onValueChange={reset(setTab)}
             options={[
               { value: "mine", label: "Trang của tôi" },
               { value: "all", label: "Tất cả Linktree" },
@@ -72,7 +472,7 @@ export function SocialPagePicker({ mine, all }: { mine: MySocialPage[]; all: Any
           />
         )}
       </div>
-      {(mine.length > 5 || all.length > 5 || tab === "all") && (
+      {(mine.length > 0 || all.length > 0) && (
         <div className="flex flex-wrap items-center gap-3">
           {(mine.length > 5 || all.length > 5) && (
             <Input
@@ -80,15 +480,66 @@ export function SocialPagePicker({ mine, all }: { mine: MySocialPage[]; all: Any
               aria-label="Lọc theo tên, nền tảng hoặc slug"
               placeholder="Lọc theo tên, nền tảng hoặc slug…"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => reset(setQuery)(e.target.value)}
               className="max-w-sm"
             />
+          )}
+          <Select value={platform} onValueChange={reset(setPlatform)}>
+            <SelectTrigger aria-label="Lọc theo nền tảng" className="min-w-40">
+              <SelectValue>{platformLabelText}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Tất cả nền tảng</SelectItem>
+              {platforms.map((p) => (
+                <SelectItem key={p.value} value={p.value}>
+                  {p.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={niche} onValueChange={reset(setNiche)}>
+            <SelectTrigger aria-label="Lọc theo niche" className="min-w-36">
+              <SelectValue>
+                {niche === ALL
+                  ? "Tất cả niche"
+                  : (selectedNiche?.label ?? niche)}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Tất cả niche</SelectItem>
+              {niches.map(({ value, label, icon: Icon }) => (
+                <SelectItem key={value} value={value}>
+                  <Icon aria-hidden="true" />
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {tab === "all" && (
+            <Select value={holder} onValueChange={reset(setHolder)}>
+              <SelectTrigger
+                aria-label="Lọc theo người giữ"
+                className="min-w-44"
+              >
+                <SelectValue>{holderLabel}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>Tất cả người dùng</SelectItem>
+                <SelectItem value={NO_HOLDER}>Chưa có người giữ</SelectItem>
+                {holders.map((h) => (
+                  <SelectItem key={h.user_id} value={h.user_id}>
+                    <HolderAvatar name={holderName(h)} url={h.avatar_url} />
+                    {holderName(h)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           )}
           {tab === "all" && (
             <Segmented
               aria-label="Lọc theo Linktree"
               value={filter}
-              onValueChange={setFilter}
+              onValueChange={reset(setFilter)}
               options={[
                 { value: "any", label: "Tất cả" },
                 { value: "with", label: "Có Linktree" },
@@ -106,52 +557,57 @@ export function SocialPagePicker({ mine, all }: { mine: MySocialPage[]; all: Any
           />
         ) : (
           <ul className="grid gap-2.5" aria-label="Trang mạng xã hội của bạn">
-            {mineRows.map((row) => (
+            {minePage.items.map((row) => (
               <li
                 key={row.social_page_id}
                 className="flex flex-wrap items-center gap-3 rounded-lg border bg-card px-4 py-3"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="truncate font-medium">{row.fullname || "Trang chưa đặt tên"}</span>
-                    {row.platform_type && <Badge variant="secondary">{row.platform_type}</Badge>}
+                    <span className="truncate font-medium">
+                      {row.fullname || "Trang chưa đặt tên"}
+                    </span>
+                    <NicheTag row={row} />
+                    {row.platform_type && (
+                      <Badge variant="secondary">
+                        {platformLabel(row.platform_type)}
+                      </Badge>
+                    )}
                   </div>
                   <p className="mt-1 text-sm text-muted-foreground">
                     {row.page_id ? "/" + row.slug : "Chưa có Linktree"}
                   </p>
                 </div>
                 {row.page_id && pageStatus(row.is_live)}
-                {row.page_id ? (
-                  <Button asChild variant="secondary">
-                    <Link href={workspaceUrl("home", row.page_id)} prefetch={false}>
-                      Mở trình chỉnh sửa
-                      <ArrowRight />
-                    </Link>
-                  </Button>
-                ) : (
-                  <Button asChild>
-                    <Link href={"/?" + new URLSearchParams({ social: row.social_page_id })} prefetch={false}>
-                      <Plus />
-                      Tạo Linktree
-                    </Link>
-                  </Button>
-                )}
+                <CreateOrOpen
+                  pageId={row.page_id}
+                  socialPageId={row.social_page_id}
+                />
               </li>
             ))}
-            {!mineRows.length && <li className="p-3 text-sm">Không tìm thấy trang phù hợp.</li>}
+            {!mineRows.length && (
+              <EmptyRow platformHint={platformHint} platform={platform} />
+            )}
           </ul>
         )
       ) : (
         <ul className="grid gap-2.5" aria-label="Tất cả Linktree">
-          {allRows.map((row) => (
+          {allPage.items.map((row) => (
             <li
               key={row.social_page_id}
               className="flex flex-wrap items-center gap-3 rounded-lg border bg-card px-4 py-3"
             >
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="truncate font-medium">{row.fullname || "Trang chưa đặt tên"}</span>
-                  {row.platform_type && <Badge variant="secondary">{row.platform_type}</Badge>}
+                  <span className="truncate font-medium">
+                    {row.fullname || "Trang chưa đặt tên"}
+                  </span>
+                  <NicheTag row={row} />
+                  {row.platform_type && (
+                    <Badge variant="secondary">
+                      {platformLabel(row.platform_type)}
+                    </Badge>
+                  )}
                   {row.social_page_status !== "active" && (
                     <Badge
                       variant="destructive"
@@ -165,32 +621,68 @@ export function SocialPagePicker({ mine, all }: { mine: MySocialPage[]; all: Any
                     </Badge>
                   )}
                 </div>
-                <p className="mt-1 truncate text-sm text-muted-foreground">
-                  {row.page_id ? "/" + row.slug : "Chưa có Linktree"} · Người giữ:{" "}
-                  {row.holders.length ? row.holders.map((h) => h.fullname || "Chưa đặt tên").join(", ") : "không có"}
-                  {row.updated_at && " · Cập nhật " + date.format(new Date(row.updated_at))}
-                </p>
+                <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-muted-foreground">
+                  <span>
+                    {row.page_id ? "/" + row.slug : "Chưa có Linktree"}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span>Người giữ:</span>
+                  {row.holders.length ? (
+                    row.holders.map((h, i) => (
+                      <span
+                        key={h.user_id}
+                        className={cn(
+                          "inline-flex items-center gap-1",
+                          h.active === false && "opacity-60",
+                        )}
+                        title={
+                          h.active === false
+                            ? "Người dùng không hoạt động"
+                            : undefined
+                        }
+                      >
+                        <HolderAvatar name={holderName(h)} url={h.avatar_url} />
+                        {holderName(h)}
+                        {i < row.holders.length - 1 && ","}
+                      </span>
+                    ))
+                  ) : (
+                    <span>không có</span>
+                  )}
+                  {row.updated_at && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        Cập nhật {date.format(new Date(row.updated_at))}
+                      </span>
+                    </>
+                  )}
+                </div>
               </div>
               {row.page_id && pageStatus(row.is_live)}
-              {row.page_id ? (
-                <Button asChild variant="secondary">
-                  <Link href={workspaceUrl("home", row.page_id)} prefetch={false}>
-                    Mở trình chỉnh sửa
-                    <ArrowRight />
-                  </Link>
-                </Button>
-              ) : (
-                <Button asChild>
-                  <Link href={"/?" + new URLSearchParams({ social: row.social_page_id })} prefetch={false}>
-                    <Plus />
-                    Tạo Linktree
-                  </Link>
-                </Button>
-              )}
+              <CreateOrOpen
+                pageId={row.page_id}
+                socialPageId={row.social_page_id}
+              />
             </li>
           ))}
-          {!allRows.length && <li className="p-3 text-sm">Không tìm thấy trang phù hợp.</li>}
+          {!allRows.length && (
+            <EmptyRow platformHint={platformHint} platform={platform} />
+          )}
         </ul>
+      )}
+      {(tab === "all" || mine.length > 0) && (
+        <Pager
+          label={
+            tab === "mine"
+              ? "Phân trang: Trang của tôi"
+              : "Phân trang: Tất cả Linktree"
+          }
+          page={current.page}
+          pages={current.pages}
+          total={current.total}
+          onPage={setPage}
+        />
       )}
     </div>
   );

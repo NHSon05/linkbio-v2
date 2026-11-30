@@ -26,6 +26,7 @@ import {
   brokenDraft,
   getPageTraffic,
   listAllLinktrees,
+  listMySocialPages,
   loadPageDraft,
   resolveSocialPage,
 } from "./pages";
@@ -147,7 +148,16 @@ describe("listAllLinktrees", () => {
     fullname: "Shop",
     platform_type: "tiktok",
     social_page_status: "active",
-    holders: [{ user_id: "u1", fullname: "An" }],
+    holders: [
+      {
+        user_id: "u1",
+        fullname: "An",
+        avatar_url: "https://lh3.googleusercontent.com/a/an",
+      },
+    ],
+    niche: "Traffic",
+    niche_label: "Giao thông",
+    niche_color: "orange",
   };
   const withoutPage = {
     page_id: null,
@@ -161,6 +171,11 @@ describe("listAllLinktrees", () => {
     social_page_status: "active",
     holders: null,
   };
+  const unknownNiche = {
+    niche: "Unknown",
+    niche_label: null,
+    niche_color: null,
+  };
   const rpcRows = (all: unknown[]) =>
     rpc.mockImplementation(async (name: string) => ({
       data: name === "linktree_all_linktrees" ? all : [],
@@ -171,7 +186,69 @@ describe("listAllLinktrees", () => {
     rpcRows([withPage, withoutPage]);
     expect(await listAllLinktrees()).toEqual([
       withPage,
-      { ...withoutPage, is_live: false, holders: [] },
+      { ...withoutPage, is_live: false, holders: [], ...unknownNiche },
+    ]);
+  });
+
+  it("parses holders defensively: avatar_url missing or not a string is null, malformed entries are dropped", async () => {
+    rpcRows([
+      {
+        ...withPage,
+        holders: [
+          { user_id: "u1", fullname: "An", active: true },
+          { user_id: "u2", fullname: null, avatar_url: 42, active: "yes" },
+          { user_id: "u3", fullname: "Chi", avatar_url: "  " },
+          {
+            user_id: "u4",
+            fullname: 7,
+            avatar_url: "https://lh3.googleusercontent.com/a/d",
+          },
+          { fullname: "no id" },
+          null,
+          "u5",
+        ],
+      },
+    ]);
+    expect((await listAllLinktrees())[0].holders).toEqual([
+      { user_id: "u1", fullname: "An", avatar_url: null, active: true },
+      { user_id: "u2", fullname: null, avatar_url: null },
+      { user_id: "u3", fullname: "Chi", avatar_url: null },
+      {
+        user_id: "u4",
+        fullname: null,
+        avatar_url: "https://lh3.googleusercontent.com/a/d",
+      },
+    ]);
+  });
+
+  it("reads niche fields defensively on both lists (older database: Unknown)", async () => {
+    rpc.mockImplementation(async (name: string) => ({
+      data:
+        name === "linktree_all_linktrees"
+          ? [{ ...withPage, niche: "", niche_label: 5, niche_color: null }]
+          : [
+              {
+                social_page_id: SOCIAL,
+                fullname: "Fanpage",
+                platform_type: "facebook",
+                niche: "Pet",
+                niche_color: "cyan",
+              },
+            ],
+      error: null,
+    }));
+    expect(await listAllLinktrees()).toEqual([
+      { ...withPage, ...unknownNiche },
+    ]);
+    expect(await listMySocialPages()).toEqual([
+      {
+        social_page_id: SOCIAL,
+        fullname: "Fanpage",
+        platform_type: "facebook",
+        niche: "Pet",
+        niche_label: null,
+        niche_color: "cyan",
+      },
     ]);
   });
 

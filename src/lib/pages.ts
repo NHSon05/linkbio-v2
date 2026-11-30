@@ -3,6 +3,7 @@ import { createSessionClient } from "@/lib/auth";
 import { fillDays, vietnamToday, type TrafficDay } from "@/lib/analytics";
 import type { StyleId } from "@/lib/schemas/page-v2";
 import { pageViewFromConfig, type PageView } from "@/lib/schemas/to-v2";
+import { parseNiche, type NicheFields } from "@/lib/niche";
 
 /** A page with its current draft as a v2 config (V2-57, v1 converted on read), and the live version visitors see. */
 export type PageDraft = {
@@ -29,7 +30,7 @@ export type MySocialPage = {
   slug: string | null;
   status: string | null;
   is_live: boolean | null;
-};
+} & NicheFields;
 
 /**
  * V2-24c: a row of linktree_all_linktrees(): every social page for elevated users (admin/automation), 0 rows for
@@ -46,15 +47,54 @@ export type AnyLinktree = {
   platform_type: string | null;
   /** Not 'active' = hidden from the public (404); elevated users keep access. */
   social_page_status: string | null;
-  holders: { user_id: string; fullname: string | null }[];
+  holders: Holder[];
+} & NicheFields;
+
+/**
+ * V2-24c: a holder of a social page; avatar_url is null when the account has none (or it is not a string).
+ * active: whether the holder is an active app user; absent when the database does not return it (older RPC).
+ */
+export type Holder = {
+  user_id: string;
+  fullname: string | null;
+  avatar_url: string | null;
+  active?: boolean;
 };
+
+/** The holders array of a linktree_all_linktrees() row, parsed defensively: malformed entries are dropped. */
+export function parseHolders(value: unknown): Holder[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((h) => {
+    if (!h || typeof h !== "object") return [];
+    const { user_id, fullname, avatar_url, active } = h as Record<
+      string,
+      unknown
+    >;
+    if (typeof user_id !== "string" || !user_id) return [];
+    return [
+      {
+        user_id,
+        fullname: typeof fullname === "string" ? fullname : null,
+        avatar_url:
+          typeof avatar_url === "string" && avatar_url.trim()
+            ? avatar_url.trim()
+            : null,
+        ...(typeof active === "boolean" ? { active } : {}),
+      },
+    ];
+  });
+}
 
 /** V2-24c: the picker's rows for a holder. Throws on a database error. */
 export async function listMySocialPages(): Promise<MySocialPage[]> {
   const supabase = await createSessionClient();
   const { data, error } = await supabase.rpc("linktree_my_social_pages");
   if (error) throw new Error("Không đọc được danh sách trang mạng xã hội.");
-  return (data ?? []) as MySocialPage[];
+  // niche fields: an older database without them reads as Unknown.
+  return ((data ?? []) as MySocialPage[]).map((row) => ({
+    ...row,
+    ...parseNiche(row),
+  }));
 }
 
 /**
@@ -74,7 +114,8 @@ export async function listAllLinktrees(): Promise<AnyLinktree[]> {
       status: hasPage ? (row.status ?? null) : null,
       updated_at: hasPage ? (row.updated_at ?? null) : null,
       is_live: hasPage && row.is_live === true,
-      holders: Array.isArray(row.holders) ? row.holders : [],
+      holders: parseHolders(row.holders),
+      ...parseNiche(row),
     };
   });
 }

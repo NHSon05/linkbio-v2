@@ -16,6 +16,7 @@ import {
 const TITLE = "Catalog Shop";
 const PRODUCT = "MacBook Air M4";
 const PRODUCT_URL = "https://example.com/macbook-air-m4";
+const PRODUCT_IMAGE = "https://example.com/macbook-air-m4.jpg";
 
 /** Adds a category, or a subcategory of `parent`, and checks the slug pre-filled from the name. */
 async function addCategory(
@@ -92,10 +93,26 @@ test("catalog categories persist in the editor and serve public routes", async (
     await addCategory(page, "Laptop", `${root}/laptop`);
     await addCategory(page, "MacBook", `${root}/laptop/macbook`, "Laptop");
 
-    await page.getByLabel("Đường dẫn sản phẩm").fill(PRODUCT_URL);
-    await page
-      .getByRole("button", { name: "Thêm sản phẩm", exact: true })
-      .click();
+    let lookups = 0;
+    await page.route("**/api/v1/products/metadata", async (route) => {
+      lookups++;
+      expect(route.request().postDataJSON()).toEqual({ url: PRODUCT_URL });
+      await route.fulfill({
+        json: { data: { title: PRODUCT, image: PRODUCT_IMAGE } },
+      });
+    });
+    await page.getByLabel("Đường dẫn sản phẩm").evaluate((input, url) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData("text/plain", url);
+      input.dispatchEvent(
+        new ClipboardEvent("paste", {
+          clipboardData,
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+        }),
+      );
+    }, PRODUCT_URL);
     const add = page.getByRole("dialog", {
       name: "Thêm sản phẩm",
       exact: true,
@@ -103,7 +120,32 @@ test("catalog categories persist in the editor and serve public routes", async (
     await expect(
       add.getByLabel("Liên kết sản phẩm", { exact: true }),
     ).toHaveValue(PRODUCT_URL);
-    await add.getByLabel("Tên sản phẩm", { exact: true }).fill(PRODUCT);
+    await expect(add.getByLabel("Tên sản phẩm", { exact: true })).toHaveValue(
+      PRODUCT,
+    );
+    await expect(add.getByLabel("Ảnh sản phẩm", { exact: true })).toHaveValue(
+      PRODUCT_IMAGE,
+    );
+    await add.getByRole("button", { name: "Hủy", exact: true }).click();
+    await expect(add).toBeHidden();
+
+    // Typing the URL into an empty dialog should also fill the title and image.
+    await page.getByLabel("Đường dẫn sản phẩm").clear();
+    await page
+      .getByRole("button", { name: "Thêm sản phẩm", exact: true })
+      .click();
+    const productUrl = add.getByLabel("Liên kết sản phẩm", { exact: true });
+    await productUrl.fill(PRODUCT_URL);
+    await productUrl.press("Tab");
+    await expect(add.getByLabel("Tên sản phẩm", { exact: true })).toHaveValue(
+      PRODUCT,
+    );
+    await expect(add.getByLabel("Ảnh sản phẩm", { exact: true })).toHaveValue(
+      PRODUCT_IMAGE,
+    );
+    await expect(add.locator("img")).toHaveAttribute("src", PRODUCT_IMAGE);
+    expect(lookups).toBe(2);
+
     await add
       .getByRole("group", { name: "Danh mục" })
       .getByRole("checkbox", { name: "Laptop / MacBook", exact: true })
@@ -137,6 +179,9 @@ test("catalog categories persist in the editor and serve public routes", async (
       exact: true,
     });
     const checks = edit.getByRole("group", { name: "Danh mục" });
+    await expect(edit.getByLabel("Ảnh sản phẩm", { exact: true })).toHaveValue(
+      PRODUCT_IMAGE,
+    );
     await expect(
       checks.getByRole("checkbox", { name: "Laptop / MacBook", exact: true }),
     ).toBeChecked();

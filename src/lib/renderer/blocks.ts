@@ -130,6 +130,8 @@ export function blockLabel(block: Block) {
 export function safeUrl(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const url = value.trim();
+  // Browsers strip tabs/newlines inside URLs, so "/\t/x" would become "//x" (another site).
+  if (/[\u0000-\u001F\u007F]/.test(url)) return undefined;
   // "//x" and "/\\x" are other sites in browsers, not same-site paths.
   if (/^\/(?![/\\])/.test(url)) return url;
   try {
@@ -140,6 +142,21 @@ export function safeUrl(value: unknown): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** One plain email address: no quotes, comments, spaces, "%" escapes, CR/LF or "?" (so no mailto headers such as bcc). */
+export const EMAIL =
+  /^[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63})*\.[A-Za-z]{2,24}$/;
+
+/**
+ * `mailto:{address}` with exactly one EMAIL address, else undefined. Only for the email social link (the schema and
+ * SocialList check the type); every other link goes through safeUrl, which rejects mailto:.
+ */
+export function safeMailto(value: unknown): string | undefined {
+  if (typeof value !== "string" || !value.startsWith("mailto:"))
+    return undefined;
+  const address = value.slice(7);
+  return address.length <= 254 && EMAIL.test(address) ? value : undefined;
 }
 
 /** YouTube/TikTok page URL → embed URL. Other hosts are never embedded. */

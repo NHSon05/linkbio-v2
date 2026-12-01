@@ -1,111 +1,325 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { ArrowUpRight, Link2, Plus, Trash2 } from "lucide-react";
-import type { Site } from "@/lib/schemas/site";
-import { Panel } from "@/components/dashboard/panel";
+import { ArrowLeft, Plus } from "lucide-react";
+import { addElement } from "@/lib/elements/list";
+import {
+  PLATFORMS,
+  platformOf,
+  socialInput,
+  socialUrl,
+  type Platform,
+} from "@/lib/elements/socials";
+import { SocialIcon } from "@/lib/renderer/social-icons";
+import type { PageView } from "@/lib/schemas/to-v2";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 import type { UpdateDraft } from "./products";
 
-const networks = {
-  instagram: "Instagram",
-  tiktok: "TikTok",
-  facebook: "Facebook",
-  youtube: "YouTube",
-  twitter: "X",
-  zalo: "Zalo",
-  spotify: "Spotify",
-  website: "Website",
-};
-export function SocialLinks({ site, update, locked }: { site: Site; update: UpdateDraft; locked: boolean }) {
-  const [network, setNetwork] = useState("instagram");
-  const [url, setUrl] = useState("");
-  const [error, setError] = useState("");
-  function add(e: FormEvent) {
-    e.preventDefault();
-    if (locked) return;
-    try {
-      const link = new URL(url.trim());
-      if (!["https:", "http:"].includes(link.protocol)) throw new Error();
-      update((d) => {
-        d.profile.socials.push({ type: network, url: link.href });
-      });
-      setUrl("");
-      setError("");
-    } catch {
-      setError("Nhập liên kết HTTP hoặc HTTPS hợp lệ.");
-    }
-  }
+const MAX_SOCIALS = 20;
+
+/** Dialog step: the platform list, or the form for one platform (`index` = the stored entry being edited). */
+type Step =
+  { step: "list" } | { step: "form"; platform: Platform; index?: number };
+
+/**
+ * Linktree-style social quick-add: one icon per supported platform (a "+" badge until it is added) and a "+" that
+ * lists them all. Clicking an icon opens the platform's form: a username, phone or address, not a URL. The app
+ * builds the URL (socials.ts). Socials stay in `profile.socials`.
+ */
+export function SocialQuickAdd({
+  draft,
+  update,
+  locked,
+}: {
+  draft: PageView;
+  update: UpdateDraft;
+  locked: boolean;
+}) {
+  const socials = draft.profile.socials;
+  const [open, setOpen] = useState<Step | null>(null);
+  const indexOf = (type: string) => socials.findIndex((s) => s.type === type);
+  const known = new Set(PLATFORMS.map((p) => p.type));
+  // Stored entries of types the row doesn't list (older pages): shown after it, to edit or remove.
+  const others = socials
+    .map((s, index) => ({ ...s, index }))
+    .filter((s) => !known.has(s.type));
+  const formFor = (platform: Platform): Step => {
+    const i = indexOf(platform.type);
+    return { step: "form", platform, index: i < 0 ? undefined : i };
+  };
+
   return (
-    <Panel title="Liên kết mạng xã hội" hint="Các liên kết xuất hiện dưới tên của bạn trên trang bio.">
-      <ul className="divide-y">
-        {site.profile.socials.map((s, i) => (
-          <li key={i} className="flex min-w-0 items-center gap-2 py-2">
-            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent">
-              <Link2 size={16} />
-            </span>
-            <a href={s.url} target="_blank" rel="noreferrer" className="min-w-0 flex-1">
-              <span className="flex items-center gap-1 font-semibold">
-                {networks[s.type as keyof typeof networks] ?? s.type}
-                <ArrowUpRight size={12} />
-              </span>
-              <span className="block truncate text-xs text-muted-foreground">{s.url}</span>
-            </a>
-            {!locked && (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={"Xóa liên kết " + s.type}
-                onClick={() =>
-                  update((d) => {
-                    d.profile.socials.splice(i, 1);
-                  })
-                }
-              >
-                <Trash2 />
-              </Button>
-            )}
+    <div className="flex flex-wrap items-center gap-1">
+      <ul
+        aria-label="Mạng xã hội"
+        className="flex flex-wrap items-center gap-1"
+      >
+        {PLATFORMS.map((p) => {
+          const added = indexOf(p.type) >= 0;
+          return (
+            <li key={p.type}>
+              <IconButton
+                type={p.type}
+                added={added}
+                label={`${added ? "Sửa" : "Thêm"} ${p.name}`}
+                disabled={locked}
+                onClick={() => setOpen(formFor(p))}
+              />
+            </li>
+          );
+        })}
+        {others.map((s) => (
+          <li key={s.index}>
+            <IconButton
+              type={s.type}
+              added
+              label={`Sửa ${s.type}`}
+              disabled={locked}
+              onClick={() =>
+                setOpen({
+                  step: "form",
+                  platform: platformOf(s.type),
+                  index: s.index,
+                })
+              }
+            />
           </li>
         ))}
       </ul>
-      {!locked && (
-        <form onSubmit={add} className="mt-3 grid gap-2 border-t pt-4">
-          <Select value={network} onValueChange={setNetwork}>
-            <SelectTrigger aria-label="Mạng xã hội">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {Object.entries(networks).map(([key, name]) => (
-                <SelectItem key={key} value={key}>
-                  {name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <div className="flex gap-2">
-            <Input
-              className="min-w-0"
-              type="url"
-              aria-label="Đường dẫn mạng xã hội"
-              placeholder="https://…"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              required
+      <Button
+        variant="secondary"
+        size="icon-sm"
+        aria-label="Thêm biểu tượng mạng xã hội"
+        disabled={locked}
+        onClick={() => setOpen({ step: "list" })}
+      >
+        <Plus />
+      </Button>
+      <Dialog open={!!open} onOpenChange={(next) => !next && setOpen(null)}>
+        <DialogContent className="sm:max-w-md">
+          {open?.step === "form" ? (
+            <SocialForm
+              key={open.platform.type + (open.index ?? "")}
+              platform={open.platform}
+              current={
+                open.index === undefined ? undefined : socials[open.index]?.url
+              }
+              full={socials.length >= MAX_SOCIALS}
+              onBack={() => setOpen({ step: "list" })}
+              onSave={(url) => {
+                const { index, platform } = open;
+                update((d) => {
+                  if (index === undefined) {
+                    d.profile.socials.push({ type: platform.type, url });
+                    // A page without the social-links element would not show the icon: add it after the profile.
+                    if (!d.elements.some((e) => e.type === "social-links")) {
+                      const at = d.elements.findIndex(
+                        (e) => e.type === "profile",
+                      );
+                      d.elements = addElement(
+                        d.elements,
+                        "social-links",
+                        at + 1,
+                      ).list;
+                    }
+                  } else d.profile.socials[index].url = url;
+                });
+                setOpen(null);
+              }}
+              onRemove={
+                open.index === undefined
+                  ? undefined
+                  : () => {
+                      const { index } = open;
+                      update((d) => {
+                        d.profile.socials.splice(index!, 1);
+                      });
+                      setOpen(null);
+                    }
+              }
             />
-            <Button type="submit" variant="outline">
-              <Plus />
-              Thêm liên kết
-            </Button>
-          </div>
-          {error && (
-            <p role="alert" className="text-destructive">
-              {error}
-            </p>
+          ) : (
+            <>
+              <DialogHeader>
+                <DialogTitle>Thêm biểu tượng mạng xã hội</DialogTitle>
+                <DialogDescription>
+                  Biểu tượng hiện dưới tên của bạn trên trang bio.
+                </DialogDescription>
+              </DialogHeader>
+              <ul className="grid gap-1">
+                {PLATFORMS.map((p) => {
+                  const added = indexOf(p.type) >= 0;
+                  return (
+                    <li key={p.type}>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        onClick={() => setOpen(formFor(p))}
+                        className="h-auto w-full justify-start gap-3 rounded-lg p-2.5 text-left font-normal"
+                      >
+                        <SocialIcon type={p.type} className="size-5" />
+                        <span className="text-sm font-medium">{p.name}</span>
+                        <span className="ml-auto text-xs text-muted-foreground">
+                          {added ? "Đã thêm" : ""}
+                        </span>
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
           )}
-        </form>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function IconButton({
+  type,
+  added,
+  label,
+  disabled,
+  onClick,
+}: {
+  type: string;
+  added: boolean;
+  label: string;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      onClick={onClick}
+      data-added={added || undefined}
+      className={cn(
+        "relative size-8",
+        added ? "text-foreground" : "text-muted-foreground",
       )}
-    </Panel>
+    >
+      <SocialIcon type={type} className="size-5" />
+      {!added && (
+        <span
+          aria-hidden
+          className="absolute top-0.5 right-0.5 grid size-3 place-items-center rounded-full bg-card text-foreground shadow-soft"
+        >
+          <Plus className="size-2.5" strokeWidth={3} />
+        </span>
+      )}
+    </Button>
+  );
+}
+
+/** Step 2: one input for the platform's handle, phone, address or link; Add stays disabled until it is valid. */
+function SocialForm({
+  platform: p,
+  current,
+  full,
+  onBack,
+  onSave,
+  onRemove,
+}: {
+  platform: Platform;
+  current?: string;
+  full: boolean;
+  onBack: () => void;
+  onSave: (url: string) => void;
+  onRemove?: () => void;
+}) {
+  const [value, setValue] = useState(current ? socialInput(p, current) : "");
+  const result = socialUrl(p, value);
+  const error = "error" in result ? result.error : "";
+  const editing = current !== undefined;
+  const blocked = !editing && full;
+  const id = `social-${p.type}`;
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if ("url" in result && !blocked) onSave(result.url);
+  }
+  return (
+    <form onSubmit={submit} className="grid gap-4">
+      <DialogHeader className="flex-row items-center gap-2">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Quay lại danh sách"
+          onClick={onBack}
+        >
+          <ArrowLeft />
+        </Button>
+        <DialogTitle>
+          {editing ? "Sửa" : "Thêm"} biểu tượng {p.name}
+        </DialogTitle>
+        <DialogDescription className="sr-only">{p.example}</DialogDescription>
+      </DialogHeader>
+      <div className="grid gap-1.5">
+        <Input
+          id={id}
+          autoFocus
+          aria-label={p.label.replace(/\*$/, "")}
+          placeholder={p.label}
+          autoComplete="off"
+          inputMode={
+            p.kind === "phone"
+              ? "tel"
+              : p.kind === "email"
+                ? "email"
+                : undefined
+          }
+          value={value}
+          aria-invalid={!!error || undefined}
+          aria-describedby={`${id}-hint${error ? ` ${id}-error` : ""}`}
+          onChange={(e) => setValue(e.target.value)}
+          className="h-11"
+        />
+        <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+          {p.example}
+        </p>
+        {error && (
+          <p id={`${id}-error`} className="text-xs text-destructive">
+            {error}
+          </p>
+        )}
+        {blocked && (
+          <p className="text-xs text-destructive">
+            Tối đa {MAX_SOCIALS} biểu tượng mạng xã hội.
+          </p>
+        )}
+      </div>
+      <Button
+        type="submit"
+        size="lg"
+        className="w-full"
+        disabled={!("url" in result) || blocked}
+      >
+        {editing ? "Lưu" : "Thêm"}
+      </Button>
+      {onRemove && (
+        <Button
+          type="button"
+          variant="ghost"
+          className="w-full text-destructive hover:text-destructive"
+          onClick={onRemove}
+        >
+          Xóa biểu tượng {p.name}
+        </Button>
+      )}
+    </form>
   );
 }

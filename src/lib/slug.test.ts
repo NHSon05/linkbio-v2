@@ -14,7 +14,7 @@ describe("slug suggestion (V2-13a)", () => {
   });
 
   it("caps the length without a trailing dash", () => {
-    const slug = slugify("Một tiêu đề rất rất dài cho trang của công ty");
+    const slug = slugify("Một tiêu đề rất rất dài cho trang của cửa hàng");
     expect(slug.length).toBeLessThanOrEqual(30);
     expect(slug).not.toMatch(/-$/);
   });
@@ -23,8 +23,7 @@ describe("slug suggestion (V2-13a)", () => {
     expect(suggestSlug("Tech Review", "abcd")).toBe("tech-review");
   });
 
-  it("adds a suffix when the title is reserved, too short or empty", () => {
-    expect(suggestSlug("Admin", "abcd")).toBe("admin-abcd");
+  it("adds a suffix when the title is too short or empty", () => {
     expect(suggestSlug("A", "abcd")).toBe("a-abcd");
     expect(suggestSlug("!!!", "abcd")).toBe("trang-abcd");
   });
@@ -39,6 +38,13 @@ describe("slug suggestion (V2-13a)", () => {
       expect(isValidGlobalSlug(suggestSlug(title))).toBe(true);
       expect(isValidGlobalSlug(withSuffix(slugify(title)))).toBe(true);
     }
+  });
+
+  it("checks the format only; reserved names are the database's job (V2-24b)", () => {
+    expect(isValidGlobalSlug("admin")).toBe(true);
+    expect(suggestSlug("Admin", "abcd")).toBe("admin");
+    for (const slug of ["ab", "-abc", "Abc", "a".repeat(31), "a_bc"])
+      expect(isValidGlobalSlug(slug)).toBe(false);
   });
 
   it("makes 4-character base-36 suffixes", () => {

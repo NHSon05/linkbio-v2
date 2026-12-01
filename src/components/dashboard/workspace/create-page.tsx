@@ -1,89 +1,198 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { Plus } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, Plus } from "lucide-react";
 import { createPage, type CreatePageState } from "@/app/(dashboard)/actions";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import type { LinktreePreset } from "@/lib/pages";
 import { randomSuffix, suggestSlug } from "@/lib/slug";
+import { cn } from "@/lib/utils";
 import { SlugHint, slugBlocked, useSlugCheck } from "./slug-check";
 import { TemplatePicker } from "./template-picker";
 
-/**
- * FE-03/V2-13b: pick a template and slug (checked as you type), then create_page(). The slug follows the
- * page name until the user edits it; with no name it falls back to the account's suggestion.
- */
-export function CreatePage({ suggestedSlug }: { suggestedSlug: string }) {
+export function CreatePageDialog({
+  socialPageId,
+  socialPageName,
+  suggestedSlug,
+  presets,
+}: {
+  socialPageId: string;
+  socialPageName: string;
+  suggestedSlug: string;
+  presets: LinktreePreset[];
+}) {
+  const router = useRouter();
+  const [open, setOpen] = useState(true);
+  const [step, setStep] = useState<"slug" | "preset">("slug");
+  const [name, setName] = useState("");
+  const [typedSlug, setTypedSlug] = useState<string>();
+  const [suffix] = useState(randomSuffix);
+  const [template, setTemplate] = useState(
+    () => presets.find(({ key }) => key === "classic")?.key ?? presets[0]?.key,
+  );
   const [state, action, pending] = useActionState<CreatePageState, FormData>(
-    createPage,
+    async (previous, form) => {
+      const result = await createPage(previous, form);
+      setStep("slug");
+      return result;
+    },
     {},
   );
-  const [template, setTemplate] = useState(state.template || "classic");
-  const [name, setName] = useState("");
-  const [typed, setSlug] = useState(state.slug);
-  const [suffix] = useState(randomSuffix);
+
   const slug =
-    typed ?? (name.trim() ? suggestSlug(name, suffix) : suggestedSlug);
-  const live = useSlugCheck(slug);
-  // After a 409 the database's answer wins until the user changes the slug.
+    typedSlug ?? (name.trim() ? suggestSlug(name, suffix) : suggestedSlug);
+  const normalizedSlug = slug.trim().toLowerCase();
+  const live = useSlugCheck(normalizedSlug);
+  const hasServerAnswer = state.slug === normalizedSlug;
   const check =
-    state.suggestion && slug === state.slug
+    hasServerAnswer && state.suggestion
       ? { status: "taken" as const, suggestion: state.suggestion }
       : live;
-  const error =
-    slug === state.slug && !state.suggestion ? state.error : undefined;
+  const error = hasServerAnswer && !state.suggestion ? state.error : undefined;
+  const canContinue = !!normalizedSlug && !slugBlocked(check);
 
   return (
-    <form action={action} className="grid gap-4">
-      <input type="hidden" name="template" value={template} />
-      <TemplatePicker value={template} onChange={setTemplate} />
-      <div className="grid gap-1.5">
-        <Label htmlFor="new-page-name">Tên trang</Label>
-        <Input
-          id="new-page-name"
-          aria-describedby="new-page-name-hint"
-          placeholder="Tech Review"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          maxLength={80}
-        />
-        <p id="new-page-name-hint" className="text-sm text-muted-foreground">
-          Dùng để gợi ý slug. Bạn có thể đặt tiêu đề hiển thị trong trình chỉnh
-          sửa trang.
-        </p>
-      </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor="new-page-slug">Slug</Label>
-        <div className="flex gap-2">
-          <Input
-            id="new-page-slug"
-            name="slug"
-            placeholder="tech-review"
-            autoCapitalize="none"
-            spellCheck={false}
-            value={slug}
-            onChange={(e) => setSlug(e.target.value)}
-            aria-invalid={!!error || slugBlocked(check) || undefined}
-            aria-describedby={
-              "new-page-slug-status" + (error ? " new-page-error" : "")
-            }
-            maxLength={30}
-            required
-          />
-          <Button type="submit" disabled={pending || slugBlocked(check)}>
-            <Plus />
-            {pending ? "Đang tạo…" : "Tạo trang"}
-          </Button>
-        </div>
-        <SlugHint id="new-page-slug-status" check={check} apply={setSlug} />
-      </div>
-      {error && (
-        <Alert id="new-page-error" variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-    </form>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && !pending) {
+          setOpen(false);
+          router.replace("/");
+        }
+      }}
+    >
+      <DialogContent
+        showCloseButton={!pending}
+        className={cn(
+          "max-h-[calc(100dvh-2rem)] overflow-y-auto",
+          step === "preset" && "sm:max-w-2xl",
+        )}
+      >
+        <DialogHeader>
+          <DialogTitle>
+            {step === "slug" ? "Tạo Linktree" : "Chọn mẫu"}
+          </DialogTitle>
+          <DialogDescription>
+            {step === "slug"
+              ? "Đặt tên và slug cho " + socialPageName + "."
+              : "Chọn mẫu khởi đầu cho /" +
+                normalizedSlug +
+                ". Bạn có thể chỉnh giao diện sau khi tạo."}
+          </DialogDescription>
+        </DialogHeader>
+
+        {step === "slug" ? (
+          <form
+            key="slug"
+            className="grid gap-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (canContinue) setStep("preset");
+            }}
+          >
+            <div className="grid gap-1.5">
+              <Label htmlFor="new-page-name">Tên trang</Label>
+              <Input
+                autoFocus
+                id="new-page-name"
+                aria-describedby="new-page-name-hint"
+                placeholder={socialPageName}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                maxLength={80}
+              />
+              <p
+                id="new-page-name-hint"
+                className="text-sm text-muted-foreground"
+              >
+                Tên này dùng để gợi ý slug. Bạn có thể đặt tiêu đề hiển thị
+                trong trình chỉnh sửa.
+              </p>
+            </div>
+
+            <div className="grid gap-1.5">
+              <Label htmlFor="new-page-slug">Slug</Label>
+              <Input
+                id="new-page-slug"
+                name="slug"
+                placeholder={suggestedSlug}
+                autoCapitalize="none"
+                spellCheck={false}
+                value={slug}
+                onChange={(event) => setTypedSlug(event.target.value)}
+                aria-invalid={slugBlocked(check) || undefined}
+                aria-describedby={
+                  "new-page-slug-status" + (error ? " new-page-error" : "")
+                }
+                maxLength={30}
+                required
+              />
+              <SlugHint
+                id="new-page-slug-status"
+                check={check}
+                apply={setTypedSlug}
+              />
+            </div>
+
+            {error && (
+              <Alert id="new-page-error" variant="destructive">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
+
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button type="button" variant="outline">
+                  Hủy
+                </Button>
+              </DialogClose>
+              <Button type="submit" disabled={!canContinue}>
+                Tiếp tục
+              </Button>
+            </DialogFooter>
+          </form>
+        ) : (
+          <form key="preset" action={action} className="grid gap-4">
+            <input type="hidden" name="socialPageId" value={socialPageId} />
+            <input type="hidden" name="slug" value={normalizedSlug} />
+            <input type="hidden" name="template" value={template} />
+            <TemplatePicker
+              options={presets}
+              value={template}
+              onChange={setTemplate}
+              disabled={pending}
+            />
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={pending}
+                onClick={() => setStep("slug")}
+              >
+                <ArrowLeft />
+                Quay lại
+              </Button>
+              <Button type="submit" disabled={pending || !template}>
+                <Plus />
+                {pending ? "Đang tạo…" : "Tạo trang"}
+              </Button>
+            </DialogFooter>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

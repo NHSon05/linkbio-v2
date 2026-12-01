@@ -3,16 +3,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 const rpc = vi.fn();
-vi.mock("@supabase/supabase-js", () => ({ createClient: () => ({ rpc }) }));
-vi.mock("@/lib/auth", () => ({
-  DB_SCHEMA: "linktree",
-  getSupabaseEnv: () => ({ url: "http://localhost", key: "anon" }),
+const createAdminClient = vi.fn(() => ({ rpc }) as unknown);
+// V2-24d: the lookup uses the server-only secret-key client (linktree_get_published_page is service_role only).
+vi.mock("@/lib/supabase-admin", () => ({
+  createAdminClient: () => createAdminClient(),
 }));
 
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import {
   APP_PATHS,
+  APP_ROOTS,
   isStrayPublicPath,
   lookupPublicPage,
   publicPagePath,
@@ -37,7 +38,7 @@ function staticAppPaths(
 
 type Result = { data: unknown; error: unknown };
 const none: Result = { data: null, error: null };
-/** Configures what get_published_page answers per path; unknown paths answer no row. */
+/** Configures what linktree_get_published_page answers per path; unknown paths answer no row. */
 const answers = (byPath: Record<string, Result>) =>
   rpc.mockImplementation((_: string, { p_path }: { p_path: string }) => ({
     select: () => ({
@@ -67,6 +68,11 @@ describe("publicPagePath", () => {
     "/son/tech-review",
     "/son/a",
     "/tech-review/laptops/macbook",
+    // Not app routes any more: reserved names are checked by the database alone (V2-24b).
+    "/register",
+    // No API routes since the events endpoint went away (GA4 later, V2-25d): the database reserves "api".
+    "/api",
+    "/api/v1",
   ])("reads %j", (path) => {
     expect(publicPagePath(path)).toBe(path);
   });
@@ -76,13 +82,15 @@ describe("publicPagePath", () => {
     "/ab",
     "/login",
     "/dashboard",
+    "/dashboard/shop-demo",
+    "/dashboard/shop-demo/content",
+    "/auth/callback",
     "/auth/confirm",
-    "/register/resend",
-    "/api/v1",
-    "/api/v1/events",
+    "/auth/inactive",
     "/son/a/b/c",
     "/son/Laptops/x",
     "/son/a/" + "x".repeat(41),
+    "/son/" + "x".repeat(41),
     "/login/laptops",
     "/son/",
     "/son/-x",
@@ -95,19 +103,34 @@ describe("publicPagePath", () => {
 });
 
 describe("isStrayPublicPath (V2-31b)", () => {
+  it("lists the first segment of every app route", () => {
+    const roots = new Set(
+      staticAppPaths()
+        .filter((p) => p !== "/")
+        .map((p) => p.split("/")[1]),
+    );
+    expect([...roots].sort()).toEqual([...APP_ROOTS].sort());
+  });
+
   it("lists every static 2–3 segment app route", () => {
     const deep = staticAppPaths().filter((p) =>
-      [3, 4].includes(p.split("/").length),
+      [3, 4].includes(p.split("/").length) && !p.includes("["),
     );
     expect(deep.sort()).toEqual([...APP_PATHS].sort());
   });
 
+  it("routes dashboard editor paths without a public lookup", () => {
+    expect(isStrayPublicPath("/dashboard/shop-demo/content")).toBe(false);
+    expect(isStrayPublicPath("/dashboard/shop-demo/unknown")).toBe(true);
+    expect(isStrayPublicPath("/dashboard/shop-demo/content/extra")).toBe(true);
+  });
+
   it.each([
     "/login/x",
-    "/api/foo",
     "/auth/x",
-    "/register/x/y",
-    "/dashboard/x",
+    "/auth/confirm",
+    "/auth/confirm/verify",
+    "/login/x/y",
     "/ab/laptop",
     "/son-hong/-x",
     "/son-hong/Laptop",
@@ -146,19 +169,12 @@ describe("lookupPublicPage", () => {
       redirectTo: "/renamed",
     });
     expect(rpc).toHaveBeenCalledTimes(2);
-    expect(rpc).toHaveBeenCalledWith("get_published_page", {
+    expect(rpc).toHaveBeenCalledWith("linktree_get_published_page", {
       p_path: "/live-page",
     });
   });
 
-  it("returns the target of an old address", async () => {
-    answer({ data: { redirect_to: "/new-slug" }, error: null });
-    expect(await lookupPublicPage("/son/old")).toEqual({
-      redirectTo: "/new-slug",
-    });
-  });
-
-  it("answers null for a missing page", async () => {
+  it("answers null for a missing or hidden page (the RPC returns no row for either)", async () => {
     answer({ data: null, error: null });
     expect(await lookupPublicPage("/missing")).toBeNull();
   });
@@ -192,28 +208,6 @@ describe("lookupPublicPage", () => {
     expect(await lookupPublicPage("/plain/laptops")).toBeNull();
   });
 
-  it("redirects an old /{username}/{slug} when it is not a category", async () => {
-    answers({ "/son/tech-review": moved("/tech-review") });
-    expect(await lookupPublicPage("/son/tech-review")).toEqual({
-      redirectTo: "/tech-review",
-    });
-  });
-
-  it("lets an old address win over a live category on the same path (no link capture)", async () => {
-    // Another company took the slug "son" and added a category "tech-review": /son/tech-review keeps its 308.
-    answers({
-      "/son": live([{ slug: "tech-review" }]),
-      "/son/tech-review": moved("/tech-review"),
-    });
-    expect(await lookupPublicPage("/son/tech-review")).toEqual({
-      redirectTo: "/tech-review",
-    });
-    answers({ "/shop": live(catalog), "/shop/old-page": moved("/elsewhere") });
-    expect(await lookupPublicPage("/shop/old-page")).toEqual({
-      redirectTo: "/elsewhere",
-    });
-  });
-
   it("reads the category tree only for category paths", async () => {
     const calls: [string, string][] = [];
     rpc.mockImplementation((_: string, { p_path }: { p_path: string }) => ({
@@ -229,7 +223,6 @@ describe("lookupPublicPage", () => {
       ["/shop", "redirect_to"],
       ["/shop", "redirect_to, categories:config->catalog->categories"],
       ["/shop", "redirect_to, categories:config->catalog->categories"],
-      ["/shop/laptops", "redirect_to"],
     ]);
   });
 
@@ -243,16 +236,6 @@ describe("lookupPublicPage", () => {
     });
   });
 
-  it("prefers an exact old address over a renamed page prefix", async () => {
-    answers({
-      "/old-shop": moved("/shop"),
-      "/old-shop/x-page": moved("/x-page"),
-    });
-    expect(await lookupPublicPage("/old-shop/x-page")).toEqual({
-      redirectTo: "/x-page",
-    });
-  });
-
   it("rejects unsafe or looping targets for category paths too", async () => {
     answers({ "/old-shop": moved("https://evil.example") });
     expect(await lookupPublicPage("/old-shop/laptops")).toBeNull();
@@ -260,17 +243,9 @@ describe("lookupPublicPage", () => {
     expect(await lookupPublicPage("/old-shop/laptops")).toBeNull();
   });
 
-  it("treats a Supabase error on either lookup as a page", async () => {
-    rpc.mockImplementation((_: string, { p_path }: { p_path: string }) => ({
-      select: () => ({
-        maybeSingle: () =>
-          Promise.resolve(
-            p_path === "/shop"
-              ? live(catalog)
-              : { data: null, error: { message: "down" } },
-          ),
-      }),
-    }));
-    expect(await lookupPublicPage("/shop/unknown")).toBe("page");
+  it("treats a page as live when the secret key is not configured", async () => {
+    createAdminClient.mockReturnValueOnce(null);
+    expect(await lookupPublicPage("/no-secret")).toBe("page");
+    expect(rpc).not.toHaveBeenCalled();
   });
 });

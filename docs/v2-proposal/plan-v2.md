@@ -8,7 +8,7 @@ Hai frontend repo độc lập; Eosoft quản lý Social Pages và điều hư�
 
 ## Data & routing
 
-Linktrees độc lập; social_pages.linktree_id là FK nullable, nhiều social pages trỏ một Linktree. Quyền qua linktree_members hoặc permission model hiện có. Slug toàn hệ thống là đề xuất cần xác nhận; page ID bất biến. Public routes /{slug}, /{slug}/{category}, /{slug}/{category}/{subcategory}. Draft riêng với published snapshot; không public dữ liệu nháp.
+Mỗi social page có đúng một Linktree (`linktree.pages.social_page_id`, unique, FK `on delete cascade`; không có `social_pages.linktree_id`). Quyền theo permission model hiện có của Eosoft: người đang giữ social page (`user_social_page`) và `admin`/`automation`/`superadmin` có toàn quyền; không có company hay `linktree_members` (duyệt 2026-11-30, `social-page-ownership.md`). Slug toàn hệ thống là đề xuất cần xác nhận; page ID bất biến. Public routes /{slug}, /{slug}/{category}, /{slug}/{category}/{subcategory}. Draft riêng với published snapshot; không public dữ liệu nháp.
 
 ## Cache contract
 
@@ -47,7 +47,7 @@ Agents: database, auth, devops
 | ID  | Task                                       | Depends on | Acceptance criteria                                                      | Status |
 | --- | ------------------------------------------ | ---------- | ------------------------------------------------------------------------ | ------ |
 | 1.1 | Initialize independent Next.js repo and CI | 0.5        | Lint, typecheck, unit tests and preview deployment                       | TODO   |
-| 1.2 | Add additive Supabase migrations           | 0.5        | Linktrees, members, versions and social_pages.linktree_id; rollback plan | TODO   |
+| 1.2 | Add additive Supabase migrations           | 0.5        | Baseline in EOS-SOFT (V2-26a): Linktrees, versions, `pages.social_page_id`; no members table | TODO   |
 | 1.3 | Implement shared auth and authorization    | 1.2        | Verified company identity, server checks, RLS and cross-user denial      | TODO   |
 | 1.4 | Integrate Eosoft navigation                | 1.3        | Authorized deep link to admin; no tokens in URLs                         | TODO   |
 
@@ -58,7 +58,7 @@ Agents: frontend, database
 | ID  | Task                                | Depends on | Acceptance criteria                                                          | Status |
 | --- | ----------------------------------- | ---------- | ---------------------------------------------------------------------------- | ------ |
 | 2.1 | CRUD and slug reservation           | 1.2, 1.3   | Unique normalized slug, reserved routes rejected, 404 for absent public slug | TODO   |
-| 2.2 | Social page association             | 2.1        | Multiple social pages reference one Linktree; unlink does not delete it      | TODO   |
+| 2.2 | Social page association             | 2.1        | One Linktree per social page; inactive social page hides it; hard delete cascades | TODO   |
 | 2.3 | Template gallery and draft versions | 2.1        | Independent editable instance, immutable published snapshot                  | TODO   |
 
 ### Phase 3 — Editor & shared renderer (P0)
@@ -111,10 +111,10 @@ Agents: analytics
 
 | ID  | Task                                | Depends on | Acceptance criteria                                                     | Status |
 | --- | ----------------------------------- | ---------- | ----------------------------------------------------------------------- | ------ |
-| 7.1 | GA4 instrumentation and attribution | 6.4        | Page and catalog events with slug/linktree ID; consent and UTM strategy | TODO   |
+| 7.1 | GA4 instrumentation and attribution | 6.4        | Page and catalog events keyed on page ID (`ga4-analytics.md`); gtag only after consent | TODO   |
 | 7.2 | Analytics dashboard                 | 7.1        | Authorized reports sliced by slug and entry source                      | TODO   |
 | 7.3 | Optional ranking automation         | 7.2        | Approved scoring and pinned items; no automatic publish without policy  | TODO   |
 
 ## Release gate
 
-MVP = phases 0–6. Phase 7 is optional and must not block launch. No calendar estimates until POC and existing backend audit are complete.
+MVP = phases 0–6 plus 7.1: since 2026-11-30 GA4 replaces the built-in analytics, so 7.1 (tasks V2-25*) is required for launch. The rest of Phase 7 is optional and must not block launch. No calendar estimates until POC and existing backend audit are complete.

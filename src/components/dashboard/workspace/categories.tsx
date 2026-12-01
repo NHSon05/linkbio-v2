@@ -6,10 +6,9 @@ import {
   CATEGORY_SLUG,
   type Category,
   type ProductDb,
-  type Site,
+  type Site as V1Site,
   type Subcategory,
 } from "@/lib/schemas/site";
-import { catalogFor } from "@/templates/catalog";
 import { randomSuffix, slugify, withSuffix } from "@/lib/slug";
 import { Panel } from "@/components/dashboard/panel";
 import { Button } from "@/components/ui/button";
@@ -28,6 +27,12 @@ import type { UpdateDraft } from "./products";
 // ---------- Draft edits (V2-30c): each takes the draft Site, like attachProduct() in products.tsx ----------
 
 type Fields = { name: string; slug: string };
+/** The catalog part of a draft: the v2 editor draft (PageView) or a v1 Site. */
+type Site = Pick<V1Site, "catalog" | "slug">;
+
+/** Same as catalogFor() in src/templates/catalog.ts, for either draft shape. */
+export const catalogFor = (site: Site): ProductDb =>
+  site.catalog ?? { products: [], collections: [], categories: [] };
 
 function editable(site: Site) {
   const catalog = structuredClone(catalogFor(site));
@@ -123,10 +128,7 @@ export function CategoryChecks({
 }) {
   if (!categories.length) return null;
   const box = (c: Category | Subcategory, parent?: Category) => (
-    <label
-      key={c.id}
-      className={"flex items-center gap-2 text-sm" + (parent ? " pl-6" : "")}
-    >
+    <Label key={c.id} className={"font-normal" + (parent ? " pl-6" : "")}>
       <input
         type="checkbox"
         name="categories"
@@ -136,7 +138,7 @@ export function CategoryChecks({
         className="size-4 accent-primary"
       />
       {c.name}
-    </label>
+    </Label>
   );
   return (
     <fieldset className="grid gap-1.5">
@@ -170,7 +172,7 @@ export function CategoryManager({
   const row = (c: Category | Subcategory, parent?: Category) => (
     <div className="flex min-w-0 items-center gap-1">
       <span className="min-w-0 flex-1 px-2">
-        <span className="block truncate font-semibold">{c.name}</span>
+        <span className="block truncate text-sm font-medium">{c.name}</span>
         <span className="block truncate text-xs text-muted-foreground">
           {parent ? pathOf(parent.slug, c.slug) : pathOf(c.slug)} ·{" "}
           {c.items.length} sản phẩm
@@ -225,12 +227,12 @@ export function CategoryManager({
         )
       }
     >
-      <ul aria-label="Danh sách danh mục" className="grid gap-2">
+      <ul aria-label="Danh sách danh mục" className="grid gap-3">
         {categories.map((c) => (
           <li
             key={c.id}
             aria-label={c.name}
-            className="rounded-[22px] bg-muted p-2"
+            className="rounded-lg bg-muted p-2"
           >
             {row(c)}
             {!!c.children.length && (
@@ -347,8 +349,8 @@ function CategoryForm({
     if (!problem && name.trim()) save({ name: name.trim(), slug });
   }
   return (
-    <form onSubmit={submit} className="grid gap-3">
-      <div className="grid gap-1">
+    <form onSubmit={submit} className="grid gap-4">
+      <div className="grid gap-1.5">
         <Label htmlFor="category-name">Tên danh mục</Label>
         <Input
           id="category-name"
@@ -358,7 +360,7 @@ function CategoryForm({
           onChange={(e) => setName(e.target.value)}
         />
       </div>
-      <div className="grid gap-1">
+      <div className="grid gap-1.5">
         <Label htmlFor="category-slug">Slug danh mục</Label>
         <Input
           id="category-slug"
@@ -379,7 +381,7 @@ function CategoryForm({
           <p
             id="category-slug-error"
             role="alert"
-            className="text-sm text-destructive"
+            className="text-xs text-destructive"
           >
             {problem}
           </p>

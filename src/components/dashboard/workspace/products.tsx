@@ -1,11 +1,28 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Copy, Link2, Eye, EyeOff, Pencil, Plus, ShoppingBag, Trash2 } from "lucide-react";
-import { layoutOf, ProductSchema, type Product, type Site } from "@/lib/schemas/site";
-import { catalogFor } from "@/templates/catalog";
+import {
+  Copy,
+  Link2,
+  Eye,
+  EyeOff,
+  Pencil,
+  Plus,
+  ShoppingBag,
+  Trash2,
+} from "lucide-react";
+import { ProductSchema, type Product } from "@/lib/schemas/site";
+import { addElement } from "@/lib/elements/list";
+import { flatElements } from "@/lib/schemas/page-v2";
+import type { PageView } from "@/lib/schemas/to-v2";
 import { ImageField } from "./image-field";
-import { assignProduct, CategoryChecks, CategoryManager, removeProduct } from "./categories";
+import {
+  assignProduct,
+  catalogFor,
+  CategoryChecks,
+  CategoryManager,
+  removeProduct,
+} from "./categories";
 import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -21,11 +38,24 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
-export type UpdateDraft = (change: (draft: Site) => void) => void;
+/** Applies an edit to a copy of the current v2 draft (editor.tsx). */
+export type UpdateDraft = (change: (draft: PageView) => void) => void;
 
-export function ProductThumb({ product, landingUrl }: { product: Product; landingUrl: string }) {
+export function ProductThumb({
+  product,
+  landingUrl,
+}: {
+  product: Product;
+  landingUrl: string;
+}) {
   let image: URL | undefined;
   try {
     if (product.image) image = new URL(product.image, landingUrl);
@@ -44,7 +74,11 @@ export function ProductThumb({ product, landingUrl }: { product: Product; landin
   );
 }
 
-function attachProduct(site: Site, product: Product, collectionId: string) {
+export function attachProduct(
+  site: PageView,
+  product: Product,
+  collectionId: string,
+) {
   const catalog = structuredClone(catalogFor(site));
   site.catalog = catalog;
   const index = catalog.products.findIndex((p) => p.id === product.id);
@@ -55,15 +89,23 @@ function attachProduct(site: Site, product: Product, collectionId: string) {
   catalog.products.unshift(product);
   let collection = catalog.collections.find((c) => c.id === collectionId);
   if (!collection) {
-    collection = { id: crypto.randomUUID(), name: "Sản phẩm của tôi", items: [] };
+    collection = {
+      id: crypto.randomUUID(),
+      name: "Sản phẩm của tôi",
+      items: [],
+    };
     catalog.collections.push(collection);
   }
   collection.items.unshift(product.id);
-  if (!site.blocks.some((b) => b.type === "shop")) {
-    const id = crypto.randomUUID();
-    const layout = layoutOf(site);
-    site.blocks.push({ id, type: "shop", title: "Sản phẩm affiliate", collections: [collection.id] });
-    site.layout = { ...layout, main: { ...layout.main, blocks: [...layout.main.blocks, id] } };
+  // The first product also adds a product grid at the end, so it shows on the page.
+  // The grid may sit inside a collection: look at children too, or every product adds another grid.
+  if (!flatElements(site.elements).some((el) => el.type === "product-grid")) {
+    const { list, id } = addElement(site.elements, "product-grid");
+    site.elements = list.map((el) =>
+      el.id === id && el.type === "product-grid"
+        ? { ...el, props: { title: "Sản phẩm affiliate" } }
+        : el,
+    );
   }
 }
 
@@ -73,7 +115,7 @@ export function ProductManager({
   locked,
   landingUrl,
 }: {
-  site: Site;
+  site: PageView;
   update: UpdateDraft;
   locked: boolean;
   landingUrl: string;
@@ -84,12 +126,17 @@ export function ProductManager({
   const [collectionId, setCollectionId] = useState("");
   const collection = catalog.collections.find((c) => c.id === collectionId);
   const shown = catalog.products.filter((p) => p.visible !== false).length;
-  const [modal, setModal] = useState<{ mode: "add" | "detail" | "edit" | "delete"; product: Product } | null>(null);
+  const [modal, setModal] = useState<{
+    mode: "add" | "detail" | "edit" | "delete";
+    product: Product;
+  } | null>(null);
   const [error, setError] = useState("");
   const visible = catalog.products.filter(
     (p) =>
       (!collection || collection.items.includes(p.id)) &&
-      p.title.toLocaleLowerCase("vi").includes(filter.trim().toLocaleLowerCase("vi")),
+      p.title
+        .toLocaleLowerCase("vi")
+        .includes(filter.trim().toLocaleLowerCase("vi")),
   );
   const close = () => {
     setModal(null);
@@ -129,7 +176,10 @@ export function ProductManager({
   function startAdd(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (locked) return;
-    setModal({ mode: "add", product: { id: crypto.randomUUID(), url: link.trim(), title: "" } });
+    setModal({
+      mode: "add",
+      product: { id: crypto.randomUUID(), url: link.trim(), title: "" },
+    });
   }
   return (
     <div className="grid min-w-0 gap-4">
@@ -140,9 +190,17 @@ export function ProductManager({
           { label: "Đã ẩn", count: catalog.products.length - shown },
           { label: "Bộ sưu tập", count: catalog.collections.length },
         ].map(({ label, count }, i) => (
-          <Card key={label} className={"gap-2 rounded-[24px] px-4 py-4 " + (i === 0 ? "bg-olive text-ink" : "")}>
+          <Card
+            key={label}
+            className={
+              "gap-2 rounded-lg px-4 py-4 " +
+              (i === 0 ? "bg-olive text-ink" : "")
+            }
+          >
             <span className="text-xs">{label}</span>
-            <strong className="text-3xl leading-none font-normal">{count}</strong>
+            <strong className="text-3xl leading-none font-medium tabular-nums">
+              {count}
+            </strong>
           </Card>
         ))}
       </div>
@@ -150,7 +208,7 @@ export function ProductManager({
         <Panel title="Thêm từ liên kết">
           <form
             onSubmit={startAdd}
-            className="flex flex-wrap items-center gap-2 rounded-[24px] bg-muted p-2 sm:rounded-full"
+            className="flex flex-wrap items-center gap-2 rounded-lg bg-muted p-2 sm:rounded-full"
           >
             <span className="grid size-9 shrink-0 place-items-center rounded-full bg-card">
               <Link2 size={16} />
@@ -172,7 +230,10 @@ export function ProductManager({
         </Panel>
       )}
       <Panel title="Danh sách sản phẩm">
-        <div aria-label="Lọc theo bộ sưu tập" className="mb-3 flex flex-wrap gap-1.5">
+        <div
+          aria-label="Lọc theo bộ sưu tập"
+          className="mb-3 flex flex-wrap gap-1.5"
+        >
           <Button
             variant={!collection ? "default" : "secondary"}
             size="sm"
@@ -201,9 +262,13 @@ export function ProductManager({
           onChange={(e) => setFilter(e.target.value)}
           className="mb-3 rounded-full"
         />
-        <ul className="grid gap-2">
+        <ul className="grid gap-3">
           {visible.map((p) => (
-            <li key={p.id} aria-label={p.title} className="flex min-w-0 items-center gap-1 rounded-[22px] bg-muted p-2">
+            <li
+              key={p.id}
+              aria-label={p.title}
+              className="flex min-w-0 items-center gap-1 rounded-lg bg-muted p-2"
+            >
               <Button
                 variant="ghost"
                 className="h-auto min-w-0 flex-1 justify-start gap-3 rounded-md p-0 text-left"
@@ -211,7 +276,9 @@ export function ProductManager({
               >
                 <ProductThumb product={p} landingUrl={landingUrl} />
                 <span className="min-w-0">
-                  <span className="block truncate font-semibold">{p.title}</span>
+                  <span className="block truncate text-sm font-medium">
+                    {p.title}
+                  </span>
                   <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
                     <Badge variant="outline" className="max-w-32 bg-card">
                       {new URL(p.url).hostname.replace(/^www\./, "")}
@@ -227,7 +294,9 @@ export function ProductManager({
                 title="Sao chép liên kết"
                 onClick={async () => {
                   try {
-                    await navigator.clipboard.writeText(p.affiliateUrl || p.url);
+                    await navigator.clipboard.writeText(
+                      p.affiliateUrl || p.url,
+                    );
                     toast.success("Đã sao chép liên kết.");
                   } catch {
                     toast.error("Không sao chép được liên kết.");
@@ -240,7 +309,9 @@ export function ProductManager({
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label={p.visible === false ? "Hiện sản phẩm" : "Ẩn sản phẩm"}
+                  aria-label={
+                    p.visible === false ? "Hiện sản phẩm" : "Ẩn sản phẩm"
+                  }
                   title={p.visible === false ? "Hiện sản phẩm" : "Ẩn sản phẩm"}
                   onClick={() =>
                     update((d) => {
@@ -259,7 +330,9 @@ export function ProductManager({
         </ul>
         {!visible.length && (
           <p className="py-7 text-center text-sm text-muted-foreground">
-            {filter || collection ? "Không có sản phẩm phù hợp." : "Chưa có sản phẩm affiliate."}
+            {filter || collection
+              ? "Không có sản phẩm phù hợp."
+              : "Chưa có sản phẩm affiliate."}
           </p>
         )}
       </Panel>
@@ -294,7 +367,10 @@ export function ProductManager({
               {modal.mode === "detail" ? (
                 <>
                   <div className="flex items-center gap-3">
-                    <ProductThumb product={modal.product} landingUrl={landingUrl} />
+                    <ProductThumb
+                      product={modal.product}
+                      landingUrl={landingUrl}
+                    />
                     <div>
                       <p className="text-xs text-muted-foreground">
                         {modal.product.visible === false ? "Đã ẩn" : "Hiển thị"}
@@ -311,7 +387,12 @@ export function ProductManager({
                           <div key={label}>
                             <dt className="text-muted-foreground">{label}</dt>
                             <dd>
-                              <a className="break-all underline" href={url} target="_blank" rel="noreferrer">
+                              <a
+                                className="break-all underline"
+                                href={url}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
                                 {url}
                               </a>
                             </dd>
@@ -321,11 +402,16 @@ export function ProductManager({
                   </dl>
                   {!locked && (
                     <DialogFooter>
-                      <Button variant="destructive" onClick={() => setModal({ ...modal, mode: "delete" })}>
+                      <Button
+                        variant="destructive"
+                        onClick={() => setModal({ ...modal, mode: "delete" })}
+                      >
                         <Trash2 />
                         Xóa sản phẩm
                       </Button>
-                      <Button onClick={() => setModal({ ...modal, mode: "edit" })}>
+                      <Button
+                        onClick={() => setModal({ ...modal, mode: "edit" })}
+                      >
                         <Pencil />
                         Sửa sản phẩm
                       </Button>
@@ -345,7 +431,7 @@ export function ProductManager({
                   </DialogFooter>
                 </>
               ) : (
-                <form onSubmit={submit} className="grid gap-3">
+                <form onSubmit={submit} className="grid gap-4">
                   {(
                     [
                       { key: "title", label: "Tên sản phẩm" },
@@ -353,12 +439,16 @@ export function ProductManager({
                       { key: "affiliateUrl", label: "Liên kết affiliate" },
                     ] as const
                   ).map(({ key, label }) => (
-                    <div key={key} className="grid gap-1">
+                    <div key={key} className="grid gap-1.5">
                       <Label htmlFor={"product-" + key}>{label}</Label>
                       <Input
                         id={"product-" + key}
                         name={key}
-                        type={key === "url" || key === "affiliateUrl" ? "url" : "text"}
+                        type={
+                          key === "url" || key === "affiliateUrl"
+                            ? "url"
+                            : "text"
+                        }
                         defaultValue={modal.product[key]}
                         required={key === "url" || key === "title"}
                       />
@@ -366,7 +456,12 @@ export function ProductManager({
                   ))}
                   <ProductImage defaultValue={modal.product.image ?? ""} />
                   <div className="flex flex-wrap gap-3">
-                    <Select name="visible" defaultValue={modal.product.visible === false ? "no" : "yes"}>
+                    <Select
+                      name="visible"
+                      defaultValue={
+                        modal.product.visible === false ? "no" : "yes"
+                      }
+                    >
                       <SelectTrigger aria-label="Hiển thị sản phẩm">
                         <SelectValue />
                       </SelectTrigger>
@@ -376,7 +471,12 @@ export function ProductManager({
                       </SelectContent>
                     </Select>
                     {modal.mode === "add" && !!catalog.collections.length && (
-                      <Select name="collection" defaultValue={collection?.id ?? catalog.collections[0].id}>
+                      <Select
+                        name="collection"
+                        defaultValue={
+                          collection?.id ?? catalog.collections[0].id
+                        }
+                      >
                         <SelectTrigger aria-label="Bộ sưu tập">
                           <SelectValue />
                         </SelectTrigger>
@@ -390,9 +490,12 @@ export function ProductManager({
                       </Select>
                     )}
                   </div>
-                  <CategoryChecks categories={catalog.categories} productId={modal.product.id} />
+                  <CategoryChecks
+                    categories={catalog.categories}
+                    productId={modal.product.id}
+                  />
                   {error && (
-                    <p role="alert" className="text-destructive">
+                    <p role="alert" className="text-sm text-destructive">
                       {error}
                     </p>
                   )}
@@ -400,7 +503,11 @@ export function ProductManager({
                     <Button variant="outline" type="button" onClick={close}>
                       Hủy
                     </Button>
-                    <Button type="submit">{modal.mode === "add" ? "Thêm vào bản nháp" : "Cập nhật bản nháp"}</Button>
+                    <Button type="submit">
+                      {modal.mode === "add"
+                        ? "Thêm vào bản nháp"
+                        : "Cập nhật bản nháp"}
+                    </Button>
                   </DialogFooter>
                 </form>
               )}
@@ -417,7 +524,12 @@ function ProductImage({ defaultValue }: { defaultValue: string }) {
   const [image, setImage] = useState(defaultValue);
   return (
     <>
-      <ImageField id="product-image" label="Ảnh sản phẩm" value={image} onChange={setImage} />
+      <ImageField
+        id="product-image"
+        label="Ảnh sản phẩm"
+        value={image}
+        onChange={setImage}
+      />
       <input type="hidden" name="image" value={image} />
     </>
   );

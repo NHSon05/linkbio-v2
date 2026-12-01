@@ -47,13 +47,13 @@ export function BrowserFrame({ url, viewport = { width: 1280, height: 800 }, cla
   return (
     <div
       data-slot="browser-frame"
-      className={cn("w-full overflow-hidden rounded-[22px] bg-card shadow-[0_30px_60px_rgb(40_40_40/0.12)]", className)}
+      className={cn("w-full overflow-hidden rounded-lg bg-card shadow-[0_30px_60px_rgb(40_40_40/0.12)]", className)}
     >
       <div className="flex h-[38px] items-center gap-[7px] border-b px-4">
         <i className="size-2.5 rounded-full bg-border" />
         <i className="size-2.5 rounded-full bg-border" />
         <i className="size-2.5 rounded-full bg-border" />
-        <span className="ml-2.5 truncate rounded-full bg-muted px-3.5 py-1 text-[11.5px] font-medium">{url}</span>
+        <span className="ml-2.5 truncate rounded-full bg-muted px-3.5 py-1 text-xs font-medium">{url}</span>
       </div>
       <div ref={box} className="relative overflow-hidden" style={{ height: viewport.height * scale }}>
         <div

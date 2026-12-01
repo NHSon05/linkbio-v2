@@ -1,0 +1,257 @@
+{
+  "starter classic": {
+    "ids": ["b-link-1", "b-link-2", "b-foot"],
+    "hrefs": [
+      "https://example.com/",
+      "https://example.com/contact",
+      "https://example.com/"
+    ]
+  },
+  "starter video-first": {
+    "ids": ["b-link-1", "b-foot"],
+    "hrefs": ["https://youtube.com/", "https://example.com/contact"]
+  },
+  "starter shop-grid": {
+    "ids": ["b-link-1", "b-foot"],
+    "hrefs": ["https://example.com/", "https://example.com/"]
+  },
+  "starter bento": {
+    "ids": [
+      "social-instagram",
+      "social-youtube",
+      "social-tiktok",
+      "b-hero",
+      "b-card-1",
+      "b-card-2",
+      "b-card-3",
+      "b-card-4",
+      "b-sub",
+      "b-banner"
+    ],
+    "hrefs": [
+      "https://instagram.com/",
+      "https://youtube.com/",
+      "https://tiktok.com/",
+      "https://example.com/",
+      "https://youtube.com/",
+      "https://example.com/blog",
+      "https://example.com/tools",
+      "https://example.com/deals",
+      "https://example.com/newsletter",
+      "https://example.com/free"
+    ]
+  },
+  "classic rich": {
+    "ids": [
+      "social-instagram",
+      "h1",
+      "m3",
+      "m2",
+      "m1",
+      "m9",
+      "p1",
+      "p2",
+      "m4",
+      "p3",
+      "f1",
+      "f2",
+      "f3"
+    ],
+    "hrefs": [
+      "https://a.vn/avatar.png",
+      "https://instagram.com/son",
+      "https://a.vn/h1",
+      "https://a.vn/m3",
+      "https://a.vn/m2",
+      "https://a.vn/m1",
+      "https://a.vn/m9",
+      "/son-shop/lam-dep",
+      "https://shopee.vn/p1",
+      "https://s.shopee.vn/a2",
+      "https://a.vn/all",
+      "https://shopee.vn/p3",
+      "https://a.vn/f1",
+      "https://forms.gle/f",
+      "https://a.vn/f3",
+      "#top",
+      "#b-m4",
+      "#b-f2"
+    ]
+  },
+  "classic rich, category chips": {
+    "ids": ["social-instagram", "h1", "m3", "m2", "m1", "m9", "f1", "f2", "f3"],
+    "hrefs": [
+      "https://a.vn/avatar.png",
+      "https://instagram.com/son",
+      "https://a.vn/h1",
+      "https://a.vn/m3",
+      "https://a.vn/m2",
+      "https://a.vn/m1",
+      "https://a.vn/m9",
+      "/son-shop/lam-dep",
+      "/son-shop/trong",
+      "https://a.vn/f1",
+      "https://forms.gle/f",
+      "https://a.vn/f3",
+      "#top",
+      "#b-f2"
+    ]
+  },
+  "video-first rich": {
+    "ids": [
+      "social-instagram",
+      "m3",
+      "m2",
+      "m1",
+      "m9",
+      "p1",
+      "p2",
+      "p3",
+      "f1",
+      "f2"
+    ],
+    "hrefs": [
+      "https://a.vn/avatar.png",
+      "https://instagram.com/son",
+      "https://a.vn/m3",
+      "https://a.vn/m2",
+      "https://a.vn/m1",
+      "https://a.vn/m9",
+      "/son-shop/lam-dep",
+      "https://shopee.vn/p1",
+      "https://s.shopee.vn/a2",
+      "https://shopee.vn/p3",
+      "https://a.vn/f1",
+      "https://forms.gle/f"
+    ]
+  },
+  "video-first rich, category chips": {
+    "ids": ["social-instagram", "m3", "m2", "m1", "m9", "f1", "f2"],
+    "hrefs": [
+      "https://a.vn/avatar.png",
+      "https://instagram.com/son",
+      "https://a.vn/m3",
+      "https://a.vn/m2",
+      "https://a.vn/m1",
+      "https://a.vn/m9",
+      "/son-shop/lam-dep",
+      "/son-shop/trong",
+      "https://a.vn/f1",
+      "https://forms.gle/f"
+    ]
+  },
+  "shop-grid rich": {
+    "ids": [
+      "social-instagram",
+      "h1",
+      "m3",
+      "m2",
+      "m1",
+      "m9",
+      "p1",
+      "p2",
+      "p3",
+      "f1",
+      "f2",
+      "f3"
+    ],
+    "hrefs": [
+      "https://a.vn/avatar.png",
+      "https://instagram.com/son",
+      "https://a.vn/h1",
+      "https://a.vn/m3",
+      "https://a.vn/m2",
+      "https://a.vn/m1",
+      "https://a.vn/m9",
+      "/son-shop/lam-dep",
+      "https://shopee.vn/p1",
+      "https://s.shopee.vn/a2",
+      "https://shopee.vn/p3",
+      "https://a.vn/f1",
+      "https://forms.gle/f",
+      "https://a.vn/f3"
+    ]
+  },
+  "shop-grid rich, category chips": {
+    "ids": ["social-instagram", "h1", "m3", "m2", "m1", "m9", "f1", "f2", "f3"],
+    "hrefs": [
+      "https://a.vn/avatar.png",
+      "https://instagram.com/son",
+      "https://a.vn/h1",
+      "https://a.vn/m3",
+      "https://a.vn/m2",
+      "https://a.vn/m1",
+      "https://a.vn/m9",
+      "/son-shop/lam-dep",
+      "/son-shop/trong",
+      "https://a.vn/f1",
+      "https://forms.gle/f",
+      "https://a.vn/f3"
+    ]
+  },
+  "bento rich": {
+    "ids": [
+      "social-instagram",
+      "h1",
+      "m3",
+      "m2",
+      "m1",
+      "m9",
+      "p1",
+      "p2",
+      "m4",
+      "p3",
+      "m6",
+      "f1",
+      "f2",
+      "f3"
+    ],
+    "hrefs": [
+      "https://a.vn/avatar.png",
+      "https://instagram.com/son",
+      "https://a.vn/h1",
+      "https://a.vn/m3",
+      "https://a.vn/m2",
+      "https://a.vn/m1",
+      "https://a.vn/m9",
+      "/son-shop/lam-dep",
+      "https://shopee.vn/p1",
+      "https://s.shopee.vn/a2",
+      "https://a.vn/all",
+      "https://shopee.vn/p3",
+      "https://forms.gle/x",
+      "https://a.vn/f1",
+      "https://forms.gle/f",
+      "https://a.vn/f3"
+    ]
+  },
+  "bento rich, category chips": {
+    "ids": [
+      "social-instagram",
+      "h1",
+      "m3",
+      "m2",
+      "m1",
+      "m9",
+      "m6",
+      "f1",
+      "f2",
+      "f3"
+    ],
+    "hrefs": [
+      "https://a.vn/avatar.png",
+      "https://instagram.com/son",
+      "https://a.vn/h1",
+      "https://a.vn/m3",
+      "https://a.vn/m2",
+      "https://a.vn/m1",
+      "https://a.vn/m9",
+      "https://forms.gle/x",
+      "/son-shop/lam-dep",
+      "/son-shop/trong",
+      "https://a.vn/f1",
+      "https://forms.gle/f",
+      "https://a.vn/f3"
+    ]
+  }
+}

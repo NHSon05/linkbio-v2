@@ -1,26 +1,48 @@
 # LinkBio — API Contract (v1)
 
+Access model and database objects: `data-model.md` (source of truth: EOS-SOFT migrations, V2-26a). Approved 2026-11-30: `v2-proposal/social-page-ownership.md`, `v2-proposal/ga4-analytics.md`. RPC names below are the baseline (`linktree_*`); the code switches to them in V2-24c.
+
 ## Conventions
 
-Base `/api/v1`. JSON responses. Auth via Supabase session cookie for dashboard; verify session/ownership server-side. Standard error: `{ "error": { "code": "VALIDATION_ERROR", "message": "...", "details": {} } }`. Use 400 validation, 401 unauthenticated, 403 forbidden, 404 missing, 409 conflicts, 429 rate-limited, 5xx server/provider errors. All writes validate Zod schemas. Never accept `ownerId` as an authority from the browser.
+Base `/api/v1`. JSON responses. Dashboard writes are Next.js Server Actions over Supabase RPCs; any REST route must honour the same request/response semantics and authorization.
+
+- **Sign-in:** Supabase Auth in Eosoft's project, **Google only**. No email/password sign-up, confirmation, resend, password reset or username onboarding (V2-24g). The callback and the dashboard layout call `public.is_active_app_user()` on every request and sign out an inactive or non-allowlisted account.
+- **Authorization:** every protected operation is checked at the database (RLS and RPCs), never by hidden UI. Never accept `ownerId`, roles or permissions from the browser.
+  - **Access to a Linktree** = holder of its social page (`user_social_page.holding_end_at IS NULL`, social page `status = 'active'`) or elevated (`admin`, `automation`, `superadmin` in `public.users.permission`). Same rule for reads, writes, publish, rename, delete, media and analytics.
+  - There are no roles inside LinkBio and no `403 FORBIDDEN` for "role too low". A page the caller cannot access answers 404.
+- **Errors:** `{ "error": { "code": "VALIDATION_ERROR", "message": "...", "details": {} } }`. RPCs raise PostgREST `PT4xx`; the server maps them:
+
+  | Status | Code                    | When                                                                                         |
+  | ------ | ----------------------- | -------------------------------------------------------------------------------------------- |
+  | 400    | `VALIDATION_ERROR`      | Body fails Zod                                                                               |
+  | 400    | `INVALID_SLUG`          | Slug fails the format rule                                                                   |
+  | 401    | `UNAUTHENTICATED`       | No session (`PT401`)                                                                         |
+  | 403    | `INACTIVE_USER`         | Signed in but not an active app user (`PT403`); the app signs the user out                   |
+  | 404    | `PAGE_NOT_FOUND`        | Page missing, or the caller has no access (incl. a holder on a hidden page)                  |
+  | 404    | `SOCIAL_PAGE_NOT_FOUND` | Create: social page missing, not active, or neither held by the caller nor caller elevated    |
+  | 409    | `LINKTREE_EXISTS`       | Create: the social page already has a Linktree (unique `social_page_id`)                     |
+  | 409    | `SLUG_TAKEN`            | Slug used by another page or held by another page's redirect (system-wide)                  |
+  | 409    | `REVISION_CONFLICT`     | `expectedRevision` is stale (also between concurrent holders)                                |
+  | 429    | `RATE_LIMITED`          | Slug check over the app's limit                                                              |
+  | 5xx    | `INTERNAL_ERROR`        | Server or provider error; never expose database errors or stack traces                       |
 
 ## Endpoints
 
-| Method | Path                                 | Auth                 | Purpose                                          |
-| ------ | ------------------------------------ | -------------------- | ------------------------------------------------ |
-| GET    | `/api/v1/templates`                  | optional             | List active templates                            |
-| GET    | `/api/v1/pages`                      | required             | List caller's pages (pagination)                 |
-| POST   | `/api/v1/pages`                      | required             | Create page from template                        |
-| GET    | `/api/v1/pages/{pageId}`             | owner                | Read metadata + current draft                    |
-| PATCH  | `/api/v1/pages/{pageId}`             | owner                | Rename slug/title; check collision               |
-| PUT    | `/api/v1/pages/{pageId}/draft`       | owner                | Save validated config with revision precondition |
-| POST   | `/api/v1/pages/{pageId}/publish`     | owner                | Make reviewed revision live (on-demand)          |
-| GET    | `/api/v1/pages/{pageId}/deployments` | owner                | Publish/deployment status                        |
-| GET    | `/api/v1/pages/{pageId}/analytics`   | owner                | Aggregated counts by time period                 |
-| POST   | `/api/v1/events`                     | public, rate-limited | Ingest view/click                                |
-| POST   | `/api/internal/deployments/callback` | signed secret        | Deployment state update                          |
+| Method | Path                                 | Auth       | Purpose                                                            |
+| ------ | ------------------------------------ | ---------- | ------------------------------------------------------------------ |
+| GET    | `/api/v1/templates`                  | active     | List active templates                                              |
+| GET    | `/api/v1/social-pages`               | active     | Picker: caller's held social pages with their Linktree, if any      |
+| GET    | `/api/v1/pages`                      | elevated   | All Linktrees with social page name and current holders            |
+| POST   | `/api/v1/pages`                      | access     | Create the Linktree of a social page from a template               |
+| GET    | `/api/v1/pages/{pageId}`             | access     | Read metadata + current draft                                      |
+| PATCH  | `/api/v1/pages/{pageId}`             | access     | Rename slug; check collision                                       |
+| DELETE | `/api/v1/pages/{pageId}`             | access     | Delete the Linktree (holders may delete, Q-SP2)                    |
+| PUT    | `/api/v1/pages/{pageId}/draft`       | access     | Save validated config with revision precondition                   |
+| POST   | `/api/v1/pages/{pageId}/publish`     | access     | Make reviewed revision live (on-demand)                            |
+| GET    | `/api/v1/pages/{pageId}/deployments` | access     | Live revision and URL                                              |
+| GET    | `/api/v1/pages/{pageId}/analytics`   | access     | Daily GA4 counts and click breakdown (see Analytics)               |
 
-Next.js Server Actions may implement dashboard writes instead of REST, but must honor the same request/response semantics and authorization rules.
+"active" = active app user; "access" = holder or elevated, otherwise 404. Removed: `POST /api/v1/events` (GA4 replaces it) and `POST /api/internal/deployments/callback` (no `deployments` table; publishing is on-demand).
 
 ## Examples
 
@@ -29,7 +51,7 @@ Next.js Server Actions may implement dashboard writes instead of REST, but must 
 `POST /api/v1/pages`
 
 ```json
-{ "templateKey": "classic", "slug": "tech-review" }
+{ "socialPageId": "<uuid>", "templateKey": "classic", "slug": "tech-review" }
 ```
 
 201:
@@ -38,7 +60,7 @@ Next.js Server Actions may implement dashboard writes instead of REST, but must 
 {
   "data": {
     "id": "<uuid>",
-    "username": "son",
+    "socialPageId": "<uuid>",
     "slug": "tech-review",
     "status": "draft",
     "draftRevision": 1
@@ -46,7 +68,7 @@ Next.js Server Actions may implement dashboard writes instead of REST, but must 
 }
 ```
 
-409 `SLUG_TAKEN` if the same owner already has that slug; other owners may reuse it.
+Errors: 404 `SOCIAL_PAGE_NOT_FOUND`, 409 `LINKTREE_EXISTS`, 409 `SLUG_TAKEN` (slugs are unique system-wide), 400 `INVALID_SLUG`.
 
 ### Save draft
 
@@ -77,9 +99,7 @@ Next.js Server Actions may implement dashboard writes instead of REST, but must 
 { "expectedRevision": 2 }
 ```
 
-Implemented as the `publishPage(pageId, expectedRevision)` server action over `publish_page()`. It returns `{ revision }` once the page is live; there is no deployment queue. Errors: 404 for a page that doesn't exist or isn't the caller's, and 409 `REVISION_CONFLICT` when the draft changed since it was reviewed.
-
-`queued` does **not** mean publicly live. Only deployment-ready verification marks live.
+Implemented as the `publishPage(pageId, expectedRevision)` server action over `linktree_publish_page()`. It returns `{ revision }` once the page is live (seconds); there is no deployment queue. Errors: 404 `PAGE_NOT_FOUND`, 409 `REVISION_CONFLICT`. Elevated users may publish a hidden page; it stays invisible until its social page is active again.
 
 ### Deployment status
 
@@ -90,32 +110,19 @@ Implemented as the `publishPage(pageId, expectedRevision)` server action over `p
   "data": {
     "status": "ready",
     "liveRevision": 2,
-    "url": "https://linkbio.example/son/tech-review"
+    "url": "https://lorelia.co/tech-review"
   }
 }
 ```
 
-### Tracking event
+### Analytics
 
-`POST /api/v1/events`
+`GET /api/v1/pages/{pageId}/analytics?from=2026-11-01&to=2026-11-30`, implemented over SECURITY INVOKER RPCs reading the GA4 daily tables under RLS. The app never calls GA4 live.
 
-```json
-{
-  "path": "/tech-review",
-  "type": "click",
-  "blockId": "b-link-1",
-  "referrerHost": "facebook.com",
-  "utmSource": "facebook"
-}
-```
-
-Implemented in `src/app/api/v1/events/route.ts` (2026-11-25). The public page knows its path, not its page id, so events name the path and the server resolves the live page. `blockId` is the clicked block's id, the product id, or `social-<type>`.
-
-- 202 `{ "accepted": true }`, also for unknown or unpublished paths, so the endpoint does not reveal which pages exist.
-- 400 for an invalid body, 413 for a body over 1 KB, 403 for another origin, and 429 for more than 60 events per minute per IP.
-- 503 when storage is unavailable or `SUPABASE_SECRET_KEY` is missing.
-
-No cookies or IPs are stored. Views are counted once per tab session. Do not trust event fields for authorization or billing.
+- `linktree_page_analytics(p_from date, p_to date, p_page_id uuid default null)` → rows `(date, page_id, views, clicks, fetched_at)` for accessible pages; zero days filled in for synced dates; range at most 90 days.
+- `linktree_page_click_breakdown(p_page_id, p_from, p_to)` → top `(kind, key, count)` (`product:<id>`, `link:<id>`, `social:<type>`, `<source>/<medium>`); 0 rows without access.
+- Response includes the newest `fetched_at`. The dashboard shows "Dữ liệu GA chưa cập nhật" when it is older than 9 hours, and the coverage note (no visitors who rejected cookies or block ads; may lag 1–2 days). Sync errors are never shown in detail.
+- Ex-holders lose analytics with page access.
 
 ## JSON config contract
 
@@ -134,27 +141,35 @@ Template manifests decide which block types each region accepts. Values are cons
 
 ## Internal publishing protocol
 
-On-demand (2026-11-25). `publish_page` sets `desired_version_id` and `live_version_id` to the reviewed immutable version in one locked transaction. The `deployments` table is unused for now.
+On-demand (2026-11-25). `linktree_publish_page` sets `desired_version_id` and `live_version_id` to the reviewed immutable version in one locked transaction.
 
-Since V2-12/V2-14 (2026-11-26), pages live at `/{slug}`:
+Pages live at `/{slug}`, `/{slug}/{category}`, `/{slug}/{category}/{subcategory}` on `https://lorelia.co` (apex canonical; `www` → 308 apex):
 
-- **Public reads:** `get_published_page(p_path)` (anon) returns `(page_id, config, redirect_to)`.
+- **Public reads:** `linktree_get_published_page(p_path)` returns `(page_id, config, redirect_to)`. It is granted to **`service_role` only** and called from server-only modules (`getPublishedPage`, the proxy lookup) with the server-only secret key (`SUPABASE_SECRET_KEY`). `anon` has no grant; nothing changes in the browser.
   - `/{slug}` of a live page returns `config`.
   - An old address returns `redirect_to = '/{slug}'`. Old addresses are `/{oldslug}` after a rename, or `/{username}/{slug}` from before V2-12b.
   - A live page wins over a redirect.
-- **Proxy responses:** 308 for a redirect, 404 for anything else.
+  - **Hidden pages:** no row, for both the page and its redirects, when the social page's `status <> 'active'`.
+- **Proxy responses:** 308 for a redirect, 404 for anything else. The proxy lookup is uncached, so hiding takes effect on the next request.
 - **Cache tags:** every cached lookup carries `path:{path}`, plus `page:{page_id}` when the lookup found a page.
   - publish: `updateTag(page:{id})` and `updateTag(path:/{slug})`
   - rename: `updateTag(page:{id})` and `updateTag(path:/{new})`
   - delete: `updateTag(page:{id})`
-- **Writes and roles:**
+- **RPCs (schema `linktree`):**
 
-  | RPC                                                         | Role                               | Errors                                                                                                   |
-  | ----------------------------------------------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------- |
-  | `create_page`, `publish_page`, `rename_page`, `delete_page` | admin+                             | 403 `FORBIDDEN` (role too low), 404 `PAGE_NOT_FOUND` (another company's page), 409 `SLUG_TAKEN` (global) |
-  | `save_draft`                                                | editor+                            | same codes                                                                                               |
-  | `slug_available(slug)`                                      | signed in, rate-limited by the app | none; returns `available`, `invalid`, `reserved` or `taken`                                              |
+  | RPC                                                                         | Who                    | Errors / result                                                                                       |
+  | --------------------------------------------------------------------------- | ---------------------- | ----------------------------------------------------------------------------------------------------- |
+  | `linktree_create_page(p_social_page_id, p_template_key, p_slug)`            | holder; elevated for any active social page | 404 `SOCIAL_PAGE_NOT_FOUND`, 409 `LINKTREE_EXISTS`, 409 `SLUG_TAKEN`, 400 `INVALID_SLUG` |
+  | `linktree_save_draft`, `linktree_publish_page`, `linktree_rename_page`, `linktree_delete_page` | access (elevated also on hidden pages) | 401, 403 `INACTIVE_USER`, 404 `PAGE_NOT_FOUND`, 409 `SLUG_TAKEN` / `REVISION_CONFLICT`, 400 `INVALID_SLUG` |
+  | `linktree_slug_available(slug)`                                             | active; rate-limited by the app | `available`, `invalid`, `reserved` or `taken`                                                 |
+  | `linktree_my_social_pages()`                                                | active                 | `social_page_id, fullname, platform_type, page_id, slug, status, is_live` for held pages              |
+  | `linktree_all_linktrees()`                                                  | elevated (0 rows otherwise) | every Linktree with social page name and current holders                                          |
+  | `linktree_page_analytics`, `linktree_page_click_breakdown`                  | access                 | see Analytics                                                                                         |
+  | `linktree_get_published_page(p_path)`                                       | `service_role` only    | see Public reads                                                                                      |
+  | `linktree_analytics_claim_day`, `_release_day`, `_replace_day`, `_record_failure` | `service_role` only (EOS-SOFT edge function `linktree-ga4-sync`) | not callable by `authenticated` or `anon`                    |
+
+- **Deep link (V2-22a):** `/admin/social-pages/{socialPageId}` opens the editor or the create form; 404 without access.
 
 ## Contract tests
 
-Auth failures, cross-tenant access, duplicate username/slug, invalid config, revision conflict, unsafe URL, publish trigger failure, stale deployment callback, idempotent retries, tracking rate limit.
+Unauthenticated and inactive-user rejection; holder vs ex-holder vs non-holder; concurrent holders; elevated access to every page; hidden page (holder denied, public 404 for slug and old redirects, restored unchanged); hard-delete cascade; duplicate social page (`LINKTREE_EXISTS`); duplicate or reserved slug; invalid config; revision conflict; unsafe URL; no `anon` privilege in `linktree*`; analytics 0 rows without access; idempotent `linktree_analytics_replace_day`. Database cases run in EOS-SOFT (`supabase/tests/linktree_access_test.sql`).

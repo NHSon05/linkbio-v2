@@ -6,6 +6,7 @@ import {
   GOOGLE_ATTEMPT_COOKIE,
   GOOGLE_CALLBACK_PATH,
   googleLoginError,
+  isActiveAppUser,
   safeNext,
 } from "@/lib/auth";
 
@@ -23,6 +24,9 @@ export async function GET(request: NextRequest) {
     // Cookie lỗi phải bắt đầu lại từ trang đăng nhập.
   }
   const next = safeNext(attempt?.next);
+  // V2-24d: Eosoft's signup trigger bans e-mails that are not whitelisted; GoTrue then answers user_banned.
+  if (searchParams.get("error_code") === "user_banned") return authRedirect(googleLoginError(next, "inactive"), 307);
+
   let destination = googleLoginError(next);
   if (
     typeof attempt?.flowId === "string" &&
@@ -34,7 +38,14 @@ export async function GET(request: NextRequest) {
     try {
       const supabase = await createSessionClient();
       const { data, error } = await supabase.auth.exchangeCodeForSession(code, { flowId: attempt.flowId });
-      if (!error && data.session) destination = next;
+      if (!error && data.session) {
+        // V2-24d: only active, whitelisted Eosoft users keep the session. A failed check counts as "no".
+        if ((await isActiveAppUser(supabase)) === true) destination = next;
+        else {
+          await supabase.auth.signOut({ scope: "local" });
+          destination = googleLoginError(next, "inactive");
+        }
+      }
     } catch {
       console.error("Không thể hoàn tất đăng nhập với Google.");
     }

@@ -1,5 +1,3 @@
-import { EDITABLE_TYPES } from "@/lib/renderer/blocks";
-import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { templates } from "@/templates";
 import {
@@ -7,7 +5,6 @@ import {
   SiteSchema,
   siteFromConfig,
   summaryOf,
-  type RegionName,
 } from "./site";
 
 const stored = {
@@ -51,43 +48,6 @@ describe("page config schema v1", () => {
     const site = siteFromConfig(stored, "tech-review");
     expect(summaryOf(site).publishedSlug).toBeNull();
     expect(summaryOf(site, true).publishedSlug).toBe("tech-review");
-  });
-
-  it("starts every template with valid sample content", () => {
-    // Starters may be set in any migration; the latest one per template wins (docs/template-authoring.md).
-    const sql = readdirSync("supabase/migrations")
-      .sort()
-      .map((f) => readFileSync(`supabase/migrations/${f}`, "utf8"))
-      .join("\n");
-    const latest = new Map<string, ReturnType<typeof JSON.parse>>();
-    for (const m of sql.matchAll(
-      /update (?:public|linktree)\.templates set default_config = '(\{"schemaVersion".*?\})'::jsonb/g,
-    )) {
-      const config = JSON.parse(m[1].replaceAll("''", "'"));
-      latest.set(config.template, config);
-    }
-    const configs = [...latest.values()];
-    expect(configs.map((c) => c.template).sort()).toEqual(
-      Object.keys(templates).sort(),
-    );
-    for (const config of configs) {
-      expect(PageConfigSchema.safeParse(config).success).toBe(true);
-      const ids = config.blocks.map((b: { id: string }) => b.id);
-      const placed = Object.values(config.layout).flatMap(
-        (r) => (r as { blocks: string[] }).blocks,
-      );
-      expect(placed.sort()).toEqual([...ids].sort());
-      // Every starter block is a type the editor can edit, in a region the template allows.
-      const tpl = templates[config.template];
-      for (const [region, r] of Object.entries(config.layout))
-        for (const id of (r as { blocks: string[] }).blocks) {
-          const type = config.blocks.find(
-            (b: { id: string }) => b.id === id,
-          ).type;
-          expect(EDITABLE_TYPES).toContain(type);
-          expect(tpl.regions[region as RegionName].allow).toContain(type);
-        }
-    }
   });
 });
 

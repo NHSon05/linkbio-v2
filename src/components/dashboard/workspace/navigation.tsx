@@ -16,7 +16,13 @@ import {
 } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   Sidebar,
@@ -33,13 +39,38 @@ import {
 } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { signOut } from "@/app/(auth)/login/actions";
-import { navigateWorkspace, workspaceUrl, type Section } from "@/lib/dashboard-url";
+import {
+  navigateWorkspace,
+  workspaceUrl,
+  type Section,
+} from "@/lib/dashboard-url";
 
 export const sections = [
-  { id: "home", title: "Tổng quan", icon: Home, keywords: "home thống kê lượt xem lượt nhấp" },
-  { id: "bio", title: "Nội dung", icon: Link2, keywords: "link in bio liên kết mạng xã hội hồ sơ bộ sưu tập cửa hàng sản phẩm affiliate" },
-  { id: "slug", title: "Design", icon: LayoutTemplate, keywords: "design slug template mẫu giao diện thiết kế" },
-  { id: "website", title: "Website", icon: Globe2, keywords: "xem trang công khai" },
+  {
+    id: "home",
+    title: "Tổng quan",
+    icon: Home,
+    keywords: "home thống kê lượt xem lượt nhấp",
+  },
+  {
+    id: "bio",
+    title: "Nội dung",
+    icon: Link2,
+    keywords:
+      "link in bio liên kết mạng xã hội hồ sơ bộ sưu tập cửa hàng sản phẩm affiliate",
+  },
+  {
+    id: "slug",
+    title: "Design",
+    icon: LayoutTemplate,
+    keywords: "design slug template mẫu giao diện thiết kế",
+  },
+  {
+    id: "website",
+    title: "Website",
+    icon: Globe2,
+    keywords: "xem trang công khai",
+  },
 ] as const;
 /** The page open in the editor; absent on the picker and the create form. */
 type ShellPage = { slug: string };
@@ -91,7 +122,9 @@ function ShellContents({ email, page, view, saving, children }: Props) {
       .replace(/[\u0300-\u036f]/g, "")
       .replaceAll("đ", "d");
   const term = normalize(query.trim());
-  const matches = visible.filter((section) => normalize(section.title + " " + section.keywords).includes(term));
+  const matches = visible.filter((section) =>
+    normalize(section.title + " " + section.keywords).includes(term),
+  );
   return (
     <>
       <Sidebar>
@@ -112,7 +145,7 @@ function ShellContents({ email, page, view, saving, children }: Props) {
                 <SidebarMenuButton
                   asChild
                   isActive={!page}
-                  className="h-11 gap-3 rounded-md px-4 text-base data-active:bg-olive data-active:text-ink [&_svg]:size-[18px]"
+                  className="h-11 gap-3 rounded-md px-4 text-base data-active:bg-olive data-active:text-ink [&_svg]:size-4.5"
                 >
                   <Link
                     href="/"
@@ -126,11 +159,14 @@ function ShellContents({ email, page, view, saving, children }: Props) {
                 </SidebarMenuButton>
               </SidebarMenuItem>
               {visible.map(({ id, title, icon: Icon }) => (
-                <SidebarMenuItem key={id} className={id === "home" ? "mt-3 border-t pt-4" : ""}>
+                <SidebarMenuItem
+                  key={id}
+                  className={id === "home" ? "mt-3 border-t pt-4" : ""}
+                >
                   <SidebarMenuButton
                     asChild
                     isActive={activeSection === id}
-                    className="h-11 gap-3 rounded-md px-4 text-base data-active:bg-olive data-active:text-ink [&_svg]:size-[18px]"
+                    className="h-11 gap-3 rounded-md px-4 text-base data-active:bg-olive data-active:text-ink [&_svg]:size-4.5"
                   >
                     <Link
                       href={workspaceUrl(id, slug)}
@@ -158,13 +194,21 @@ function ShellContents({ email, page, view, saving, children }: Props) {
             </span>
             <div className="min-w-0">
               <div className="text-xs font-medium">Tài khoản của bạn</div>
-              <div className="truncate text-xs text-muted-foreground" title={email}>
+              <div
+                className="truncate text-xs text-muted-foreground"
+                title={email}
+              >
                 {email}
               </div>
             </div>
           </div>
           <form action={signOut}>
-            <Button variant="ghost" size="sm" disabled={saving} className="justify-start">
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={saving}
+              className="justify-start"
+            >
               <LogOut />
               Đăng xuất
             </Button>
@@ -182,7 +226,10 @@ function ShellContents({ email, page, view, saving, children }: Props) {
           >
             <Search />
             <span className="sr-only sm:not-sr-only sm:truncate">Tìm kiếm</span>
-            <kbd aria-hidden className="ml-auto hidden rounded border px-1.5 py-0.5 font-mono text-2xs sm:block">
+            <kbd
+              aria-hidden
+              className="ml-auto hidden rounded border px-1.5 py-0.5 font-mono text-2xs sm:block"
+            >
               ⌘ K
             </kbd>
           </Button>
@@ -193,7 +240,11 @@ function ShellContents({ email, page, view, saving, children }: Props) {
               className="ml-auto max-w-[45%] gap-2 rounded-full bg-muted px-3"
               title="Chọn trang khác"
             >
-              <Link href="/" prefetch={false} aria-label={`Đang sửa /${page.slug}. Chọn trang khác`}>
+              <Link
+                href="/"
+                prefetch={false}
+                aria-label={`Đang sửa /${page.slug}. Chọn trang khác`}
+              >
                 <span className="size-2 shrink-0 rounded-full bg-brand" />
                 <span className="truncate">/{page.slug}</span>
                 <ChevronsUpDown />
@@ -201,13 +252,17 @@ function ShellContents({ email, page, view, saving, children }: Props) {
             </Button>
           )}
         </header>
-        <div className="mx-auto w-full max-w-[1560px] px-4 py-7 sm:px-7 lg:px-9 lg:py-9">{children}</div>
+        <div className="mx-auto w-full max-w-[1560px] px-4 py-7 sm:px-7 lg:px-9 lg:py-9">
+          {children}
+        </div>
       </SidebarInset>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Tìm kiếm</DialogTitle>
-            <DialogDescription>Tìm một mục trong trình chỉnh sửa trang.</DialogDescription>
+            <DialogDescription>
+              Tìm một mục trong trình chỉnh sửa trang.
+            </DialogDescription>
           </DialogHeader>
           <Input
             autoFocus
@@ -218,7 +273,12 @@ function ShellContents({ email, page, view, saving, children }: Props) {
           />
           <div className="max-h-[50vh] overflow-y-auto">
             {matches.map(({ id, title, icon: Icon }) => (
-              <Button key={id} variant="ghost" asChild className="w-full justify-start">
+              <Button
+                key={id}
+                variant="ghost"
+                asChild
+                className="w-full justify-start"
+              >
                 <Link
                   href={workspaceUrl(id, slug)}
                   prefetch={false}
@@ -241,7 +301,9 @@ function ShellContents({ email, page, view, saving, children }: Props) {
                 <ArrowUpRight className="ml-auto" />
               </Link>
             </Button>
-            {!matches.length && !!page && <p className="p-3 text-sm">Không tìm thấy kết quả.</p>}
+            {!matches.length && !!page && (
+              <p className="p-3 text-sm">Không tìm thấy kết quả.</p>
+            )}
           </div>
         </DialogContent>
       </Dialog>

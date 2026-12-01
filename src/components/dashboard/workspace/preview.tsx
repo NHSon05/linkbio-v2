@@ -59,7 +59,7 @@ function PreviewDevice({
       </BrowserFrame>
     );
   return compact ? (
-    <div className="mx-auto h-[494px] w-[243px]">
+    <div className="mx-auto h-123.5 w-60.75">
       <PhoneFrame className="max-w-none origin-top-left scale-[.76]">
         {children}
       </PhoneFrame>
@@ -145,7 +145,7 @@ export function PreviewScreen({
     // Category links point at the live page; following them here would leave the editor and drop the draft.
     <div
       ref={box}
-      className="contents [&_[data-editor-selected]]:outline-2 [&_[data-editor-selected]]:outline-offset-2 [&_[data-editor-selected]]:outline-primary"
+      className="contents **:data-editor-selected:outline-2 **:data-editor-selected:outline-offset-2 **:data-editor-selected:outline-primary"
       onClickCapture={(e) => {
         if ((e.target as Element).closest('a[href^="/"]:not([target])'))
           e.preventDefault();

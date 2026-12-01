@@ -4,7 +4,6 @@ import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
   ArrowUpRight,
-  ChevronsUpDown,
   Globe2,
   Home,
   LayoutList,
@@ -44,6 +43,8 @@ import {
   workspaceUrl,
   type Section,
 } from "@/lib/dashboard-url";
+import { cn } from "@/lib/utils";
+import { WorkspacePageSwitcher } from "@/components/dashboard/workspace/page-switcher";
 
 export const sections = [
   {
@@ -80,6 +81,8 @@ type Props = {
   page?: ShellPage;
   view: Section;
   saving: boolean;
+  dirty?: boolean;
+  fullWidth?: boolean;
   children: ReactNode;
 };
 
@@ -93,7 +96,15 @@ export function WorkspaceShell(props: Props) {
   );
 }
 
-function ShellContents({ email, page, view, saving, children }: Props) {
+function ShellContents({
+  email,
+  page,
+  view,
+  saving,
+  dirty = false,
+  fullWidth,
+  children,
+}: Props) {
   // Without a page only the picker link is shown; the sections belong to one page.
   const visible = page ? sections : [];
   const activeSection = view === "products" ? "bio" : view;
@@ -234,25 +245,20 @@ function ShellContents({ email, page, view, saving, children }: Props) {
             </kbd>
           </Button>
           {page && (
-            <Button
-              asChild
-              variant="ghost"
-              className="ml-auto max-w-[45%] gap-2 rounded-full bg-muted px-3"
-              title="Chọn trang khác"
-            >
-              <Link
-                href="/"
-                prefetch={false}
-                aria-label={`Đang sửa /${page.slug}. Chọn trang khác`}
-              >
-                <span className="size-2 shrink-0 rounded-full bg-brand" />
-                <span className="truncate">/{page.slug}</span>
-                <ChevronsUpDown />
-              </Link>
-            </Button>
+            <WorkspacePageSwitcher
+              slug={page.slug}
+              view={view}
+              dirty={dirty}
+              saving={saving}
+            />
           )}
         </header>
-        <div className="mx-auto w-full max-w-[1560px] px-4 py-7 sm:px-7 lg:px-9 lg:py-9">
+        <div
+          className={cn(
+            "mx-auto w-full px-4 py-7 sm:px-7 lg:px-9 lg:py-9",
+            !fullWidth && "max-w-[1560px]",
+          )}
+        >
           {children}
         </div>
       </SidebarInset>

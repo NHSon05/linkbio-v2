@@ -86,3 +86,70 @@ test("a deep editor route requires both a session and a visible Social Page", as
     await ownerContext.close();
   }
 });
+
+test("the picker and editor switch directly between pages, protecting unsaved edits", async ({
+  page,
+}) => {
+  const [owner, otherOwner] = await Promise.all([
+    createUser("switch"),
+    createUser("second"),
+  ]);
+  const second = await signUpAndCreatePage(page, otherOwner, "second-" + uid());
+  const assignment = await admin()
+    .schema("public")
+    .from("user_social_page")
+    .insert({
+      user_id: owner.id,
+      social_page_id: otherOwner.socialPageId,
+      holding_start_at: new Date().toISOString(),
+    });
+  if (assignment.error) throw assignment.error;
+  const first = await signUpAndCreatePage(page, owner, "first-" + uid());
+
+  await page.goto("/");
+  const row = page.getByRole("listitem").filter({ hasText: owner.name });
+  const edit = row.getByRole("link", { name: "Chỉnh sửa" });
+  await expect(edit).toHaveAttribute("href", "/dashboard/" + first);
+  await edit.click();
+  await expect(page).toHaveURL("/dashboard/" + first);
+  await page.getByRole("link", { name: "Nội dung", exact: true }).click();
+  await setProfileName(page, "Thay đổi chưa lưu");
+
+  async function openSwitcher(slug: string) {
+    await page
+      .getByRole("button", { name: "Đổi trang. Đang sửa /" + slug })
+      .click();
+    return page.getByRole("dialog", { name: "Đổi trang" });
+  }
+
+  const options = await openSwitcher(first);
+  await options.getByRole("searchbox", { name: "Tìm trang" }).fill(second);
+  const next = options.getByRole("link", { name: "/" + second, exact: true });
+  await expect(next).toHaveAttribute(
+    "href",
+    "/dashboard/" + second + "/content",
+  );
+  await next.click();
+  const confirmation = page.getByRole("dialog", {
+    name: "Bỏ thay đổi chưa lưu?",
+  });
+  await confirmation.getByRole("button", { name: "Tiếp tục sửa" }).click();
+  await expect(
+    options.getByRole("searchbox", { name: "Tìm trang" }),
+  ).toHaveValue(second);
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL("/dashboard/" + first + "/content");
+  await expect(profileName(page)).toHaveText("Thay đổi chưa lưu");
+
+  await openSwitcher(first);
+  await next.click();
+  await confirmation
+    .getByRole("link", { name: "Bỏ thay đổi và chuyển" })
+    .click();
+  await expect(page).toHaveURL("/dashboard/" + second + "/content");
+
+  const back = await openSwitcher(second);
+  await back.getByRole("link", { name: "/" + first, exact: true }).click();
+  await expect(page).toHaveURL("/dashboard/" + first + "/content");
+  await expect(profileName(page)).not.toHaveText("Thay đổi chưa lưu");
+});

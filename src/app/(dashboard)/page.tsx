@@ -91,7 +91,7 @@ async function Dashboard({
     listAllLinktrees(),
   ]);
   return (
-    <WorkspaceShell email={email} view="home" saving={false}>
+    <WorkspaceShell email={email} view="home" saving={false} fullWidth>
       <SocialPagePicker mine={mine} all={all} />
     </WorkspaceShell>
   );

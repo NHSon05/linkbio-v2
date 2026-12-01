@@ -1,5 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createUser, save, signUpAndCreatePage } from "./helpers";
+import {
+  createUser,
+  publish,
+  save,
+  signUp,
+  signUpAndCreatePage,
+} from "./helpers";
 
 const TEXT = "Đoạn E2E";
 const BUTTON = "Nút E2E";
@@ -170,4 +176,71 @@ test("element list: add, edit in place, reorder, hide, persist", async ({
 
   await visible.click();
   await expect.poll(() => previewBefore(page, TEXT, BUTTON)).toBe(true);
+});
+
+test("Bento preview reorders cards by mouse and keyboard and saves the draft order", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 950 });
+  const owner = await createUser("preview");
+  await signUp(page, owner);
+  await page.getByRole("button", { name: "Tiếp tục", exact: true }).click();
+  const presets = page.getByRole("dialog", { name: "Chọn mẫu" });
+  await presets.getByRole("button", { name: "Bento", exact: true }).click();
+  await presets.getByRole("button", { name: "Tạo trang", exact: true }).click();
+
+  const preview = page.getByRole("region", { name: "Xem trước trang bio" });
+  const youtube = "Kênh YouTube";
+  const blog = "Blog & góc nhìn";
+  const tile = (title: string) =>
+    preview.locator("[data-preview-block]").filter({
+      has: page.getByText(title, { exact: true }),
+    });
+  await expect(tile(youtube)).toBeAttached();
+  const a = await tile(youtube).getAttribute("data-preview-block");
+  const b = await tile(blog).getAttribute("data-preview-block");
+  const before = await order(page);
+  expect(before.indexOf(a)).toBeLessThan(before.indexOf(b));
+  await tile(youtube).scrollIntoViewIfNeeded();
+  await tile(blog).scrollIntoViewIfNeeded();
+  const start = await tile(youtube).boundingBox();
+  const end = await tile(blog).boundingBox();
+  if (!start || !end) throw new Error("Bento tiles missing from preview");
+  expect(start.x).toBeLessThan(end.x);
+  expect(Math.abs(start.y - end.y)).toBeLessThan(2);
+
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, {
+    steps: 12,
+  });
+  await expect(tile(blog)).toHaveAttribute("data-preview-drop-target", "");
+  await page.mouse.up();
+  await expect.poll(() => previewBefore(page, blog, youtube)).toBe(true);
+  const moved = await order(page);
+  expect(moved.indexOf(b)).toBeLessThan(moved.indexOf(a));
+  await save(page);
+  await page.reload();
+  await expect.poll(() => order(page)).toEqual(moved);
+  await expect.poll(() => previewBefore(page, blog, youtube)).toBe(true);
+
+  await preview
+    .getByRole("button", { name: "Kéo trong xem trước: " + youtube })
+    .focus();
+  await page.keyboard.press("Space");
+  await expect(
+    page.getByText("Đã nhấc Kênh YouTube.", { exact: true }),
+  ).toBeAttached();
+  // The keyboard sensor registers its keydown listener in a timer after pickup.
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 0)));
+  await page.keyboard.press("ArrowLeft");
+  await expect(tile(blog)).toHaveAttribute("data-preview-drop-target", "");
+  await page.keyboard.press("Space");
+  await expect.poll(() => order(page)).toEqual(before);
+  await publish(page);
+  await page.getByRole("link", { name: "Website", exact: true }).click();
+  await expect(preview.getByText(youtube, { exact: true })).toBeAttached();
+  await expect(
+    preview.getByRole("button", { name: /Kéo trong xem trước/ }),
+  ).toHaveCount(0);
 });

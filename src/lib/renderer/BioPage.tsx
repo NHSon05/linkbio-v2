@@ -133,6 +133,11 @@ const withBtn = (base: string, btn: Btn) =>
   btn.fill || btn.shadow ? cn(base, btn.fill, btn.shadow) : base;
 
 type Drawn = Exclude<Element, { type: "legacy" }>;
+export type WrapPreviewBlock = (
+  element: Drawn,
+  content: ReactNode,
+  style?: CSSProperties,
+) => ReactNode;
 type HeaderLayout = (typeof HEADER_LAYOUTS)[number];
 type Layout = NonNullable<Drawn["styles"]["layout"]>;
 
@@ -170,9 +175,12 @@ function toBlock(el: Drawn): Block | null {
 export function BioPage({
   site: page,
   view,
+  wrapPreviewBlock,
 }: {
   site: PageView;
   view?: CategoryMatch;
+  /** Surrounds the rendered blocks with editing controls in the draft preview. */
+  wrapPreviewBlock?: WrapPreviewBlock;
 }) {
   const theme = resolveStyle(page);
   const { look } = theme;
@@ -256,19 +264,33 @@ export function BioPage({
         );
         i++;
       } else if (el.type === "catalog") {
-        out.push(<ChipNav key={el.id} label="Danh mục" items={categories} />);
+        out.push(
+          <CatalogBlock
+            key={el.id}
+            el={el}
+            categories={categories}
+            wrap={wrapPreviewBlock}
+          />,
+        );
         i++;
       } else if (el.type === "collection") {
-        out.push(
+        const content = (
           <CollectionView
-            key={el.id}
             el={el}
             site={site}
             theme={theme}
             btn={btn}
             columns={page.desktop.columns}
             categories={categories}
-          />,
+            wrapPreviewBlock={wrapPreviewBlock}
+          />
+        );
+        out.push(
+          <Fragment key={el.id}>
+            {wrapPreviewBlock && el.children.some((child) => child.visible)
+              ? wrapPreviewBlock(el, content)
+              : content}
+          </Fragment>,
         );
         i++;
       } else {
@@ -289,6 +311,7 @@ export function BioPage({
             theme={theme}
             btn={btn}
             columns={page.desktop.columns}
+            wrapPreviewBlock={wrapPreviewBlock}
           />,
         );
         i = j;
@@ -386,6 +409,7 @@ function Group({
   theme,
   btn,
   columns,
+  wrapPreviewBlock,
 }: {
   layout: Layout;
   elements: Drawn[];
@@ -393,6 +417,7 @@ function Group({
   theme: ResolvedStyle;
   btn: Btn;
   columns: number;
+  wrapPreviewBlock?: WrapPreviewBlock;
 }) {
   const cards: Drawn[] = elements.filter((el) => el.type === "card");
   return (
@@ -407,17 +432,21 @@ function Group({
       )}
     >
       {elements.map((el) => {
-        const content = (
-          <ElementView
-            el={el}
-            site={site}
-            look={theme.look}
-            btn={btn}
-            // A card's tone is its position among the group's cards.
-            tone={cards.indexOf(el)}
-          />
-        );
+        const content = renderElementView({
+          el,
+          site,
+          look: theme.look,
+          btn,
+          // A card's tone is its position among the group's cards.
+          tone: cards.indexOf(el),
+        });
         const vars = elementVars(el.styles, theme.button);
+        if (wrapPreviewBlock)
+          return (
+            <Fragment key={el.id}>
+              {content && wrapPreviewBlock(el, content, vars)}
+            </Fragment>
+          );
         if (!vars) return <Fragment key={el.id}>{content}</Fragment>;
         // display:contents keeps grid spans; a scroller item needs a real box to take the slide width.
         return (
@@ -452,6 +481,7 @@ function CollectionView({
   btn,
   columns,
   categories,
+  wrapPreviewBlock,
 }: {
   el: Collection;
   site: Site;
@@ -459,6 +489,7 @@ function CollectionView({
   btn: Btn;
   columns: number;
   categories: { id: string; href: string; name: string }[];
+  wrapPreviewBlock?: WrapPreviewBlock;
 }) {
   const kids = el.children.filter((c) => c.visible);
   if (!kids.length) return null;
@@ -469,7 +500,12 @@ function CollectionView({
     for (let i = 0; i < list.length;) {
       if (list[i].type === "catalog") {
         out.push(
-          <ChipNav key={list[i].id} label="Danh mục" items={categories} />,
+          <CatalogBlock
+            key={list[i].id}
+            el={list[i]}
+            categories={categories}
+            wrap={wrapPreviewBlock}
+          />,
         );
         i++;
         continue;
@@ -485,6 +521,7 @@ function CollectionView({
           theme={theme}
           btn={btn}
           columns={columns}
+          wrapPreviewBlock={wrapPreviewBlock}
         />,
       );
       i = j;
@@ -492,6 +529,17 @@ function CollectionView({
     return out;
   };
   const [first, ...rest] = kids;
+  const featured =
+    layout === "showcase" && first.type !== "catalog"
+      ? renderElementView({
+          el: first,
+          site,
+          look: theme.look,
+          btn,
+          tone: 0,
+          featured: true,
+        })
+      : null;
   return (
     <section
       data-collection={layout}
@@ -505,18 +553,11 @@ function CollectionView({
             data-featured=""
             className="text-base [&_a]:min-h-16 [&_a]:text-base"
           >
-            {first.type === "catalog" ? (
-              group([first], "f")
-            ) : (
-              <ElementView
-                el={first}
-                site={site}
-                look={theme.look}
-                btn={btn}
-                tone={0}
-                featured
-              />
-            )}
+            {first.type === "catalog"
+              ? group([first], "f")
+              : featured && wrapPreviewBlock
+                ? wrapPreviewBlock(first, featured)
+                : featured}
           </div>
           {group(rest, "r")}
         </>
@@ -557,7 +598,7 @@ function elementVars(
 const SPACER = { sm: "h-2", md: "h-6", lg: "h-12" } as const;
 
 /** One element: the v2-only types here, the rest through the v1 block components. */
-function ElementView({
+function renderElementView({
   el,
   site,
   look,
@@ -719,6 +760,20 @@ const path = (...segments: string[]) =>
   "/" + segments.map(encodeURIComponent).join("/");
 
 /** Compact list of links to category pages (client navigation through next/link). */
+function CatalogBlock({
+  el,
+  categories,
+  wrap,
+}: {
+  el: Drawn;
+  categories: { id: string; href: string; name: string }[];
+  wrap?: WrapPreviewBlock;
+}) {
+  if (!categories.length) return null;
+  const content = <ChipNav label="Danh mục" items={categories} />;
+  return wrap ? wrap(el, content) : content;
+}
+
 function ChipNav({
   label,
   items,
@@ -992,12 +1047,6 @@ function ProfileHeader({
           }
         >
           {profile.subtitle}
-        </p>
-      )}
-      {profile.about && (
-        // The editor labels this field "chỉ hiện trên desktop".
-        <p className="hidden max-w-xl text-sm whitespace-pre-line text-(--bio-muted) @5xl:block">
-          {profile.about}
         </p>
       )}
       {socials && <SocialList site={site} look={look} />}
@@ -1644,7 +1693,7 @@ function ProductGrid({
                     <img
                       alt=""
                       src={image}
-                      className="size-full object-contain p-4"
+                      className="size-full object-cover"
                     />
                   )}
                   <span
@@ -1673,7 +1722,7 @@ function ProductGrid({
                 <img
                   alt=""
                   src={image}
-                  className="aspect-square w-full bg-white object-contain p-3"
+                  className="aspect-square w-full bg-white object-cover"
                 />
               )}
               <span className="block p-3">

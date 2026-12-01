@@ -6,7 +6,12 @@ import { Panel } from "@/components/dashboard/panel";
 import { SocialPagePicker } from "@/components/dashboard/picker";
 import { CreatePageDialog } from "@/components/dashboard/workspace/create-page";
 import { WorkspaceShell } from "@/components/dashboard/workspace/navigation";
-import { getSupabaseEnv, requireActiveUser } from "@/lib/auth";
+import {
+  dashboardAccount,
+  getSupabaseEnv,
+  requireActiveUser,
+  type DashboardAccount,
+} from "@/lib/auth";
 import {
   getVisiblePageSlug,
   listAllLinktrees,
@@ -40,19 +45,19 @@ async function Dashboard({
   }
   // V2-24d: signed in and an active, whitelisted Eosoft user, checked on every request.
   const user = await requireActiveUser();
-  const email = user.email ?? "";
+  const account = dashboardAccount(user);
   const params = await searchParams;
   let pageId = first(params.page);
   const socialId = first(params.social);
 
   if (!pageId && socialId) {
     const target = await resolveSocialPage(socialId, user.id);
-    if (target.kind === "missing") return <NotFound email={email} />;
+    if (target.kind === "missing") return <NotFound account={account} />;
     if (target.kind === "create") {
       const presets = await listLinktreePresets();
       const name = target.fullname || "Trang mạng xã hội";
       return (
-        <WorkspaceShell email={email} view="home" saving={false}>
+        <WorkspaceShell account={account} view="home" saving={false}>
           <Panel title={name} hint={target.platform ?? undefined}>
             {presets.length ? (
               <CreatePageDialog
@@ -77,12 +82,12 @@ async function Dashboard({
   const view = editorSection(first(params.tab));
   if (pageId) {
     const slug = await getVisiblePageSlug(pageId);
-    if (!slug) return <NotFound email={email} />;
+    if (!slug) return <NotFound account={account} />;
     redirect(workspaceUrl(view, slug));
   }
   const legacySlug = first(params.slug);
   if (legacySlug) {
-    if (!isValidGlobalSlug(legacySlug)) return <NotFound email={email} />;
+    if (!isValidGlobalSlug(legacySlug)) return <NotFound account={account} />;
     redirect(workspaceUrl(view, legacySlug));
   }
 
@@ -90,17 +95,29 @@ async function Dashboard({
     listMySocialPages(),
     listAllLinktrees(),
   ]);
+  const creating = first(params.create) === "1";
   return (
-    <WorkspaceShell email={email} view="home" saving={false} fullWidth>
-      <SocialPagePicker mine={mine} all={all} />
+    <WorkspaceShell account={account} view="home" saving={false} fullWidth>
+      <SocialPagePicker
+        key={creating ? "create" : "browse"}
+        mine={creating ? mine.filter((row) => !row.page_id) : mine}
+        all={
+          creating
+            ? all.filter(
+                (row) => !row.page_id && row.social_page_status === "active",
+              )
+            : all
+        }
+        creating={creating}
+      />
     </WorkspaceShell>
   );
 }
 
 /** A page or social page the caller cannot reach looks the same as one that does not exist. */
-function NotFound({ email }: { email: string }) {
+function NotFound({ account }: { account: DashboardAccount }) {
   return (
-    <WorkspaceShell email={email} view="home" saving={false}>
+    <WorkspaceShell account={account} view="home" saving={false}>
       <div className="grid max-w-3xl gap-5">
         <h1 className="workspace-title">Không tìm thấy trang</h1>
         <Panel

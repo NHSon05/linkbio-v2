@@ -10,6 +10,7 @@ import {
   uid,
   type User,
   editorUrl,
+  openPageSettings,
 } from "./helpers";
 import type { Browser, Page } from "@playwright/test";
 
@@ -24,12 +25,16 @@ async function publishedPage(browser: Browser, user: User, slug: string) {
 
 async function rename(page: Page, to: string) {
   await page.goto(editorUrl(page, "slug"));
-  const field = page.getByLabel("Slug", { exact: true });
-  await field.fill(to);
-  await expect(page.locator("#page-slug-status")).toHaveText("Slug còn trống.");
-  await page.getByRole("button", { name: "Đổi slug", exact: true }).click();
+  const settings = await openPageSettings(page);
+  await settings.getByLabel("Slug", { exact: true }).fill(to);
+  await expect(settings.locator("#page-slug-status")).toHaveText(
+    "Slug còn trống.",
+  );
+  await settings.getByRole("button", { name: "Đổi slug", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/dashboard/${to}/design$`));
-  await expect(page.getByLabel("Slug", { exact: true })).toHaveValue(to);
+  const updated = await openPageSettings(page);
+  await expect(updated.getByLabel("Slug", { exact: true })).toHaveValue(to);
+  await page.keyboard.press("Escape");
 }
 
 // V2-13c / V2-14c: after renaming a published page, /{old} answers 308 to /{new}.

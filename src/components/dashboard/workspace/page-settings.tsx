@@ -8,7 +8,6 @@ import {
   renamePage,
   type PageActionResult,
 } from "@/app/(dashboard)/actions";
-import { Panel } from "@/components/dashboard/panel";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -18,6 +17,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -43,7 +43,6 @@ export function PageSettings({
     taken?.slug === slug
       ? { status: "taken" as const, suggestion: taken.suggestion }
       : live;
-  const [confirming, setConfirming] = useState(false);
   const [pending, start] = useTransition();
   const locked = pending || dirty;
 
@@ -56,16 +55,14 @@ export function PageSettings({
     });
 
   return (
-    <Panel
-      title="Cài đặt trang"
-      hint={
-        dirty
+    <div className="grid gap-3">
+      <DialogDescription>
+        {dirty
           ? "Lưu nháp trước khi đổi slug hoặc xóa trang."
           : published
             ? "Đổi slug: địa chỉ cũ sẽ tự chuyển sang địa chỉ mới."
-            : "Slug là phần cuối địa chỉ trang của bạn."
-      }
-    >
+            : "Slug là phần cuối địa chỉ trang của bạn."}
+      </DialogDescription>
       <form
         className="grid gap-1.5"
         onSubmit={(e) => {
@@ -102,18 +99,15 @@ export function PageSettings({
         </div>
         <SlugHint id="page-slug-status" check={check} apply={setSlug} />
       </form>
-      <div className="mt-4 border-t pt-4">
-        <Button
-          type="button"
-          variant="destructive"
-          disabled={locked}
-          onClick={() => setConfirming(true)}
-        >
-          <Trash2 />
-          Xóa trang
-        </Button>
-      </div>
-      <Dialog open={confirming} onOpenChange={setConfirming}>
+      <Dialog>
+        <div className="border-t pt-3">
+          <DialogTrigger asChild>
+            <Button type="button" variant="destructive" disabled={locked}>
+              <Trash2 />
+              Xóa trang
+            </Button>
+          </DialogTrigger>
+        </div>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Xóa trang /{current}?</DialogTitle>
@@ -138,6 +132,6 @@ export function PageSettings({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </Panel>
+    </div>
   );
 }

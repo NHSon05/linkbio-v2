@@ -11,8 +11,9 @@ import {
   Link2,
   LogOut,
   Search,
-  UserRound,
 } from "lucide-react";
+import type { DashboardAccount } from "@/lib/auth";
+import { DashboardAvatar } from "@/components/dashboard/avatar";
 import { BrandMark } from "@/components/brand-mark";
 import { Button } from "@/components/ui/button";
 import {
@@ -74,10 +75,10 @@ export const sections = [
   },
 ] as const;
 /** The page open in the editor; absent on the picker and the create form. */
-type ShellPage = { slug: string };
+type ShellPage = { slug: string; settings: ReactNode };
 
 type Props = {
-  email: string;
+  account: DashboardAccount;
   page?: ShellPage;
   view: Section;
   saving: boolean;
@@ -97,7 +98,7 @@ export function WorkspaceShell(props: Props) {
 }
 
 function ShellContents({
-  email,
+  account,
   page,
   view,
   saving,
@@ -200,16 +201,14 @@ function ShellContents({
         </SidebarContent>
         <SidebarFooter className="gap-3 border-t p-4">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent">
-              <UserRound size={16} />
-            </span>
+            <DashboardAvatar name={account.name} url={account.avatarUrl} size={36} />
             <div className="min-w-0">
               <div className="text-xs font-medium">Tài khoản của bạn</div>
               <div
                 className="truncate text-xs text-muted-foreground"
-                title={email}
+                title={account.email}
               >
-                {email}
+                {account.email}
               </div>
             </div>
           </div>
@@ -247,6 +246,7 @@ function ShellContents({
           {page && (
             <WorkspacePageSwitcher
               slug={page.slug}
+              settings={page.settings}
               view={view}
               dirty={dirty}
               saving={saving}

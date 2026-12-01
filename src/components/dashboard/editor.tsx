@@ -216,7 +216,7 @@ export default function Editor({
         <div key={slug} className="grid gap-5">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h4 className="workspace-title">{headings[view]}</h4>
+              <h1 className="workspace-title">{headings[view]}</h1>
               <p className="mt-2 text-sm text-muted-foreground">
                 {draft.profile.title} · /{slug}
               </p>

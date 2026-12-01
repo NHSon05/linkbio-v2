@@ -179,6 +179,6 @@ test("dashboard paths: old links redirect and sections keep the draft", async ({
     (url) => url.pathname === `/dashboard/${slug}/design`,
   );
   await expect(
-    page.getByRole("heading", { level: 1, name: "Thiết kế theo slug" }),
+    page.getByRole("heading", { level: 1, name: "Design" }),
   ).toBeVisible();
 });

@@ -128,6 +128,10 @@ test("element list: add, edit in place, reorder, hide, persist", async ({
   ).toBeAttached();
   await page.evaluate(() => new Promise((done) => setTimeout(done, 0)));
   await page.keyboard.press("ArrowDown");
+  // Wait for the move to register before dropping, as the first drag does.
+  await expect(
+    page.getByText(`${BUTTON} đang ở vị trí 2 trên ${n}.`, { exact: true }),
+  ).toBeAttached();
   await page.keyboard.press("Space");
   await expect(
     page.getByText(`Đã thả ${BUTTON} vào vị trí 2 trên ${n}.`, { exact: true }),

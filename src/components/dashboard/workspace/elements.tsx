@@ -125,7 +125,7 @@ const COLLECTION_LAYOUT_OPTIONS: Record<
   showcase: { label: "Nổi bật", icon: Maximize },
 };
 const OPTION =
-  "h-auto flex-1 flex-col gap-1.5 rounded-lg! border bg-muted/40 px-2 py-2.5 text-xs font-medium hover:bg-muted data-[state=on]:bg-card data-[state=on]:ring-2 data-[state=on]:ring-primary";
+  "h-auto flex-1 flex-col gap-1.5 rounded-lg! border bg-muted/40 px-2 py-2.5 text-center text-base font-medium whitespace-normal hover:bg-muted data-[state=on]:bg-card data-[state=on]:ring-2 data-[state=on]:ring-primary";
 const URL_ERROR = "Chỉ dùng liên kết http(s) hoặc đường dẫn bắt đầu bằng /.";
 const urlProblem = (value: string) =>
   UrlSchema.safeParse(value).success ? null : URL_ERROR;
@@ -600,7 +600,7 @@ function CollectionCard({
         transition,
       }}
       className={cn(
-        "grid gap-3 rounded-lg border bg-card p-2 pb-3 text-sm shadow-soft",
+        "grid gap-3 rounded-lg border bg-card p-2 pb-3 text-base shadow-soft",
         selected && "ring-2 ring-primary",
         isDragging && "relative z-10 shadow-float",
       )}
@@ -627,17 +627,13 @@ function CollectionCard({
             !el.visible && "opacity-60",
           )}
         >
-          <span className="text-2xs tracking-wide text-muted-foreground uppercase">
-            Bộ sưu tập · {el.children.length} phần tử
-            {!el.visible && " · đang ẩn"}
-          </span>
           <InlineEdit
             id={`el-${el.id}-title`}
             label="Tiêu đề bộ sưu tập"
             value={el.props.title ?? ""}
             placeholder="Thêm tiêu đề bộ sưu tập"
             startEditing={fresh}
-            className="text-sm font-medium"
+            className="text-lg font-medium"
             onCommit={(value) =>
               edit((c) => {
                 c.props.title = value;
@@ -702,7 +698,7 @@ function CollectionCard({
           <ToggleGroup
             type="single"
             aria-label={`Bố cục ${name}`}
-            className="grid w-full grid-cols-4"
+            className="grid w-full grid-cols-2 sm:grid-cols-4"
             value={el.props.layout}
             disabled={locked}
             onValueChange={(value) =>
@@ -733,7 +729,7 @@ function CollectionCard({
           <div
             ref={setZoneRef}
             className={cn(
-              "rounded-lg border-thick border-dashed px-3 text-center text-xs text-muted-foreground",
+              "rounded-lg border-thick border-dashed px-3 text-center text-base text-muted-foreground",
               el.children.length ? "py-2" : "py-6",
               isOver && "border-primary bg-primary/5 text-foreground",
             )}
@@ -743,7 +739,7 @@ function CollectionCard({
           {picker(
             <Button
               variant="secondary"
-              className="w-full"
+              className="w-full text-base"
               aria-label={`Thêm vào ${name}`}
               disabled={locked}
             >
@@ -965,7 +961,7 @@ function ElementCard({
         transition,
       }}
       className={cn(
-        "rounded-lg bg-card text-sm shadow-soft",
+        "rounded-lg bg-card text-base shadow-soft",
         selected && "ring-2 ring-primary",
         isDragging && "relative z-10 shadow-float",
       )}
@@ -996,11 +992,11 @@ function ElementCard({
               placeholder={`Thêm ${title.label.toLocaleLowerCase("vi")}`}
               multiline={title.kind === "textarea"}
               startEditing={fresh}
-              className="text-sm font-medium"
+              className="text-lg font-medium"
               onCommit={(value) => setProp(update, el.id, title.key, value)}
             />
           ) : (
-            <span className="truncate text-sm font-medium">{label}</span>
+            <span className="truncate text-lg font-medium">{label}</span>
           )}
           {url && (
             <InlineEdit
@@ -1009,12 +1005,12 @@ function ElementCard({
               value={text(url.key)}
               placeholder="Thêm liên kết"
               validate={urlProblem}
-              className="text-xs text-muted-foreground"
+              className="text-base text-muted-foreground"
               onCommit={(value) => setProp(update, el.id, url.key, value)}
             />
           )}
           {legacy && (
-            <p className="text-xs text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               Khối này thuộc mẫu cũ và không còn được hỗ trợ, nên không hiện
               trên trang. Nội dung được giữ lại để không mất dữ liệu; bạn có thể
               xóa nếu không cần.
@@ -1034,8 +1030,8 @@ function ElementCard({
         {!legacy && (
           <Button
             variant="ghost"
-            size="xs"
-            className="text-muted-foreground"
+            size="sm"
+            className="text-base text-muted-foreground"
             aria-expanded={expanded}
             aria-controls={`el-${el.id}-more`}
             onClick={onExpand}
@@ -1049,8 +1045,8 @@ function ElementCard({
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
-                size="xs"
-                className="text-muted-foreground"
+                size="sm"
+                className="text-base text-muted-foreground"
                 aria-label={`Chuyển ${label} vào bộ sưu tập…`}
               >
                 <FolderInput />
@@ -1071,8 +1067,8 @@ function ElementCard({
         {onTakeOut && (
           <Button
             variant="ghost"
-            size="xs"
-            className="text-muted-foreground"
+            size="sm"
+            className="text-base text-muted-foreground"
             onClick={onTakeOut}
             aria-label={`Đưa ${label} ra ngoài ${parent ? collectionName(parent) : "bộ sưu tập"}`}
           >
@@ -1082,12 +1078,12 @@ function ElementCard({
         )}
         <Button
           variant="ghost"
-          size="icon-xs"
-          className="ml-auto text-muted-foreground hover:text-destructive"
+          size="icon-sm"
+          className="ml-auto size-9 text-muted-foreground hover:text-destructive"
           onClick={onRemove}
           aria-label={`Xóa ${label}`}
         >
-          <Trash2 />
+          <Trash2 className="size-4.5" />
         </Button>
       </div>
       {expanded && !legacy && (

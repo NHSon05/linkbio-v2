@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import {
   createSessionClient,
   INACTIVE_LOGIN,
+  requireActiveUser,
   requireUser,
   signOutLocal,
 } from "@/lib/auth";
@@ -53,6 +54,30 @@ async function failure(error: RpcError, status: number) {
 function logUnexpected(what: string, kind: RpcErrorKind, error: RpcError) {
   if (kind === "unknown" || kind === "forbidden")
     console.error(what + " failed", error?.code || "unknown");
+}
+
+/** List only editable addresses under the caller's session RLS. */
+export async function listWorkspaceSlugs(): Promise<string[]> {
+  await requireActiveUser();
+  const supabase = await createSessionClient();
+  const slugs: string[] = [];
+  const batchSize = 250;
+  let after = "";
+
+  for (;;) {
+    const { data, error } = await supabase
+      .from("pages")
+      .select("slug")
+      .gt("slug", after)
+      .order("slug")
+      .limit(batchSize);
+    if (error) throw new Error("Không tải được danh sách trang.");
+    for (const { slug } of data) {
+      if (typeof slug === "string" && isValidGlobalSlug(slug)) slugs.push(slug);
+    }
+    if (data.length < batchSize) return slugs;
+    after = data[data.length - 1].slug;
+  }
 }
 
 export type CreatePageState = {

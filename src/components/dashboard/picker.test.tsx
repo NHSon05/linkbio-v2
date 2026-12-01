@@ -394,8 +394,9 @@ describe("SocialPagePicker, Tất cả Linktree", () => {
   );
 
   it("links a Linktree to its editor and a social page without one to the create form", () => {
-    expect(html).toContain("/shop");
-    expect(html).toContain("Mở trình chỉnh sửa");
+    expect(html).toContain('href="/dashboard/shop"');
+    expect(html).toContain("Chỉnh sửa");
+    expect(html).not.toContain('href="/?page=');
     expect(html).toContain("Chưa có Linktree");
     expect(html).toContain(
       'href="/?social=00000000-0000-4000-8000-000000000012"',

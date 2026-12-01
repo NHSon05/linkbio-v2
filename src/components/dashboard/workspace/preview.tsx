@@ -7,6 +7,9 @@ import type { PageView } from "@/lib/schemas/to-v2";
 import { ConvertedV1Schema } from "@/lib/schemas/page-v2";
 import { BrowserFrame, PhoneFrame } from "@/components/dashboard/device-frame";
 import { Button } from "@/components/ui/button";
+import { SortablePreview } from "./preview-sort";
+
+type Reorder = (id: string, overId: string) => void;
 
 export function DevicePicker({
   desktop,
@@ -109,6 +112,8 @@ export function PreviewScreen({
   desktop,
   compact = false,
   selected,
+  onReorder,
+  dragDisabled,
 }: {
   site?: PageView;
   slug: string;
@@ -119,6 +124,8 @@ export function PreviewScreen({
   title?: string;
   /** Element id to outline (V2-57), matched by the renderer's data-block-id. */
   selected?: string;
+  onReorder?: Reorder;
+  dragDisabled?: boolean;
 }) {
   const result = useMemo(() => (site ? previewPage(site) : {}), [site]);
   // While a field is half typed (e.g. a URL), keep showing the last valid draft instead of an error screen.
@@ -133,9 +140,10 @@ export function PreviewScreen({
     for (const el of root.querySelectorAll("[data-editor-selected]"))
       el.removeAttribute("data-editor-selected");
     if (!selected) return;
-    const target = root.querySelector(
-      `[data-block-id="${CSS.escape(selected)}"]`,
-    );
+    const id = CSS.escape(selected);
+    const target =
+      root.querySelector(`[data-preview-block="${id}"]`) ??
+      root.querySelector(`[data-block-id="${id}"]`);
     target?.setAttribute("data-editor-selected", "");
     if (!target || scrolledTo.current === selected) return;
     scrolledTo.current = selected;
@@ -145,7 +153,7 @@ export function PreviewScreen({
     // Category links point at the live page; following them here would leave the editor and drop the draft.
     <div
       ref={box}
-      className="contents **:data-editor-selected:outline-2 **:data-editor-selected:outline-offset-2 **:data-editor-selected:outline-primary"
+      className="contents **:data-editor-selected:outline-2 **:data-editor-selected:outline-offset-2 **:data-editor-selected:outline-primary **:data-preview-drop-target:outline-2 **:data-preview-drop-target:outline-dashed **:data-preview-drop-target:outline-offset-2 **:data-preview-drop-target:outline-brand"
       onClickCapture={(e) => {
         if ((e.target as Element).closest('a[href^="/"]:not([target])'))
           e.preventDefault();
@@ -159,7 +167,15 @@ export function PreviewScreen({
           Xem trước chưa cập nhật: {result.problem}
         </p>
       )}
-      <BioPage site={page} />
+      {onReorder ? (
+        <SortablePreview
+          page={page}
+          onReorder={onReorder}
+          disabled={!!dragDisabled || !result.page}
+        />
+      ) : (
+        <BioPage site={page} />
+      )}
     </div>
   ) : (
     <p
@@ -188,12 +204,16 @@ export function SitePreview({
   published = false,
   fullPage = false,
   selected,
+  onReorder,
+  dragDisabled,
 }: {
   site: PageView;
   landingUrl: string;
   published?: boolean;
   fullPage?: boolean;
   selected?: string;
+  onReorder?: Reorder;
+  dragDisabled?: boolean;
 }) {
   const [desktop, setDesktop] = useState(false);
   const content = (
@@ -204,6 +224,8 @@ export function SitePreview({
       published={published}
       desktop={fullPage ? undefined : desktop}
       selected={selected}
+      onReorder={published ? undefined : onReorder}
+      dragDisabled={dragDisabled}
       title={published ? "Website đã xuất bản" : "Bản xem trước trang bio"}
     />
   );

@@ -23,6 +23,8 @@ import {
   type NicheStyle,
 } from "@/lib/niche";
 import { cn } from "@/lib/utils";
+import { workspaceUrl } from "@/lib/dashboard-url";
+import { isValidGlobalSlug } from "@/lib/slug";
 
 const normalize = (s: string) =>
   s
@@ -396,15 +398,24 @@ function EmptyRow({
 
 const CreateOrOpen = ({
   pageId,
+  slug,
   socialPageId,
 }: {
   pageId: string | null;
+  slug: string | null;
   socialPageId: string;
 }) =>
   pageId ? (
     <Button asChild variant="secondary">
-      <Link href={"/?" + new URLSearchParams({ page: pageId })} prefetch={false}>
-        Mở trình chỉnh sửa
+      <Link
+        href={
+          slug && isValidGlobalSlug(slug)
+            ? workspaceUrl("home", slug)
+            : "/?" + new URLSearchParams({ page: pageId })
+        }
+        prefetch={false}
+      >
+        Chỉnh sửa
         <ArrowRight />
       </Link>
     </Button>
@@ -495,14 +506,9 @@ export function SocialPagePicker({
           );
 
   return (
-    <div className="grid max-w-5xl gap-5">
+    <div className="grid grid-cols-1 gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="workspace-title">Chọn trang</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Mỗi trang mạng xã hội có một Linktree riêng tại địa chỉ /{"{slug}"}.
-          </p>
-        </div>
+        <h1 className="workspace-title">Chọn trang</h1>
         {all.length > 0 && (
           <Segmented
             aria-label="Danh sách"
@@ -521,7 +527,7 @@ export function SocialPagePicker({
             <Input
               type="search"
               aria-label="Lọc theo tên, nền tảng hoặc slug"
-              placeholder="Lọc theo tên, nền tảng hoặc slug…"
+              placeholder="Tìm trang…"
               value={query}
               onChange={(e) => reset(setQuery)(e.target.value)}
               className="max-w-sm"
@@ -601,6 +607,7 @@ export function SocialPagePicker({
           {tab === "all" && (
             <Segmented
               aria-label="Lọc theo Linktree"
+              className="ml-auto"
               value={filter}
               onValueChange={reset(setFilter)}
               options={[
@@ -623,7 +630,7 @@ export function SocialPagePicker({
             {minePage.items.map((row) => (
               <li
                 key={row.social_page_id}
-                className="flex flex-wrap items-center gap-3 rounded-lg border bg-card px-4 py-3"
+                className="flex flex-wrap items-center gap-3 rounded-lg border bg-card p-4 sm:px-6 sm:py-5"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -644,6 +651,7 @@ export function SocialPagePicker({
                 {row.page_id && pageStatus(row.is_live)}
                 <CreateOrOpen
                   pageId={row.page_id}
+                  slug={row.slug}
                   socialPageId={row.social_page_id}
                 />
               </li>
@@ -658,7 +666,7 @@ export function SocialPagePicker({
           {allPage.items.map((row) => (
             <li
               key={row.social_page_id}
-              className="flex flex-wrap items-center gap-3 rounded-lg border bg-card px-4 py-3"
+              className="flex flex-wrap items-center gap-3 rounded-lg border bg-card p-4 sm:px-6 sm:py-5"
             >
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -689,7 +697,6 @@ export function SocialPagePicker({
                     {row.page_id ? "/" + row.slug : "Chưa có Linktree"}
                   </span>
                   <span aria-hidden="true">·</span>
-                  <span>Người giữ:</span>
                   {row.holders.length ? (
                     row.holders.map((h, i) => (
                       <span
@@ -710,14 +717,14 @@ export function SocialPagePicker({
                       </span>
                     ))
                   ) : (
-                    <span>không có</span>
+                    <span>Chưa giao</span>
                   )}
                   {row.updated_at && (
                     <>
                       <span aria-hidden="true">·</span>
-                      <span>
-                        Cập nhật {date.format(new Date(row.updated_at))}
-                      </span>
+                      <time dateTime={row.updated_at} title="Cập nhật">
+                        {date.format(new Date(row.updated_at))}
+                      </time>
                     </>
                   )}
                 </div>
@@ -725,6 +732,7 @@ export function SocialPagePicker({
               {row.page_id && pageStatus(row.is_live)}
               <CreateOrOpen
                 pageId={row.page_id}
+                slug={row.slug}
                 socialPageId={row.social_page_id}
               />
             </li>

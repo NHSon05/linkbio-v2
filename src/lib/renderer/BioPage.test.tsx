@@ -102,7 +102,7 @@ describe("BioPage", () => {
     expect(html).not.toContain("Hidden product");
   });
 
-  it("uses the template's desktop layout", () => {
+  it("uses the template's desktop layout with legacy profile data", () => {
     const config = (blocks: Block[]) => ({
       schemaVersion: 1,
       template: "video-first",
@@ -112,7 +112,7 @@ describe("BioPage", () => {
     });
     const html = render(config([{ id: "v", type: "video", title: "Clip" }]));
     expect(html).toContain('data-desktop="split"');
-    expect(html).toContain("Desktop intro");
+    expect(html).not.toContain("Desktop intro");
     // An empty hero converts split to center (data-model.md "v1 → v2 conversion").
     expect(render(config([]))).toContain('data-desktop="center"');
   });
@@ -534,6 +534,28 @@ describe("shop areas per category", () => {
       { title: "Merch", products: ["p9"] },
     ]);
   });
+
+  it.each(["classic", "shop-grid"])(
+    "fills the %s product image frame",
+    (template) => {
+      const html = render(
+        shop(),
+        {
+          ...catalog,
+          categories: [],
+          products: [
+            product("p1", { image: "https://example.com/product.png" }),
+          ],
+        },
+        template,
+      );
+      const image = html.match(
+        /<img[^>]*src="https:\/\/example\.com\/product\.png"[^>]*>/,
+      )?.[0];
+      expect(image).toContain("object-cover");
+      expect(image).not.toMatch(/\bp-\d/);
+    },
+  );
 
   it("titles the rest section with a fallback and drops it when everything is categorized", () => {
     expect(sections(render(shop({ title: "" }))).at(-1)?.title).toBe(

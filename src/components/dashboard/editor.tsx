@@ -19,6 +19,7 @@ import { SitePreview } from "@/components/dashboard/workspace/preview";
 import type { UpdateDraft } from "@/components/dashboard/workspace/products";
 import { PageSettings } from "@/components/dashboard/workspace/page-settings";
 import { UploadPage } from "@/components/dashboard/workspace/image-field";
+import { locate, moveTo } from "@/lib/elements/list";
 
 const headings = {
   home: "Tổng quan",
@@ -70,6 +71,15 @@ export default function Editor({
       return next;
     });
   };
+  function reorderPreview(id: string, overId: string) {
+    update((current) => {
+      const from = locate(current.elements, id);
+      const to = locate(current.elements, overId);
+      if (from && to && from.parent === to.parent)
+        current.elements = moveTo(current.elements, id, to.parent, to.index);
+    });
+    setSelected(id);
+  }
   /** Saves the current draft; returns its revision, or undefined after showing the error. */
   async function persist(current: PageView) {
     // The slug is the page's address, not part of its config.
@@ -115,7 +125,13 @@ export default function Editor({
     });
 
   return (
-    <WorkspaceShell email={email} page={{ slug }} view={view} saving={saving}>
+    <WorkspaceShell
+      email={email}
+      page={{ slug }}
+      view={view}
+      saving={saving}
+      dirty={dirty}
+    >
       {view === "home" ? (
         <HomeOverview
           site={draft}
@@ -193,6 +209,8 @@ export default function Editor({
                   <SitePreview
                     site={draft}
                     landingUrl={landingUrl}
+                    onReorder={reorderPreview}
+                    dragDisabled={locked}
                     selected={
                       view === "bio" ? (selected ?? undefined) : undefined
                     }

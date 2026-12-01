@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { getSupabaseEnv, GOOGLE_CALLBACK_PATH } from "@/lib/auth";
+import { isDashboardPath, parseWorkspacePath } from "@/lib/dashboard-url";
+import { DB_SCHEMA, getSupabaseEnv, GOOGLE_CALLBACK_PATH } from "@/lib/auth";
 import { isStrayPublicPath, lookupPublicPage, publicPagePath } from "@/lib/publishing/exists";
 
 /** Refreshes the Supabase session cookie and sends signed-out visitors to /login. */
@@ -35,17 +36,33 @@ export async function proxy(request: NextRequest) {
   });
 
   // getClaims() validates the JWT and refreshes an expired session.
-  const { data } = await supabase.auth.getClaims();
-  const signedIn = !!data?.claims;
+  const { data: session } = await supabase.auth.getClaims();
+  const signedIn = !!session?.claims;
 
   // API routes answer 401 themselves instead of redirecting.
   if (pathname.startsWith("/api/")) return response;
 
   // Dashboard (/) cần đăng nhập; trang công khai /{slug} giữ nguyên.
-  if (!signedIn && (pathname === "/" || pathname.startsWith("/dashboard"))) {
+  if (!signedIn && (pathname === "/" || isDashboardPath(pathname))) {
     const target = new URL("/login", request.url);
-    if (pathname !== "/") target.searchParams.set("next", pathname + search);
+    if (pathname !== "/" || search) target.searchParams.set("next", pathname + search);
     return withCookies(NextResponse.redirect(target), response);
+  }
+  // The editor streams. Resolve missing or inaccessible pages before it can send HTTP 200.
+  const editorRoute = signedIn ? parseWorkspacePath(pathname) : null;
+  if (editorRoute) {
+    const { data, error } = await supabase
+      .schema(DB_SCHEMA)
+      .from("pages")
+      .select("id")
+      .eq("slug", editorRoute.slug)
+      .maybeSingle();
+    if (!error && !data) {
+      return withCookies(
+        NextResponse.rewrite(new URL("/_not-found", request.url), { status: 404 }),
+        response,
+      );
+    }
   }
   if (signedIn && pathname === "/login") {
     return withCookies(NextResponse.redirect(new URL("/", request.url)), response);

@@ -69,7 +69,6 @@ describe("publicPagePath", () => {
     "/son/a",
     "/tech-review/laptops/macbook",
     // Not app routes any more: reserved names are checked by the database alone (V2-24b).
-    "/dashboard",
     "/register",
     // No API routes since the events endpoint went away (GA4 later, V2-25d): the database reserves "api".
     "/api",
@@ -82,6 +81,9 @@ describe("publicPagePath", () => {
     "/",
     "/ab",
     "/login",
+    "/dashboard",
+    "/dashboard/shop-demo",
+    "/dashboard/shop-demo/content",
     "/auth/callback",
     "/auth/confirm",
     "/auth/inactive",
@@ -112,9 +114,15 @@ describe("isStrayPublicPath (V2-31b)", () => {
 
   it("lists every static 2–3 segment app route", () => {
     const deep = staticAppPaths().filter((p) =>
-      [3, 4].includes(p.split("/").length),
+      [3, 4].includes(p.split("/").length) && !p.includes("["),
     );
     expect(deep.sort()).toEqual([...APP_PATHS].sort());
+  });
+
+  it("routes dashboard editor paths without a public lookup", () => {
+    expect(isStrayPublicPath("/dashboard/shop-demo/content")).toBe(false);
+    expect(isStrayPublicPath("/dashboard/shop-demo/unknown")).toBe(true);
+    expect(isStrayPublicPath("/dashboard/shop-demo/content/extra")).toBe(true);
   });
 
   it.each([

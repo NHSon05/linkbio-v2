@@ -8,6 +8,7 @@ import {
   addElement,
   canAdd,
   draftProblem,
+  headerLength,
   limitProblem,
   moveElement,
   newElementId,
@@ -70,6 +71,16 @@ describe("element list operations (V2-57)", () => {
     expect(ids(reorderElements(list, 2, 0))).toEqual(["c", "a", "b"]);
     expect(reorderElements(list, 0, -1)).toBe(list);
     expect(ids(list)).toEqual(["a", "b", "c"]);
+  });
+
+  it("counts the leading profile/social-links as the header, in either order", () => {
+    expect(
+      headerLength([el("p", "profile"), el("s", "social-links"), el("a")]),
+    ).toBe(2);
+    expect(headerLength([el("s", "social-links"), el("p", "profile")])).toBe(2);
+    // Moved below other content: not a header any more.
+    expect(headerLength([el("a"), el("p", "profile")])).toBe(0);
+    expect(headerLength([])).toBe(0);
   });
 
   it("toggles visible, but a legacy element stays hidden", () => {

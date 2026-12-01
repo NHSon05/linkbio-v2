@@ -28,7 +28,7 @@ export function DevicePicker({
         <Button
           key={label}
           variant={desktop === value ? "default" : "ghost"}
-          size="sm"
+          size="lg"
           aria-label={label}
           aria-pressed={desktop === value}
           onClick={() => onChange(value)}

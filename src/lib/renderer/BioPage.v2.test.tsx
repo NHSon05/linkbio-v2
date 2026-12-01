@@ -474,3 +474,310 @@ describe("BioPage v2 elements", () => {
     );
   });
 });
+
+describe("BioPage header layouts (Thiết kế header)", () => {
+  const withLayout = (headerLayout?: string, profile: object = {}) =>
+    v2(
+      [
+        el("el-profile", "profile", headerLayout ? { headerLayout } : {}),
+        el("el-socials", "social-links"),
+      ],
+      {
+        profile: {
+          title: "Son",
+          subtitle: "Bio",
+          avatar: "https://cdn.example.com/a.png",
+          socials: [{ type: "instagram", url: "https://instagram.com/son" }],
+          ...profile,
+        },
+      },
+    );
+  const header = (out: string) => out.match(/<header[\s\S]*?<\/header>/)![0];
+
+  it("draws classic exactly as a page without the setting", () => {
+    expect(html(withLayout("classic"))).toBe(html(withLayout()));
+    expect(header(html(withLayout()))).not.toContain("data-header-layout");
+  });
+
+  it.each(["hero", "burst"])(
+    "draws %s with the name as h1, the bio and the socials",
+    (layout) => {
+      const out = header(html(withLayout(layout)));
+      expect(out).toContain(`data-header-layout="${layout}"`);
+      expect(out).toMatch(/<h1[^>]*>Son<\/h1>/);
+      expect(out).toContain("Bio");
+      expect(out).toContain('href="https://instagram.com/son"');
+      expect(out).toContain('src="https://cdn.example.com/a.png"');
+      expect(out).toMatchSnapshot();
+    },
+  );
+
+  it("hero prefers the cover and falls back to a gradient without images", () => {
+    const cover = header(
+      html(withLayout("hero", { cover: "https://cdn.example.com/c.png" })),
+    );
+    expect(cover).toContain('src="https://cdn.example.com/c.png"');
+    expect(cover).not.toContain("a.png");
+    const none = header(html(withLayout("hero", { avatar: undefined })));
+    expect(none).not.toContain("<img");
+    expect(none).toContain("bg-linear-to-br");
+  });
+
+  it("cards look with a cover keeps the avatar, overlapping the cover", () => {
+    const page = (profile: object) =>
+      header(
+        html(
+          v2([el("el-profile", "profile")], {
+            styleId: "light", // look: "cards"
+            profile: {
+              title: "Son",
+              cover: "https://cdn.example.com/c.png",
+              ...profile,
+            },
+          }),
+        ),
+      );
+    const both = page({ avatar: "https://cdn.example.com/a.png" });
+    expect(both).toContain('src="https://cdn.example.com/c.png"');
+    expect(both).toMatch(
+      /<img[^>]*src="https:\/\/cdn\.example\.com\/a\.png"[^>]*-mt-28/,
+    );
+    // No avatar: the cover alone, with the name pulled up over it as before.
+    const coverOnly = page({});
+    expect(coverOnly).not.toContain("a.png");
+    expect(coverOnly).toContain("-mt-16");
+  });
+
+  it("burst clips the avatar with the fixed polygon", () => {
+    expect(header(html(withLayout("burst")))).toMatch(
+      /<img[^>]*style="clip-path:polygon\(50\.00% 0\.00%,/,
+    );
+  });
+
+  it.each(["hero", "burst"])(
+    "drops a javascript: avatar in %s even when the schema was bypassed",
+    (layout) => {
+      const page = withLayout(layout);
+      page.profile.avatar = "javascript:alert(1)";
+      const out = header(html(page));
+      expect(out).not.toContain("javascript:");
+      expect(out).not.toMatch(/<img[^>]*src=/);
+      expect(out).toMatch(/<h1[^>]*>Son<\/h1>/);
+    },
+  );
+});
+
+describe("BioPage collections and the email social", () => {
+  const LINK = el("k1", "button", { text: "Một", url: "https://a.vn/1" });
+  const collection = (
+    layout: string,
+    children: object[] = [
+      LINK,
+      el("k2", "button", { text: "Hai", url: "https://a.vn/2" }),
+      el("k3", "card", { text: "Ba", url: "https://a.vn/3" }),
+    ],
+    more: object = {},
+  ) => ({
+    id: "col",
+    type: "collection",
+    props: { title: "Bộ sưu tập", layout },
+    children,
+    ...more,
+  });
+
+  it.each(["list", "grid", "carousel", "showcase"])(
+    "draws a %s collection with its title and children",
+    (layout) => {
+      const out = html(v2([...PROFILE, collection(layout)]));
+      expect(out).toContain(`data-collection="${layout}"`);
+      expect(out).toContain(
+        '<h2 class="text-base font-semibold">Bộ sưu tập</h2>',
+      );
+      expect(ids(out)).toEqual(["social-instagram", "k1", "k2", "k3"]);
+      expect(out).toMatchSnapshot();
+    },
+  );
+
+  it("lays children out per layout: list stack, grid 2 columns, carousel scroller, showcase first featured", () => {
+    const group = (layout: string) =>
+      html(v2([collection(layout)])).match(/data-layout="(\w+)"/g);
+    expect(group("list")).toEqual(['data-layout="stack"']);
+    expect(group("grid")).toEqual(['data-layout="grid"']);
+    expect(group("carousel")).toEqual(['data-layout="slide"']);
+    const showcase = html(v2([collection("showcase")]));
+    expect(showcase.indexOf("data-featured")).toBeLessThan(
+      showcase.indexOf('data-block-id="k1"'),
+    );
+    expect(showcase.indexOf('data-block-id="k1"')).toBeLessThan(
+      showcase.indexOf('data-layout="stack"'),
+    );
+  });
+
+  it("draws nothing for hidden or empty collections and skips hidden children", () => {
+    expect(html(v2([collection("list", [], {})]))).not.toContain(
+      "data-collection",
+    );
+    expect(
+      html(v2([collection("list", undefined, { visible: false })])),
+    ).not.toContain("data-collection");
+    const out = html(
+      v2([collection("list", [{ ...LINK, visible: false }, el("k9", "text")])]),
+    );
+    expect(out).not.toContain('data-block-id="k1"');
+    // Only an empty text left: the collection still draws its title.
+    expect(out).toContain("data-collection");
+  });
+
+  it("drops unsafe URLs in children even when the schema was bypassed", () => {
+    const page = v2([collection("list")]);
+    const c = page.elements[0] as Extract<
+      (typeof page.elements)[number],
+      { type: "collection" }
+    >;
+    (c.children[0].props as { url: string }).url = "javascript:alert(1)";
+    (c.children[1].props as { url: string }).url = "mailto:a@b.vn";
+    const out = html(page);
+    expect(out).not.toContain("javascript:");
+    expect(out).not.toContain("mailto:");
+    expect(ids(out)).toEqual(["k3"]);
+  });
+
+  it("renders the email social as mailto: without a new tab, and only for type email", () => {
+    const out = html(
+      v2(PROFILE, {
+        profile: {
+          title: "Son",
+          socials: [{ type: "email", url: "mailto:son@shop.vn" }],
+        },
+      }),
+    );
+    expect(out).toContain(
+      '<a href="mailto:son@shop.vn" data-block-id="social-email" rel="noopener noreferrer nofollow"',
+    );
+    // Bypassing the schema: mailto: on another type, or with headers, is dropped.
+    const page = v2(PROFILE);
+    page.profile.socials = [
+      { type: "website", url: "mailto:son@shop.vn" },
+      { type: "email", url: "mailto:son@shop.vn?bcc=x@y.vn" },
+      { type: "email", url: "mailto:son@shop.vn\r\nbcc:x@y.vn" },
+    ];
+    expect(html(page)).not.toContain("mailto:");
+  });
+});
+
+describe("BioPage button, text and colour settings (Linktree-style)", () => {
+  const LINK = el("a", "button", { text: "a", url: "https://example.com/a" });
+  const page = (style: object, styleId = "dark", elements = [LINK]) =>
+    html(v2([...PROFILE, ...elements], { styleId, style }));
+  /** The class of the link with data-block-id="a". */
+  const linkClass = (out: string) =>
+    /<a [^>]*data-block-id="a"[^>]*class="([^"]*)"/.exec(out)![1];
+  const root = (out: string) => /^<div [^>]*>/.exec(out)![0];
+  const SOLID =
+    "block rounded-(--bio-button-radius) bg-(--bio-accent) px-5 py-3.5 text-center text-sm font-semibold text-[#282828]";
+
+  it("adds nothing for a page that sets none of the fields", () => {
+    const out = page({});
+    expect(linkClass(out)).toBe(SOLID);
+    expect(root(out)).not.toMatch(
+      /data-button|--bio-title|--bio-hard|--bio-button-text|:is\(h1/,
+    );
+    // Setting the style's own defaults draws the same buttons.
+    expect(linkClass(page({ buttonStyle: "solid" }))).toBe(SOLID);
+  });
+
+  it("outline: transparent, accent border and label", () => {
+    const out = page({ buttonStyle: "outline" });
+    expect(linkClass(out)).toBe(
+      "block rounded-(--bio-button-radius) px-5 py-3.5 text-center text-sm font-semibold border-2 border-(--bio-accent) bg-transparent text-(color:--bio-accent)",
+    );
+    expect(root(out)).toContain('data-button-style="outline"');
+  });
+
+  it("glass: translucent accent, blur, 1px border, page text colour", () => {
+    const cls = linkClass(page({ buttonStyle: "glass" }));
+    expect(cls).toContain(
+      "bg-[color-mix(in_srgb,var(--bio-accent)_35%,transparent)]",
+    );
+    expect(cls).toMatch(/(^| )border( |$)/);
+    expect(cls).toContain("backdrop-blur-md");
+    expect(cls).toContain("text-inherit");
+    expect(cls).not.toContain("bg-(--bio-accent)");
+  });
+
+  it("the button text colour wins over each style's label colour", () => {
+    for (const buttonStyle of ["solid", "glass", "outline"]) {
+      const out = page({ buttonStyle, buttonText: "#112233" });
+      const cls = linkClass(out);
+      expect(cls).toContain("text-(color:--bio-button-text)");
+      expect(cls).not.toMatch(
+        /text-\[#282828\]|text-inherit|text-\(color:--bio-accent\)/,
+      );
+      expect(root(out)).toContain("--bio-button-text:#112233");
+    }
+  });
+
+  it("draws each shadow; hard uses the page text colour", () => {
+    expect(linkClass(page({ buttonShadow: "none" }))).toBe(SOLID);
+    expect(linkClass(page({ buttonShadow: "soft" }))).toBe(
+      `${SOLID} shadow-soft`,
+    );
+    expect(linkClass(page({ buttonShadow: "strong" }))).toBe(
+      `${SOLID} shadow-[0_8px_24px_rgb(0_0_0/0.25)]`,
+    );
+    const hard = page({ buttonShadow: "hard" });
+    expect(linkClass(hard)).toBe(`${SOLID} shadow-[4px_4px_0_var(--bio-hard)]`);
+    expect(root(hard)).toContain("--bio-hard:#F7F7F7");
+    expect(root(page({ buttonShadow: "hard", text: "#abcdef" }))).toContain(
+      "--bio-hard:#abcdef",
+    );
+  });
+
+  it("bento rows keep their soft shadow unless the page picks another, and take the button style", () => {
+    expect(linkClass(page({}, "bento"))).toContain("shadow-soft");
+    const none = linkClass(page({ buttonShadow: "none" }, "bento"));
+    expect(none).not.toContain("shadow");
+    const outline = linkClass(page({ buttonStyle: "outline" }, "bento"));
+    expect(outline).toContain("border-2 border-(--bio-accent) bg-transparent");
+    expect(outline).not.toContain("bg-(--bio-surface)");
+  });
+
+  it("applies the page text, title colour and title font", () => {
+    const out = page({
+      font: "DM Sans",
+      text: "#123456",
+      title: "#654321",
+      titleFont: "Inter",
+    });
+    const r = root(out);
+    expect(r).toContain("color:#123456");
+    expect(r).toContain(
+      "--bio-muted:color-mix(in srgb, #123456 65%, transparent)",
+    );
+    expect(r).toContain("--bio-title:#654321");
+    expect(r).toContain(
+      "font-family:&quot;DM Sans&quot;, var(--font-dm-sans), system-ui, sans-serif",
+    );
+    expect(r).toContain(
+      "--bio-title-font:&quot;Inter&quot;, var(--font-inter), system-ui, sans-serif",
+    );
+    expect(r).toContain("[&amp;_:is(h1,h2)]:text-(color:--bio-title)");
+    expect(r).toContain(
+      "[&amp;_:is(h1,h2)]:font-(family-name:--bio-title-font)",
+    );
+  });
+
+  it("element overrides still win: the element's accent colours its outline", () => {
+    const out = page({ buttonStyle: "outline" }, "dark", [
+      el(
+        "a",
+        "button",
+        { text: "a", url: "https://example.com/a" },
+        { styles: { accent: "#112233" } },
+      ),
+    ]);
+    expect(out).toMatch(
+      /<div style="--bio-accent:#112233;[^"]*" class="contents"><a [^>]*class="[^"]*border-\(--bio-accent\)/,
+    );
+  });
+});

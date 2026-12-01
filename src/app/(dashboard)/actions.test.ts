@@ -189,6 +189,44 @@ describe("publishPage validation", () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
+  it("saves and publishes the extended editor config for the same Linktree ID", async () => {
+    const draft = {
+      ...config([
+        { id: "hero", type: "profile", props: { headerLayout: "hero" } },
+        {
+          id: "collection",
+          type: "collection",
+          props: { title: "Đề xuất", layout: "grid" },
+          children: [button("product", "https://x.vn")],
+        },
+      ]),
+      style: { buttonStyle: "outline", titleFont: "Manrope" },
+    };
+    rpc.mockResolvedValueOnce({
+      data: [{ revision: 4 }],
+      error: null,
+      status: 200,
+    });
+
+    expect(await saveDraft(PAGE, 3, draft)).toEqual({ revision: 4 });
+    const [name, args] = rpc.mock.calls[0];
+    expect(name).toBe("linktree_save_draft");
+    expect(args).toMatchObject({
+      p_page_id: PAGE,
+      p_expected_revision: 3,
+      p_config: draft,
+    });
+
+    readDraft.mockResolvedValue({ revision: 4, config: args.p_config });
+    expect(await publishPage(PAGE, 4)).toEqual({ revision: 4 });
+    expect(rpc).toHaveBeenLastCalledWith("linktree_publish_page", {
+      p_page_id: PAGE,
+      p_expected_revision: 4,
+    });
+    expect(updateTag).toHaveBeenCalledWith("page:" + PAGE);
+    expect(updateTag).toHaveBeenCalledWith("path:/shop");
+  });
+
   it("publishes a valid v2 or v1 draft and refreshes the cache", async () => {
     for (const draft of [
       config([button("el-1", "https://x.vn")]),
@@ -271,7 +309,7 @@ describe("RPC error mapping", () => {
   it("creates the Linktree of a social page and opens its editor", async () => {
     rpc.mockResolvedValue({ data: { id: PAGE }, error: null, status: 200 });
     await expect(createPage({}, createForm({}))).rejects.toThrow(
-      `REDIRECT /?page=${PAGE}&tab=bio`,
+      "REDIRECT /dashboard/my-shop/content",
     );
     expect(rpc).toHaveBeenCalledWith("linktree_create_page", {
       p_social_page_id: SOCIAL,

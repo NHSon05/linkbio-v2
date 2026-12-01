@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { ArrowUpRight, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { publishPage, saveDraft } from "@/app/(dashboard)/actions";
@@ -11,28 +11,21 @@ import type { PageView } from "@/lib/schemas/to-v2";
 import { Panel, StatusPill } from "@/components/dashboard/panel";
 import { Button } from "@/components/ui/button";
 import { Design } from "@/components/dashboard/workspace/design";
-import { ElementList } from "@/components/dashboard/workspace/elements";
+import { ContentPage } from "@/components/dashboard/workspace/content";
 import { HomeOverview } from "@/components/dashboard/workspace/home";
-import {
-  sections,
-  WorkspaceShell,
-} from "@/components/dashboard/workspace/navigation";
+import { WorkspaceShell } from "@/components/dashboard/workspace/navigation";
+import { navigateWorkspace, parseWorkspacePath } from "@/lib/dashboard-url";
 import { SitePreview } from "@/components/dashboard/workspace/preview";
-import {
-  ProductManager,
-  type UpdateDraft,
-} from "@/components/dashboard/workspace/products";
+import type { UpdateDraft } from "@/components/dashboard/workspace/products";
 import { PageSettings } from "@/components/dashboard/workspace/page-settings";
-import { Profile } from "@/components/dashboard/workspace/profile";
-import { SocialLinks } from "@/components/dashboard/workspace/social-links";
 import { UploadPage } from "@/components/dashboard/workspace/image-field";
 
 const headings = {
   home: "Tổng quan",
-  bio: "Link in bio",
-  slug: "Thiết kế theo slug",
+  bio: "Nội dung",
+  slug: "Design",
   website: "Website",
-  products: "Sản phẩm affiliate",
+  products: "Nội dung",
 };
 
 /**
@@ -52,8 +45,7 @@ export default function Editor({
   /** Null when analytics could not be loaded. */
   traffic: PageTraffic | null;
 }) {
-  const params = useSearchParams();
-  const view = sections.find((s) => s.id === params.get("tab"))?.id ?? "home";
+  const view = parseWorkspacePath(usePathname())?.view ?? "home";
   const slug = page.site.slug;
   const [saved, setSaved] = useState<PageView>(page.site);
   const [draft, setDraft] = useState<PageView>(page.site);
@@ -123,16 +115,10 @@ export default function Editor({
     });
 
   return (
-    <WorkspaceShell
-      email={email}
-      page={{ id: page.id, slug, title: draft.profile.title }}
-      view={view}
-      saving={saving}
-    >
+    <WorkspaceShell email={email} page={{ slug }} view={view} saving={saving}>
       {view === "home" ? (
         <HomeOverview
           site={draft}
-          pageId={page.id}
           published={!!live}
           landingUrl={landingUrl}
           traffic={traffic}
@@ -174,51 +160,32 @@ export default function Editor({
               <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(310px,1fr)]">
                 {/* FE-05: uploads go to this page's folder. */}
                 <UploadPage value={page.id}>
-                  {view === "products" ? (
-                    <ProductManager
-                      site={draft}
+                  {view === "bio" || view === "products" ? (
+                    <ContentPage
+                      draft={draft}
                       update={update}
                       locked={locked}
                       landingUrl={landingUrl}
+                      tab={view === "products" ? "shop" : "links"}
+                      onTab={(next) =>
+                        navigateWorkspace(next === "shop" ? "products" : "bio", slug)
+                      }
+                      selected={selected}
+                      onSelect={setSelected}
                     />
                   ) : (
                     <fieldset
                       disabled={locked}
                       className="grid min-w-0 gap-4"
-                      aria-label="Nội dung trang"
+                      aria-label="Thiết kế trang"
                     >
-                      {view === "bio" && (
-                        <>
-                          <SocialLinks
-                            site={draft}
-                            update={update}
-                            locked={locked}
-                          />
-                          <Profile draft={draft} update={update} />
-                          <ElementList
-                            draft={draft}
-                            update={update}
-                            locked={locked}
-                            selected={selected}
-                            onSelect={setSelected}
-                          />
-                        </>
-                      )}
-                      {view === "slug" && (
-                        <>
-                          <PageSettings
-                            pageId={page.id}
-                            slug={slug}
-                            published={!!live}
-                            dirty={edited}
-                          />
-                          <Design
-                            draft={draft}
-                            update={update}
-                            locked={locked}
-                          />
-                        </>
-                      )}
+                      <PageSettings
+                        pageId={page.id}
+                        slug={slug}
+                        published={!!live}
+                        dirty={edited}
+                      />
+                      <Design draft={draft} update={update} locked={locked} />
                     </fieldset>
                   )}
                 </UploadPage>

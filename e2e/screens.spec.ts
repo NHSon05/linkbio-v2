@@ -4,13 +4,12 @@ import {
   createPage,
   createUser,
   editorUrl,
-  profileName,
+  setProfileName,
   save,
   signUp,
 } from "./helpers";
 
-// UI-RESP: every dashboard view at phone, tablet and desktop widths. CI uploads the PNGs (artifact
-// "dashboard-screens") for review, and the test records any view that scrolls sideways.
+// UI-RESP: saves screenshots for each dashboard view and records any sideways scrolling.
 const DIR = "e2e-screens";
 const WIDTHS = [
   { name: "phone", width: 375, height: 812 },
@@ -46,8 +45,8 @@ test("dashboard views at phone, tablet and desktop widths", async ({
   await page.setViewportSize(WIDTHS[2]);
   await createPage(page);
   const url = (tab: string) => editorUrl(page, tab);
-  await profileName(page).fill("Responsive Shop");
-  await page.goto(url("products"));
+  await setProfileName(page, "Responsive Shop");
+  await page.getByRole("tab", { name: "Cửa hàng", exact: true }).click();
   await page.getByLabel("Đường dẫn sản phẩm").fill("https://example.com/a");
   await page
     .getByRole("button", { name: "Thêm sản phẩm", exact: true })

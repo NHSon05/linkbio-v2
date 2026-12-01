@@ -1,5 +1,6 @@
 import "server-only";
 import { createSessionClient } from "@/lib/auth";
+import { isValidGlobalSlug } from "@/lib/slug";
 import { fillDays, vietnamToday, type TrafficDay } from "@/lib/analytics";
 import type { StyleId } from "@/lib/schemas/page-v2";
 import { pageViewFromConfig, type PageView } from "@/lib/schemas/to-v2";
@@ -120,6 +121,26 @@ export async function listAllLinktrees(): Promise<AnyLinktree[]> {
   });
 }
 
+export type LinktreePreset = { key: string; name: string; preview: PageView };
+
+/** Use the same active defaults as linktree_create_page for the picker previews. */
+export async function listLinktreePresets(): Promise<LinktreePreset[]> {
+  const supabase = await createSessionClient();
+  const { data, error } = await supabase
+    .from("templates")
+    .select("key, name, default_config")
+    .eq("is_active", true)
+    .order("key");
+  if (error) {
+    console.error("Linktree presets read failed", error.code || "unknown");
+    return [];
+  }
+  return (data ?? []).flatMap(({ key, name, default_config: config }) => {
+    const preview = parseOrNull(config, "mau");
+    return preview ? [{ key, name, preview }] : [];
+  });
+}
+
 export type SocialPageTarget =
   | { kind: "page"; pageId: string }
   | {
@@ -192,14 +213,27 @@ async function isElevated(userId: string) {
   return admin.data === true || automation.data === true;
 }
 
-/** FE-02/V2-24c: one page with its latest draft and live version; null when RLS hides it or it doesn't exist. */
-export async function loadPageDraft(pageId: string): Promise<PageDraft | null> {
+/** Resolves an EOS-SOFT ID link to the current slug visible to this user. */
+export async function getVisiblePageSlug(pageId: string): Promise<string | null> {
   if (!UUID.test(pageId)) return null;
+  const supabase = await createSessionClient();
+  const { data, error } = await supabase
+    .from("pages")
+    .select("slug")
+    .eq("id", pageId)
+    .maybeSingle();
+  if (error) throw new Error("Không đọc được trang.");
+  return data?.slug ?? null;
+}
+
+/** FE-02/V2-24c: one visible page with its latest draft and live version. */
+export async function loadPageDraft(address: string, by: "id" | "slug" = "id"): Promise<PageDraft | null> {
+  if (by === "id" ? !UUID.test(address) : !isValidGlobalSlug(address)) return null;
   const supabase = await createSessionClient();
   const { data: page, error } = await supabase
     .from("pages")
     .select("id, slug, draft_version_id, live_version_id, templates(key)")
-    .eq("id", pageId)
+    .eq(by, address)
     .maybeSingle();
   if (error) throw new Error("Không đọc được trang.");
   if (!page) return null;

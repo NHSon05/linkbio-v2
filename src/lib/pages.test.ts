@@ -26,6 +26,7 @@ import {
   brokenDraft,
   getPageTraffic,
   listAllLinktrees,
+  listLinktreePresets,
   listMySocialPages,
   loadPageDraft,
   resolveSocialPage,
@@ -53,6 +54,53 @@ describe("brokenDraft", () => {
     const page = brokenDraft(key, "shop");
     expect(page).toMatchObject({ presetId, styleId, slug: "shop" });
     expect(PageConfigV2Schema.safeParse(strip(page)).success).toBe(true);
+  });
+});
+
+describe("listLinktreePresets", () => {
+  it("uses the EOS-SOFT defaults as previews and preserves the RPC template key", async () => {
+    tables.templates = [
+      {
+        key: "video-first",
+        name: "Video-first",
+        default_config: { template: "video-first", profile: { title: "Video mẫu" } },
+      },
+      {
+        key: "blank",
+        name: "Trang trống",
+        default_config: {
+          schemaVersion: 2,
+          presetId: "blank",
+          styleId: "light",
+          profile: { title: "Tên của bạn" },
+          elements: [],
+        },
+      },
+    ];
+    expect(await listLinktreePresets()).toMatchObject([
+      {
+        key: "video-first",
+        name: "Video-first",
+        preview: { presetId: "video-led", profile: { title: "Video mẫu" } },
+      },
+      {
+        key: "blank",
+        name: "Trang trống",
+        preview: { presetId: "blank", elements: [] },
+      },
+    ]);
+  });
+
+  it("skips a preset whose default config cannot be rendered", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    tables.templates = [
+      { key: "classic", name: "Classic", default_config: { schemaVersion: 25 } },
+    ];
+    try {
+      expect(await listLinktreePresets()).toEqual([]);
+    } finally {
+      error.mockRestore();
+    }
   });
 });
 

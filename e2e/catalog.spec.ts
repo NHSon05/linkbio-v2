@@ -4,7 +4,7 @@ import {
   expectPublicHeading,
   expectRedirect,
   fetchOnce,
-  profileName,
+  setProfileName,
   publish,
   save,
   signUpAndCreatePage,
@@ -62,7 +62,7 @@ async function rename(page: Page, to: string) {
   await page.getByLabel("Slug", { exact: true }).fill(to);
   await expect(page.locator("#page-slug-status")).toHaveText("Slug còn trống.");
   await page.getByRole("button", { name: "Đổi slug", exact: true }).click();
-  await expect(page).toHaveURL(/tab=slug/);
+  await expect(page).toHaveURL(new RegExp(`/dashboard/${to}/design$`));
   await expect(page.getByLabel("Slug", { exact: true })).toHaveValue(to);
 }
 
@@ -81,15 +81,13 @@ test("catalog categories persist in the editor and serve public routes", async (
 
   await test.step("owner builds a category tree and assigns a product", async () => {
     await signUpAndCreatePage(page, owner, slug);
-    await profileName(page).fill(TITLE);
-    // The sidebar switches views without a reload, so the unsaved title stays in the draft.
-    await page
-      .getByRole("navigation", { name: "Điều hướng chính" })
-      .getByRole("link", { name: "Sản phẩm affiliate" })
-      .click();
+    await setProfileName(page, TITLE);
+    // The Shop tab preserves the unsaved title and the current Linktree ID.
+    await page.getByRole("tab", { name: "Cửa hàng", exact: true }).click();
+    await expect(page).toHaveURL(/\/shop$/);
     await expect(
-      page.getByRole("heading", { level: 1, name: "Sản phẩm affiliate" }),
-    ).toBeVisible();
+      page.getByRole("tab", { name: "Cửa hàng", exact: true }),
+    ).toHaveAttribute("aria-selected", "true");
 
     await addCategory(page, "Laptop", `${root}/laptop`);
     await addCategory(page, "MacBook", `${root}/laptop/macbook`, "Laptop");

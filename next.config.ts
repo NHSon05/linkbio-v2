@@ -5,6 +5,9 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   reactCompiler: true,
+  async redirects() {
+    return [{ source: "/dashboard", destination: "/", permanent: false }];
+  },
   experimental: {
     // FE-05: 5 MB images (MAX_IMAGE_BYTES) plus multipart overhead.
     serverActions: { bodySizeLimit: "5.1mb" },

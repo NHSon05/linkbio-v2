@@ -1,69 +1,125 @@
+import { randomUUID } from "node:crypto";
+import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 import {
   expect,
-  test,
   type APIRequestContext,
   type Browser,
   type Page,
 } from "@playwright/test";
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
-const secret = process.env.SUPABASE_SECRET_KEY ?? "";
-
-// Refuse to create test users anywhere but a local stack.
-if (!/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(url))
-  throw new Error(
-    "E2E tests need NEXT_PUBLIC_SUPABASE_URL to be a local Supabase (supabase start).",
-  );
+import {
+  editorSection,
+  parseWorkspacePath,
+  workspaceUrl,
+} from "../src/lib/dashboard-url";
+import {
+  e2eBaseUrl,
+  publishableKey,
+  secretKey,
+  supabaseUrl,
+} from "./environment";
 
 const PASSWORD = "e2e-Password-123";
 
-/** Service-role client on the linktree schema, for setup that has no UI yet. Local stack only (guard above). */
+/** The environment guard limits this fixture client to the disposable local Supabase. */
 export const admin = () =>
-  createClient(url, secret, {
+  createClient(supabaseUrl, secretKey, {
     auth: { persistSession: false },
     db: { schema: "linktree" },
   });
 
-/** Random suffix so slugs and usernames stay unique across CI retries. */
-export const uid = () => Math.random().toString(36).slice(2, 8);
+export const uid = () => randomUUID().slice(0, 8);
 
-/** Creates a confirmed user and returns credentials plus a unique name (used to suggest slugs). */
+/** Creates an allowed EOS-SOFT employee and assigns a private Social Page fixture. */
 export async function createUser(prefix: string) {
-  const id = uid();
-  const email = `${prefix}-${id}@e2e.test`;
-  const { data, error } = await admin().auth.admin.createUser({
+  const name = prefix + "-" + uid();
+  const email = name + "@example.test";
+  const service = admin();
+  const eos = service.schema("public");
+  const allowlist = await eos
+    .from("allowed_emails")
+    .insert({ email, status: "active" });
+  if (allowlist.error) throw allowlist.error;
+
+  const { data, error } = await service.auth.admin.createUser({
     email,
     password: PASSWORD,
     email_confirm: true,
+    user_metadata: { full_name: name },
   });
-  if (error) throw error;
-  return {
-    id: data.user.id,
-    email,
-    password: PASSWORD,
-    username: `${prefix}-${id}`,
-  };
+  if (error || !data.user)
+    throw error ?? new Error("Auth did not create the E2E user.");
+
+  const { id } = data.user;
+  const socialPageId = randomUUID();
+  const [employee, socialPage] = await Promise.all([
+    eos
+      .from("users")
+      .upsert({
+        id,
+        email,
+        fullname: name,
+        status: "active",
+        permission: ["user"],
+      }),
+    eos.from("social_pages").insert({
+      id: socialPageId,
+      fullname: name,
+      platform_type: "facebook",
+      platform_profile_id: socialPageId,
+      profile_url: "https://example.test/" + name,
+      status: "active",
+    }),
+  ]);
+  if (employee.error) throw employee.error;
+  if (socialPage.error) throw socialPage.error;
+
+  const assignment = await eos.from("user_social_page").insert({
+    user_id: id,
+    social_page_id: socialPageId,
+    holding_start_at: new Date().toISOString(),
+  });
+  if (assignment.error) throw assignment.error;
+  return { id, email, name, socialPageId };
 }
 
 export type User = Awaited<ReturnType<typeof createUser>>;
 
-/**
- * Signs in; ends on the empty dashboard of an owner.
- * TODO(V2-24c): sign-in is Google only since V2-24g, and the e-mail/password login and the /onboarding
- * username step are gone, so the UI cannot sign a test user in. Every test that needs a signed-in user is
- * skipped here (not deleted) until a way exists to start a session for a local test user (e.g. setting the
- * Supabase session cookie from a server-side sign-in). Since V2-24c the dashboard home is the social page
- * picker: a test user also needs an active allowed_emails row and a held social page, then picks it
- * ("Tạo Linktree") to reach the create form.
- */
+/** Stores an actual local GoTrue session in the browser using the app's SSR cookie format. */
+export async function signIn(page: Page, user: User) {
+  let sessionCookies: { name: string; value: string }[] = [];
+  const supabase = createServerClient(supabaseUrl, publishableKey, {
+    cookies: {
+      getAll: () => sessionCookies,
+      setAll: (cookies) => {
+        sessionCookies = cookies;
+      },
+    },
+  });
+  const { error } = await supabase.auth.signInWithPassword({
+    email: user.email,
+    password: PASSWORD,
+  });
+  if (error) throw error;
+  if (!sessionCookies.length)
+    throw new Error("Local sign-in did not produce a session cookie.");
+  await page
+    .context()
+    .addCookies(
+      sessionCookies.map(({ name, value }) => ({
+        name,
+        value,
+        url: e2eBaseUrl,
+      })),
+    );
+}
+
 export async function signUp(page: Page, user: User) {
-  test.skip(
-    true,
-    `TODO(V2-24c): no UI sign-in for test user ${user.email} after Google-only sign-in (V2-24g).`,
-  );
+  await signIn(page, user);
+  await page.goto("/?" + new URLSearchParams({ social: user.socialPageId }));
   await expect(
-    page.getByRole("heading", { name: "Tạo trang đầu tiên" }),
+    page.getByRole("dialog", { name: "Tạo Linktree" }),
   ).toBeVisible();
 }
 
@@ -75,8 +131,14 @@ export async function createPage(page: Page, slug?: string) {
   if (slug !== undefined) await field.fill(slug);
   await expect(slugStatus(page)).toHaveText("Slug còn trống.");
   const created = await field.inputValue();
-  await page.getByRole("button", { name: "Tạo trang", exact: true }).click();
-  await expect(page).toHaveURL(/tab=bio/);
+  await page.getByRole("button", { name: "Tiếp tục", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Chọn mẫu" })
+    .getByRole("button", { name: "Tạo trang", exact: true })
+    .click();
+  await expect(page).toHaveURL(
+    e2eBaseUrl + workspaceUrl("bio", created.trim().toLowerCase()),
+  );
   return created;
 }
 
@@ -89,20 +151,24 @@ export async function signUpAndCreatePage(
   return createPage(page, slug);
 }
 
-/**
- * V2-24c: the editor is `/?page=<page id>&tab=<view>`. Builds that URL for the page open in `page` (after
- * createPage() the browser is on its editor).
- */
-export function editorUrl(page: Page, tab?: string) {
-  const id = new URL(page.url()).searchParams.get("page");
-  if (!id) throw new Error("No page open in the editor: " + page.url());
-  const params = new URLSearchParams({ page: id });
-  if (tab && tab !== "home") params.set("tab", tab);
-  return "/?" + params;
+/** Changes the current editor section using its canonical slug. */
+export function editorUrl(page: Page, tab = "home") {
+  const address = parseWorkspacePath(new URL(page.url()).pathname);
+  if (!address) throw new Error("No page open in the editor: " + page.url());
+  return workspaceUrl(editorSection(tab), address.slug);
 }
 
+/** The profile name shown in place in the content header. */
 export const profileName = (page: Page) =>
-  page.getByLabel("Tên", { exact: true });
+  page.getByRole("button", { name: "Sửa Tên", exact: true });
+
+export async function setProfileName(page: Page, name: string) {
+  await profileName(page).click();
+  const field = page.getByLabel("Tên", { exact: true });
+  await field.fill(name);
+  await field.press("Enter");
+  await expect(profileName(page)).toHaveText(name);
+}
 
 /** Clicks an editor action and waits for its toast. A toast left from the previous click (shown ~4s) must close
  *  first, or a quick second save/publish finds two identical toasts. */

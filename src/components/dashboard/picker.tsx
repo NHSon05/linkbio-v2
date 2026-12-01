@@ -23,7 +23,6 @@ import {
   type NicheStyle,
 } from "@/lib/niche";
 import { cn } from "@/lib/utils";
-import { workspaceUrl } from "./workspace/navigation";
 
 const normalize = (s: string) =>
   s
@@ -404,7 +403,7 @@ const CreateOrOpen = ({
 }) =>
   pageId ? (
     <Button asChild variant="secondary">
-      <Link href={workspaceUrl("home", pageId)} prefetch={false}>
+      <Link href={"/?" + new URLSearchParams({ page: pageId })} prefetch={false}>
         Mở trình chỉnh sửa
         <ArrowRight />
       </Link>

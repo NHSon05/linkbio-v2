@@ -11,7 +11,7 @@ import {
   signOutLocal,
 } from "@/lib/auth";
 import { MAX_IMAGE_BYTES, sniffImage } from "@/lib/media";
-import { readDraft, UUID } from "@/lib/pages";
+import { listRecentWorkspaceCards, readDraft, UUID } from "@/lib/pages";
 import { pageTag, pathTag } from "@/lib/publishing/published";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { draftProblem } from "@/lib/elements/list";
@@ -78,6 +78,12 @@ export async function listWorkspaceSlugs(): Promise<string[]> {
     if (data.length < batchSize) return slugs;
     after = data[data.length - 1].slug;
   }
+}
+
+export async function listWorkspaceCards(currentSlug: string) {
+  await requireActiveUser();
+  if (!isValidGlobalSlug(currentSlug)) throw new Error(SLUG_HINT);
+  return listRecentWorkspaceCards(currentSlug);
 }
 
 export type CreatePageState = {

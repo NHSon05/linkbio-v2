@@ -123,6 +123,15 @@ export async function signUp(page: Page, user: User) {
   ).toBeVisible();
 }
 
+export async function openPageSettings(page: Page) {
+  await page.getByRole("button", { name: /^Đổi trang\. Đang sửa/ }).click();
+  await page
+    .getByRole("dialog", { name: "Đổi trang", exact: true })
+    .getByRole("button", { name: "Quản lý trang", exact: true })
+    .click();
+  return page.getByRole("dialog", { name: "Quản lý trang", exact: true });
+}
+
 export const slugStatus = (page: Page) => page.locator("#new-page-slug-status");
 
 /** Creates a page (default Classic template) with the typed slug, or the pre-filled suggestion when omitted. */

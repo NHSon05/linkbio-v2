@@ -5,6 +5,7 @@ import { fillDays, vietnamToday, type TrafficDay } from "@/lib/analytics";
 import type { StyleId } from "@/lib/schemas/page-v2";
 import { pageViewFromConfig, type PageView } from "@/lib/schemas/to-v2";
 import { parseNiche, type NicheFields } from "@/lib/niche";
+import { workspaceCard, type WorkspaceCard } from "@/lib/workspace-card";
 
 /** A page with its current draft as a v2 config (V2-57, v1 converted on read), and the live version visitors see. */
 export type PageDraft = {
@@ -224,6 +225,25 @@ export async function getVisiblePageSlug(pageId: string): Promise<string | null>
     .maybeSingle();
   if (error) throw new Error("Không đọc được trang.");
   return data?.slug ?? null;
+}
+
+/** Recent editable Linktrees, using the same session RLS as the editor. */
+export async function listRecentWorkspaceCards(currentSlug: string): Promise<WorkspaceCard[]> {
+  const supabase = await createSessionClient();
+  const { data, error } = await supabase
+    .from("pages")
+    .select("slug, live_version_id, draft:page_versions!pages_draft_version_fk(config)")
+    .neq("slug", currentSlug)
+    .order("updated_at", { ascending: false })
+    .order("slug")
+    .limit(11);
+  if (error) throw new Error("Không tải được danh sách Linktree.");
+
+  return (data ?? []).map(({ slug, draft, live_version_id }) => {
+    const version = Array.isArray(draft) ? draft[0] : draft;
+    const site = version ? parseOrNull(version.config, slug) : null;
+    return workspaceCard(slug, site, !!live_version_id);
+  });
 }
 
 /** FE-02/V2-24c: one visible page with its latest draft and live version. */

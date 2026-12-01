@@ -1,5 +1,6 @@
 import "server-only";
 import { createServerClient } from "@supabase/ssr";
+import type { User } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection, NextResponse } from "next/server";
@@ -89,6 +90,24 @@ export async function requireActiveUser() {
   if (active === false) redirect(INACTIVE_PATH);
   if (active === null) throw new Error("Không kiểm tra được quyền truy cập.");
   return data.user;
+}
+
+export type DashboardAccount = {
+  email: string;
+  name: string;
+  avatarUrl: string | null;
+};
+
+export function dashboardAccount(user: User): DashboardAccount {
+  const { avatar_url, picture, full_name, name } = user.user_metadata;
+  const nonEmpty = (value: unknown): value is string =>
+    typeof value === "string" && !!value.trim();
+  const email = user.email ?? "";
+  return {
+    email,
+    name: [full_name, name].find(nonEmpty) ?? email.split("@")[0],
+    avatarUrl: [avatar_url, picture].find(nonEmpty) ?? null,
+  };
 }
 
 /** Signs the current session out on this device (Server Actions and Route Handlers only: it sets cookies). */

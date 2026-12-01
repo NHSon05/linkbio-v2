@@ -7,6 +7,7 @@ import type { AnyLinktree, Holder, MySocialPage } from "@/lib/pages";
 import { Panel, StatusPill } from "@/components/dashboard/panel";
 import { Segmented } from "@/components/dashboard/segmented";
 import { Badge } from "@/components/ui/badge";
+import { DashboardAvatar } from "@/components/dashboard/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -249,64 +250,6 @@ export function paginate<T>(rows: T[], page: number, size = PAGE_SIZE) {
   };
 }
 
-/** An avatar URL safe to put in <img src>: absolute http(s) only, anything else (javascript:, data:, relative) is null. */
-export function safeAvatarUrl(url: string | null | undefined): string | null {
-  if (!url) return null;
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === "https:" || parsed.protocol === "http:"
-      ? parsed.href
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-/** One or two letters for an avatar fallback: the first letters of the first and last words. */
-export function initials(name: string | null | undefined) {
-  const words = (name ?? "").trim().split(/\s+/).filter(Boolean);
-  if (!words.length) return "?";
-  const first = (w: string) => Array.from(w)[0] ?? "";
-  return (
-    first(words[0]) + (words.length > 1 ? first(words[words.length - 1]) : "")
-  ).toLocaleUpperCase("vi");
-}
-
-/** A holder's avatar (external, e.g. Google): initials in a circle when there is no usable URL or it fails to load. */
-export function HolderAvatar({
-  name,
-  url,
-}: {
-  name: string;
-  url: string | null;
-}) {
-  const [failed, setFailed] = useState(false);
-  const src = safeAvatarUrl(url);
-  if (!src || failed) {
-    return (
-      <span
-        aria-hidden="true"
-        className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-[9px] font-semibold text-muted-foreground"
-      >
-        {initials(name)}
-      </span>
-    );
-  }
-  return (
-    /* eslint-disable-next-line @next/next/no-img-element -- Ảnh đại diện từ nhà cung cấp đăng nhập (Google). */
-    <img
-      src={src}
-      alt=""
-      width={20}
-      height={20}
-      loading="lazy"
-      referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
-      className="size-5 shrink-0 rounded-full object-cover"
-    />
-  );
-}
-
 function Pager({
   label,
   page,
@@ -441,19 +384,21 @@ export function SocialPagePicker({
   mine,
   all,
   initialStatus = "active",
+  creating = false,
 }: {
   mine: MySocialPage[];
   all: AnyLinktree[];
   /** The status filter "Tất cả Linktree" opens on: active social pages by default. */
   initialStatus?: StatusFilter;
+  creating?: boolean;
 }) {
   const [tab, setTab] = useState<"mine" | "all">(
-    mine.length || !all.length ? "mine" : "all",
+    all.length && (creating || !mine.length) ? "all" : "mine",
   );
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<LinktreeFilter>("any");
   const [holder, setHolder] = useState<string>(ALL);
-  const [platform, setPlatform] = useState<string>(DEFAULT_PLATFORM);
+  const [platform, setPlatform] = useState<string>(creating ? ALL : DEFAULT_PLATFORM);
   const [niche, setNiche] = useState<string>(ALL);
   const [status, setStatus] = useState<StatusFilter>(initialStatus);
   const [page, setPage] = useState(1);
@@ -508,7 +453,7 @@ export function SocialPagePicker({
   return (
     <div className="grid grid-cols-1 gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="workspace-title">Chọn trang</h1>
+        <h1 className="workspace-title">{creating ? "Tạo Linktree" : "Chọn trang"}</h1>
         {all.length > 0 && (
           <Segmented
             aria-label="Danh sách"
@@ -577,14 +522,14 @@ export function SocialPagePicker({
                 <SelectItem value={NO_HOLDER}>Chưa có người giữ</SelectItem>
                 {holders.map((h) => (
                   <SelectItem key={h.user_id} value={h.user_id}>
-                    <HolderAvatar name={holderName(h)} url={h.avatar_url} />
+                    <DashboardAvatar name={holderName(h)} url={h.avatar_url} />
                     {holderName(h)}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           )}
-          {tab === "all" && (
+          {tab === "all" && !creating && (
             <Select
               value={status}
               onValueChange={(value) => reset(setStatus)(value as StatusFilter)}
@@ -604,7 +549,7 @@ export function SocialPagePicker({
               </SelectContent>
             </Select>
           )}
-          {tab === "all" && (
+          {tab === "all" && !creating && (
             <Segmented
               aria-label="Lọc theo Linktree"
               className="ml-auto"
@@ -622,8 +567,8 @@ export function SocialPagePicker({
       {tab === "mine" ? (
         mine.length === 0 ? (
           <Panel
-            title="Bạn chưa được giao trang mạng xã hội nào"
-            hint="Khi quản trị viên giao cho bạn một trang mạng xã hội đang hoạt động, trang đó sẽ hiện ở đây."
+            title={creating ? "Chưa có trang để tạo Linktree" : "Bạn chưa được giao trang mạng xã hội nào"}
+            hint={creating ? "Chọn một trang mạng xã hội đang hoạt động và chưa có Linktree trong EOS-SOFT." : "Khi quản trị viên giao cho bạn một trang mạng xã hội đang hoạt động, trang đó sẽ hiện ở đây."}
           />
         ) : (
           <ul className="grid gap-2.5" aria-label="Trang mạng xã hội của bạn">
@@ -711,7 +656,7 @@ export function SocialPagePicker({
                             : undefined
                         }
                       >
-                        <HolderAvatar name={holderName(h)} url={h.avatar_url} />
+                        <DashboardAvatar name={holderName(h)} url={h.avatar_url} />
                         {holderName(h)}
                         {i < row.holders.length - 1 && ","}
                       </span>

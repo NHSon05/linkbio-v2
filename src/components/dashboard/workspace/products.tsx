@@ -74,7 +74,7 @@ export function ProductThumb({
     <span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-md bg-muted">
       {image && ["http:", "https:"].includes(image.protocol) ? (
         /* eslint-disable-next-line @next/next/no-img-element -- Ảnh sản phẩm từ nhiều nhà bán hàng. */
-        <img alt="" className="size-full object-contain p-1" src={image.href} />
+        <img alt="" className="size-full object-cover" src={image.href} />
       ) : (
         <ShoppingBag size={18} />
       )}

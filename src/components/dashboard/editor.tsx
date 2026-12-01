@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { ArrowUpRight, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { publishPage, saveDraft } from "@/app/(dashboard)/actions";
+import type { DashboardAccount } from "@/lib/auth";
 import type { PageDraft, PageTraffic } from "@/lib/pages";
 import type { PageView } from "@/lib/schemas/to-v2";
 import { Panel, StatusPill } from "@/components/dashboard/panel";
@@ -35,12 +36,12 @@ const headings = {
  * full rights on it; the database checks access on every call.
  */
 export default function Editor({
-  email,
+  account,
   landingUrl,
   page,
   traffic,
 }: {
-  email: string;
+  account: DashboardAccount;
   landingUrl: string;
   page: PageDraft;
   /** Null when analytics could not be loaded. */
@@ -124,10 +125,42 @@ export default function Editor({
       toast.success("Đã xuất bản /" + slug);
     });
 
+  const designView = view === "slug";
+  const heading = (
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h1 className="workspace-title">{headings[view]}</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          {draft.profile.title} · /{slug}
+        </p>
+      </div>
+      {view === "website" && live && (
+        <Button asChild>
+          <Link href={"/" + slug} target="_blank" rel="noreferrer">
+            Mở trang công khai
+            <ArrowUpRight />
+          </Link>
+        </Button>
+      )}
+    </div>
+  );
+
   return (
     <WorkspaceShell
-      email={email}
-      page={{ slug }}
+      account={account}
+      page={{
+        slug,
+        settings: (
+          <fieldset disabled={locked} className="min-w-0">
+            <PageSettings
+              pageId={page.id}
+              slug={slug}
+              published={!!live}
+              dirty={edited}
+            />
+          </fieldset>
+        ),
+      }}
       view={view}
       saving={saving}
       dirty={dirty}
@@ -135,28 +168,14 @@ export default function Editor({
       {view === "home" ? (
         <HomeOverview
           site={draft}
-          published={!!live}
+          live={live?.site ?? null}
           landingUrl={landingUrl}
           traffic={traffic}
+          dirty={dirty}
         />
       ) : (
         <div className="grid gap-5">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h1 className="workspace-title">{headings[view]}</h1>
-              <p className="mt-2 text-sm text-muted-foreground">
-                {draft.profile.title} · /{slug}
-              </p>
-            </div>
-            {view === "website" && live && (
-              <Button asChild>
-                <Link href={"/" + slug} target="_blank" rel="noreferrer">
-                  Mở trang công khai
-                  <ArrowUpRight />
-                </Link>
-              </Button>
-            )}
-          </div>
+          {view === "website" && heading}
           {view === "website" ? (
             live ? (
               <SitePreview
@@ -174,47 +193,49 @@ export default function Editor({
           ) : (
             <>
               <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(310px,1fr)]">
-                {/* FE-05: uploads go to this page's folder. */}
-                <UploadPage value={page.id}>
-                  {view === "bio" || view === "products" ? (
-                    <ContentPage
-                      draft={draft}
-                      update={update}
-                      locked={locked}
-                      landingUrl={landingUrl}
-                      tab={view === "products" ? "shop" : "links"}
-                      onTab={(next) =>
-                        navigateWorkspace(next === "shop" ? "products" : "bio", slug)
-                      }
-                      selected={selected}
-                      onSelect={setSelected}
-                    />
-                  ) : (
-                    <fieldset
-                      disabled={locked}
-                      className="grid min-w-0 gap-4"
-                      aria-label="Thiết kế trang"
-                    >
-                      <PageSettings
-                        pageId={page.id}
-                        slug={slug}
-                        published={!!live}
-                        dirty={edited}
+                <div className="grid min-w-0 gap-5">
+                  {heading}
+                  {/* FE-05: uploads go to this page's folder. */}
+                  <UploadPage value={page.id}>
+                    {designView ? (
+                      <fieldset
+                        disabled={locked}
+                        className="grid min-w-0 gap-4"
+                        aria-label="Thiết kế trang"
+                      >
+                        <Design draft={draft} update={update} locked={locked} />
+                      </fieldset>
+                    ) : (
+                      <ContentPage
+                        draft={draft}
+                        update={update}
+                        locked={locked}
+                        landingUrl={landingUrl}
+                        tab={view === "products" ? "shop" : "links"}
+                        onTab={(next) =>
+                          navigateWorkspace(
+                            next === "shop" ? "products" : "bio",
+                            slug,
+                          )
+                        }
+                        selected={selected}
+                        onSelect={setSelected}
                       />
-                      <Design draft={draft} update={update} locked={locked} />
-                    </fieldset>
-                  )}
-                </UploadPage>
-                <div className="min-w-0 xl:sticky xl:top-20">
-                  <SitePreview
-                    site={draft}
-                    landingUrl={landingUrl}
-                    onReorder={reorderPreview}
-                    dragDisabled={locked}
-                    selected={
-                      view === "bio" ? (selected ?? undefined) : undefined
-                    }
-                  />
+                    )}
+                  </UploadPage>
+                </div>
+                <div className="flex min-w-0 flex-col gap-5 xl:self-stretch">
+                  <div className="min-w-0 xl:sticky xl:top-20">
+                    <SitePreview
+                      site={draft}
+                      landingUrl={landingUrl}
+                      onReorder={reorderPreview}
+                      dragDisabled={locked}
+                      selected={
+                        view === "bio" ? (selected ?? undefined) : undefined
+                      }
+                    />
+                  </div>
                 </div>
               </div>
               <footer className="sticky bottom-0 z-[5] flex flex-wrap items-center gap-2 rounded-lg border bg-card/95 px-3 py-2 shadow-soft backdrop-blur-sm">

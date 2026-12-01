@@ -12,6 +12,9 @@ import type { PageTraffic } from "@/lib/pages";
 import { StatusPill } from "@/components/dashboard/panel";
 import { navigateWorkspace, workspaceUrl } from "@/lib/dashboard-url";
 import { ProductThumb } from "./products";
+import { SharePage } from "./share-page";
+import { WorkspacePageCards } from "./page-cards";
+import { workspaceCard } from "@/lib/workspace-card";
 
 const number = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
 const periods = [
@@ -59,13 +62,15 @@ export function MetricCards({ views, clicks, count }: { views: number | null; cl
 
 export function HomeOverview({
   site,
-  published,
+  live,
   landingUrl,
   traffic,
+  dirty,
 }: {
   site: PageView;
-  published: boolean;
+  live: PageView | null;
   landingUrl: string;
+  dirty: boolean;
   /** AN-02: last 30 days from linktree_page_analytics (GA4 daily sync); null when loading failed. */
   traffic: PageTraffic | null;
 }) {
@@ -78,18 +83,22 @@ export function HomeOverview({
   const top = Math.max(1, ...days.flatMap((d) => [d.views, d.clicks]));
   return (
     <div className="grid gap-7">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="workspace-title">Tổng quan</h1>
-          <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-            Hoạt động trên trang <b className="font-medium text-foreground">/{site.slug}</b>
-            <StatusPill dirty={!published}>{published ? "Đã xuất bản" : "Chưa xuất bản"}</StatusPill>
-          </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="workspace-title">Tổng quan</h1>
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 sm:ml-auto sm:justify-end">
+          <SharePage site={live ?? site} landingUrl={landingUrl} published={!!live} />
+          <StatusPill dirty={!live} className="min-h-10">
+            {live ? "Đã xuất bản" : "Chưa xuất bản"}
+          </StatusPill>
         </div>
-        <Segmented options={periods} value={period} onValueChange={setPeriod} aria-label="Kỳ thống kê" />
       </div>
-      <MetricCards views={rows ? views : null} clicks={rows ? clicks : null} count={products.length} />
-      <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(280px,1fr)]">
+      <div className="grid gap-3">
+        <div className="flex justify-end">
+          <Segmented options={periods} value={period} onValueChange={setPeriod} aria-label="Kỳ thống kê" />
+        </div>
+        <MetricCards views={rows ? views : null} clicks={rows ? clicks : null} count={products.length} />
+      </div>
+      <div className="grid min-w-0 items-stretch gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(280px,1fr)]">
         <Card className="gap-4 border p-5 shadow-none sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
@@ -207,6 +216,11 @@ export function HomeOverview({
           )}
         </Card>
       </div>
+      <WorkspacePageCards
+        current={workspaceCard(site.slug, site, !!live)}
+        landingUrl={landingUrl}
+        dirty={dirty}
+      />
     </div>
   );
 }

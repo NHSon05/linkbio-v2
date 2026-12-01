@@ -11,6 +11,7 @@ import {
   uid,
   visit,
   editorUrl,
+  openPageSettings,
 } from "./helpers";
 
 const TITLE = "Catalog Shop";
@@ -60,11 +61,16 @@ async function expectView(page: Page, path: string, heading: string) {
 // Same as rename() in redirects.spec.ts.
 async function rename(page: Page, to: string) {
   await page.goto(editorUrl(page, "slug"));
-  await page.getByLabel("Slug", { exact: true }).fill(to);
-  await expect(page.locator("#page-slug-status")).toHaveText("Slug còn trống.");
-  await page.getByRole("button", { name: "Đổi slug", exact: true }).click();
+  const settings = await openPageSettings(page);
+  await settings.getByLabel("Slug", { exact: true }).fill(to);
+  await expect(settings.locator("#page-slug-status")).toHaveText(
+    "Slug còn trống.",
+  );
+  await settings.getByRole("button", { name: "Đổi slug", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/dashboard/${to}/design$`));
-  await expect(page.getByLabel("Slug", { exact: true })).toHaveValue(to);
+  const updated = await openPageSettings(page);
+  await expect(updated.getByLabel("Slug", { exact: true })).toHaveValue(to);
+  await page.keyboard.press("Escape");
 }
 
 // V2-30c / V2-31b / V2-31c: categories built in the Products workspace survive save and reload, then serve

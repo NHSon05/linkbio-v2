@@ -22,7 +22,10 @@ import {
 import {
   resolveStyle,
   type Element,
+  type Font,
+  type HEADER_LAYOUTS,
   type ResolvedStyle,
+  type StyleOverrides,
 } from "@/lib/schemas/page-v2";
 import { catalogSite, type PageView } from "@/lib/schemas/to-v2";
 import {
@@ -31,7 +34,7 @@ import {
   type CategoryMatch,
 } from "@/templates/catalog";
 import { cn } from "@/lib/utils";
-import { safeUrl, videoEmbed } from "./blocks";
+import { safeMailto, safeUrl, videoEmbed } from "./blocks";
 import { SocialIcon } from "./social-icons";
 
 // Literal class names so Tailwind generates them.
@@ -50,6 +53,8 @@ const NETWORKS: Record<string, string> = {
   zalo: "Zalo",
   spotify: "Spotify",
   website: "Website",
+  whatsapp: "WhatsApp",
+  email: "Email",
 };
 
 /**
@@ -88,11 +93,56 @@ export function themeScaleVars(theme: Theme): Record<string, string> {
   return vars;
 }
 
+/** The CSS variable app/layout.tsx's next/font loader sets for a FONTS entry ("DM Sans" → --font-dm-sans). */
+export const fontVar = (font: Font) =>
+  `--font-${font.toLowerCase().replaceAll(" ", "-")}`;
+export const fontStack = (font: Font) =>
+  `"${font}", var(${fontVar(font)}), system-ui, sans-serif`;
+
+/** Extra classes for button-like links: the button style's fill and the page's shadow choice. */
+type Btn = { fill: string; shadow?: string };
+const NO_BTN: Btn = { fill: "" };
+// Fixed class lists keyed by the schema enums: no user value reaches a class name.
+const BUTTON_FILL = {
+  solid: "",
+  glass:
+    "border border-[color-mix(in_srgb,var(--bio-accent),white_40%)] bg-[color-mix(in_srgb,var(--bio-accent)_35%,transparent)] text-inherit backdrop-blur-md",
+  outline:
+    "border-2 border-(--bio-accent) bg-transparent text-(color:--bio-accent)",
+} as const;
+const BUTTON_SHADOW = {
+  none: "",
+  soft: "shadow-soft",
+  strong: "shadow-[0_8px_24px_rgb(0_0_0/0.25)]",
+  hard: "shadow-[4px_4px_0_var(--bio-hard)]",
+} as const;
+
+/** Shadow only when the page sets one: today's default depends on the look (bento rows have one), not the style. */
+export function buttonLook(theme: ResolvedStyle, style: StyleOverrides): Btn {
+  return {
+    fill: cn(
+      BUTTON_FILL[theme.buttonStyle],
+      theme.buttonText && "text-(color:--bio-button-text)",
+    ),
+    shadow: style.buttonShadow && BUTTON_SHADOW[style.buttonShadow],
+  };
+}
+
+/** `base` with the button look; unchanged (same string) when there is none. */
+const withBtn = (base: string, btn: Btn) =>
+  btn.fill || btn.shadow ? cn(base, btn.fill, btn.shadow) : base;
+
 type Drawn = Exclude<Element, { type: "legacy" }>;
+type HeaderLayout = (typeof HEADER_LAYOUTS)[number];
 type Layout = NonNullable<Drawn["styles"]["layout"]>;
 
 /** Elements that place page-level content; they never join a layout group. */
-const STANDALONE = new Set<string>(["profile", "social-links", "catalog"]);
+const STANDALONE = new Set<string>([
+  "profile",
+  "social-links",
+  "catalog",
+  "collection",
+]);
 /** The leading run of these forms the desktop side column (ARCHITECTURE.md §11a.3). */
 const SIDE = new Set<string>(["profile", "social-links"]);
 /** v2 types drawn by the v1 block components, and the v1 type each one is drawn as. */
@@ -131,6 +181,7 @@ export function BioPage({
   const cards = look === "cards";
   const bento = look === "bento";
   const { accent, radius } = theme;
+  const btn = buttonLook(theme, page.style);
   const style = {
     "--bio-accent": accent,
     "--bio-radius": `${radius}px`,
@@ -154,9 +205,19 @@ export function BioPage({
     }),
     background: theme.bg,
     color: dark ? "#F7F7F7" : "#282828",
-    // shortcut: only Sora is loaded (layout.tsx); other fonts fall back to the system font until a font loader exists.
-    fontFamily: `"${theme.font}", var(--font-sora), system-ui, sans-serif`,
+    fontFamily: fontStack(theme.font),
     ...themeScaleVars(theme),
+    // The Linktree-style fields add variables only when set, so a page without them renders as before.
+    ...(theme.text && {
+      color: theme.text,
+      "--bio-muted": `color-mix(in srgb, ${theme.text} 65%, transparent)`,
+    }),
+    ...(theme.title && { "--bio-title": theme.title }),
+    ...(theme.titleFont && { "--bio-title-font": fontStack(theme.titleFont) }),
+    ...(theme.buttonText && { "--bio-button-text": theme.buttonText }),
+    ...(theme.buttonShadow === "hard" && {
+      "--bio-hard": theme.text ?? (dark ? "#F7F7F7" : "#282828"),
+    }),
   } as CSSProperties;
 
   const shown = page.elements.filter(
@@ -182,6 +243,8 @@ export function BioPage({
             site={site}
             look={look}
             socials={socials}
+            layout={el.props.headerLayout}
+            top={el === shown[0]}
           />,
         );
         i += socials ? 2 : 1;
@@ -194,6 +257,19 @@ export function BioPage({
         i++;
       } else if (el.type === "catalog") {
         out.push(<ChipNav key={el.id} label="Danh mục" items={categories} />);
+        i++;
+      } else if (el.type === "collection") {
+        out.push(
+          <CollectionView
+            key={el.id}
+            el={el}
+            site={site}
+            theme={theme}
+            btn={btn}
+            columns={page.desktop.columns}
+            categories={categories}
+          />,
+        );
         i++;
       } else {
         const layout = el.styles.layout ?? "stack";
@@ -211,6 +287,7 @@ export function BioPage({
             elements={list.slice(i, j)}
             site={site}
             theme={theme}
+            btn={btn}
             columns={page.desktop.columns}
           />,
         );
@@ -241,11 +318,15 @@ export function BioPage({
       data-preset={page.presetId}
       data-style={page.styleId}
       data-desktop={mode}
+      data-button-style={page.style.buttonStyle}
+      data-button-shadow={page.style.buttonShadow}
       style={style}
       className={cn(
         "@container min-h-full w-full",
         // clip, not hidden: the shapes must not scroll sideways, and the sticky desktop column must keep working.
         bento && "relative isolate overflow-x-clip",
+        theme.title && "[&_:is(h1,h2)]:text-(color:--bio-title)",
+        theme.titleFont && "[&_:is(h1,h2)]:font-(family-name:--bio-title-font)",
       )}
     >
       {bento && (
@@ -270,7 +351,15 @@ export function BioPage({
         <div className={column}>{flow(shown)}</div>
       )}
       {cards && !view && (
-        <PageNav blocks={shown.flatMap((el) => toBlock(el) ?? [])} />
+        <PageNav
+          blocks={shown
+            .flatMap((el) =>
+              el.type === "collection"
+                ? el.children.filter((c) => c.visible)
+                : [el],
+            )
+            .flatMap((el) => toBlock(el) ?? [])}
+        />
       )}
       {cards && (
         <p className="mt-3 pb-6 text-center text-xs text-(--bio-muted)">
@@ -295,12 +384,14 @@ function Group({
   elements,
   site,
   theme,
+  btn,
   columns,
 }: {
   layout: Layout;
   elements: Drawn[];
   site: Site;
   theme: ResolvedStyle;
+  btn: Btn;
   columns: number;
 }) {
   const cards: Drawn[] = elements.filter((el) => el.type === "card");
@@ -321,6 +412,7 @@ function Group({
             el={el}
             site={site}
             look={theme.look}
+            btn={btn}
             // A card's tone is its position among the group's cards.
             tone={cards.indexOf(el)}
           />
@@ -339,6 +431,99 @@ function Group({
         );
       })}
     </div>
+  );
+}
+
+type Collection = Extract<Drawn, { type: "collection" }>;
+const COLLECTION_GROUP = {
+  list: "stack",
+  grid: "grid",
+  carousel: "slide",
+} as const;
+
+/**
+ * A collection: its title (h2) and visible children as one group. Showcase draws the first child large (bento's
+ * featured tile; other looks a taller, larger-text row) and the rest as a list. Empty = nothing.
+ */
+function CollectionView({
+  el,
+  site,
+  theme,
+  btn,
+  columns,
+  categories,
+}: {
+  el: Collection;
+  site: Site;
+  theme: ResolvedStyle;
+  btn: Btn;
+  columns: number;
+  categories: { id: string; href: string; name: string }[];
+}) {
+  const kids = el.children.filter((c) => c.visible);
+  if (!kids.length) return null;
+  const { layout, title } = el.props;
+  const group = (list: Drawn[], key: string, as: Layout = "stack") => {
+    // The catalog element draws on its own, as at the top level.
+    const out: ReactNode[] = [];
+    for (let i = 0; i < list.length;) {
+      if (list[i].type === "catalog") {
+        out.push(
+          <ChipNav key={list[i].id} label="Danh mục" items={categories} />,
+        );
+        i++;
+        continue;
+      }
+      let j = i + 1;
+      while (j < list.length && list[j].type !== "catalog") j++;
+      out.push(
+        <Group
+          key={key + i}
+          layout={as}
+          elements={list.slice(i, j)}
+          site={site}
+          theme={theme}
+          btn={btn}
+          columns={columns}
+        />,
+      );
+      i = j;
+    }
+    return out;
+  };
+  const [first, ...rest] = kids;
+  return (
+    <section
+      data-collection={layout}
+      style={elementVars(el.styles, theme.button)}
+      className="grid gap-3"
+    >
+      {title && <h2 className="text-base font-semibold">{title}</h2>}
+      {layout === "showcase" ? (
+        <>
+          <div
+            data-featured=""
+            className="text-base [&_a]:min-h-16 [&_a]:text-base"
+          >
+            {first.type === "catalog" ? (
+              group([first], "f")
+            ) : (
+              <ElementView
+                el={first}
+                site={site}
+                look={theme.look}
+                btn={btn}
+                tone={0}
+                featured
+              />
+            )}
+          </div>
+          {group(rest, "r")}
+        </>
+      ) : (
+        group(kids, "g", COLLECTION_GROUP[layout])
+      )}
+    </section>
   );
 }
 
@@ -376,12 +561,17 @@ function ElementView({
   el,
   site,
   look,
+  btn,
   tone,
+  featured,
 }: {
   el: Drawn;
   site: Site;
   look: Template["look"];
+  btn: Btn;
   tone: number;
+  /** A showcase collection's first child: drawn as featured whatever its own setting. */
+  featured?: boolean;
 }) {
   switch (el.type) {
     case "text":
@@ -457,11 +647,12 @@ function ElementView({
     <BentoBlock
       block={block}
       site={site}
-      featured={"featured" in el.props && !!el.props.featured}
+      featured={featured || ("featured" in el.props && !!el.props.featured)}
       tone={tone}
+      btn={btn}
     />
   ) : (
-    <BlockView block={block} site={site} look={look} />
+    <BlockView block={block} site={site} look={look} btn={btn} />
   );
 }
 
@@ -646,24 +837,94 @@ function CategoryView({
   );
 }
 
+/** A scalloped badge outline: a circle whose radius waves 12 times. Fixed in code, never user CSS. */
+const BURST = `polygon(${Array.from({ length: 96 }, (_, i) => {
+  const a = (i / 96) * 2 * Math.PI;
+  const r = 46 + 4 * Math.cos(12 * a);
+  return `${(50 + r * Math.sin(a)).toFixed(2)}% ${(50 - r * Math.cos(a)).toFixed(2)}%`;
+}).join(",")})`;
+
 function ProfileHeader({
   site,
   look,
   socials,
+  layout,
+  top,
 }: {
   site: Site;
   look: Template["look"];
   /** The social-links element directly follows the profile element. */
   socials: boolean;
+  /** The profile element's `headerLayout`; missing = classic, drawn exactly as before. */
+  layout?: HeaderLayout;
+  /** The header is the page's first element, so the hero image may bleed to the top edge. */
+  top: boolean;
 }) {
   const cards = look === "cards";
   const bento = look === "bento";
   const { profile } = site;
   const cover = safeUrl(profile.cover);
   const avatar = safeUrl(profile.avatar);
+  const hero = layout === "hero";
+  const burst = layout === "burst";
+  const heroImage = cover ?? avatar;
+  const initial = profile.title.trim().charAt(0).toUpperCase();
   return (
-    <header className="grid justify-items-center gap-2 text-center">
-      {cover && (
+    <header
+      data-header-layout={hero || burst ? layout : undefined}
+      className="grid justify-items-center gap-2 text-center"
+    >
+      {hero ? (
+        // Phones: full-bleed over the column's gutter (and top padding when first), fading into the page
+        // background. Desktop: a tall rounded card capped so the sticky column never outgrows the screen.
+        <div
+          className={cn(
+            "relative w-full @5xl:mx-0 @5xl:mt-0 @5xl:w-full @5xl:max-w-full",
+            top && "-mx-5 -mt-8 w-[calc(100%+var(--spacing)*10)] max-w-none",
+          )}
+        >
+          {heroImage ? (
+            <img
+              alt=""
+              src={heroImage}
+              className={cn(
+                "aspect-4/5 max-h-[560px] w-full object-cover mask-b-from-50% @5xl:max-h-[60vh] @5xl:rounded-(--bio-radius)",
+                !top && "rounded-(--bio-radius)",
+              )}
+            />
+          ) : (
+            <div
+              aria-hidden
+              className={cn(
+                "aspect-4/5 max-h-[560px] w-full bg-linear-to-br from-(--bio-accent) to-(--bio-muted) mask-b-from-50% @5xl:max-h-[60vh] @5xl:rounded-(--bio-radius)",
+                !top && "rounded-(--bio-radius)",
+              )}
+            />
+          )}
+          {/* Over the faded bottom, where the page background already shows through. */}
+          <h1 className="absolute inset-x-5 bottom-3 text-3xl leading-[1.1] font-bold tracking-tight @5xl:text-4xl">
+            {profile.title}
+          </h1>
+        </div>
+      ) : burst ? (
+        avatar ? (
+          <img
+            alt=""
+            src={avatar}
+            style={{ clipPath: BURST }}
+            className="size-28 object-cover"
+          />
+        ) : (
+          <span
+            aria-hidden
+            style={{ clipPath: BURST }}
+            className="grid size-28 place-items-center bg-(--bio-accent) text-3xl font-semibold text-[#282828]"
+          >
+            {initial}
+          </span>
+        )
+      ) : null}
+      {!hero && !burst && cover && (
         <img
           alt=""
           src={cover}
@@ -676,15 +937,20 @@ function ProfileHeader({
           }
         />
       )}
-      {!(cards && cover) &&
+      {!hero &&
+        !burst &&
+        // Cards with a cover: the avatar overlaps the cover's faded bottom (Facebook-style); no placeholder there.
+        !(cards && cover && !avatar) &&
         (avatar ? (
           <img
             alt=""
             src={avatar}
             className={
-              bento
-                ? "size-24 rounded-full object-cover shadow-soft ring-4 ring-white"
-                : "size-20 rounded-full object-cover"
+              cards && cover
+                ? "relative -mt-28 size-28 rounded-full object-cover shadow-soft ring-4 ring-white"
+                : bento
+                  ? "size-24 rounded-full object-cover shadow-soft ring-4 ring-white"
+                  : "size-20 rounded-full object-cover"
             }
           />
         ) : (
@@ -699,20 +965,24 @@ function ProfileHeader({
             {profile.title.trim().charAt(0).toUpperCase()}
           </span>
         ))}
-      <h1
-        className={
-          cards
-            ? cn(
-                "text-[2.75rem] leading-[1.05] font-bold tracking-tight",
-                cover && "-mt-16",
-              )
-            : bento
-              ? "mt-2 text-3xl font-bold tracking-tight"
-              : "text-xl font-semibold tracking-tight @5xl:text-3xl"
-        }
-      >
-        {profile.title}
-      </h1>
+      {!hero && (
+        <h1
+          className={
+            burst
+              ? "mt-1 text-2xl font-bold tracking-tight @5xl:text-3xl"
+              : cards
+                ? cn(
+                    "text-[2.75rem] leading-[1.05] font-bold tracking-tight",
+                    cover && !avatar && "-mt-16",
+                  )
+                : bento
+                  ? "mt-2 text-3xl font-bold tracking-tight"
+                  : "text-xl font-semibold tracking-tight @5xl:text-3xl"
+          }
+        >
+          {profile.title}
+        </h1>
+      )}
       {profile.subtitle && (
         <p
           className={
@@ -750,7 +1020,9 @@ function SocialList({ site, look }: { site: Site; look: Template["look"] }) {
       }
     >
       {profile.socials.map((social, i) => {
-        const href = safeUrl(social.url);
+        const mailto =
+          social.type === "email" ? safeMailto(social.url) : undefined;
+        const href = mailto ?? safeUrl(social.url);
         // hasOwn: the type is user data and must not resolve to Object.prototype members.
         const name = Object.hasOwn(NETWORKS, social.type)
           ? NETWORKS[social.type]
@@ -760,7 +1032,7 @@ function SocialList({ site, look }: { site: Site; look: Template["look"] }) {
             <a
               href={href}
               data-block-id={"social-" + social.type}
-              target="_blank"
+              target={mailto ? undefined : "_blank"}
               rel="noopener noreferrer nofollow"
               aria-label={look === "default" ? undefined : name}
               className={
@@ -820,10 +1092,12 @@ function BlockView({
   block,
   site,
   look,
+  btn = NO_BTN,
 }: {
   block: Block;
   site: Site;
   look: Template["look"];
+  btn?: Btn;
 }) {
   const cards = look !== "default"; // bento reuses the cards look's shop areas
   const anchor = look === "cards" ? anchorId(block) : undefined; // bottom bar targets (Classic)
@@ -833,7 +1107,10 @@ function BlockView({
         <MaybeLink
           url={block.url}
           trackId={block.id}
-          className="block rounded-(--bio-button-radius) bg-(--bio-accent) px-5 py-3.5 text-center text-sm font-semibold text-[#282828]"
+          className={withBtn(
+            "block rounded-(--bio-button-radius) bg-(--bio-accent) px-5 py-3.5 text-center text-sm font-semibold text-[#282828]",
+            btn,
+          )}
         >
           {block.text || block.title || "Liên kết"}
         </MaybeLink>
@@ -1001,7 +1278,10 @@ function BlockView({
               "mt-1 flex items-center justify-center gap-2 px-5 py-3.5 text-sm font-semibold",
               cards
                 ? "rounded-full bg-(--bio-ink) text-(--bio-on-ink)"
-                : "rounded-(--bio-button-radius) bg-(--bio-accent) text-[#282828]",
+                : withBtn(
+                    "rounded-(--bio-button-radius) bg-(--bio-accent) text-[#282828]",
+                    btn,
+                  ),
             )}
           >
             <Mail aria-hidden className="size-4" />
@@ -1041,15 +1321,19 @@ function BentoBlock({
   site,
   featured,
   tone,
+  btn,
 }: {
   block: Block;
   site: Site;
   featured: boolean;
   tone: number;
+  btn: Btn;
 }) {
   const title = block.text || block.title;
   if (featured)
-    return <BentoRow block={block} title={title || "Liên kết"} featured />;
+    return (
+      <BentoRow block={block} title={title || "Liên kết"} btn={btn} featured />
+    );
   switch (block.type) {
     case "card": {
       const { tile, box } = TONES[tone % TONES.length];
@@ -1076,13 +1360,14 @@ function BentoBlock({
       );
     }
     case "link":
-      return <BentoRow block={block} title={title || "Liên kết"} />;
+      return <BentoRow block={block} title={title || "Liên kết"} btn={btn} />;
     case "subscribe":
       // The whole row opens the owner's form; LinkBio stores no email and shows no input.
       return (
         <BentoRow
           block={block}
           title={block.title || block.text || "Đăng ký"}
+          btn={btn}
         />
       );
     case "banner": {
@@ -1134,10 +1419,12 @@ function BentoBlock({
 function BentoRow({
   block,
   title,
+  btn,
   featured = false,
 }: {
   block: Block;
   title: string;
+  btn: Btn;
   featured?: boolean;
 }) {
   return (
@@ -1145,10 +1432,12 @@ function BentoRow({
       url={block.url}
       trackId={block.id}
       className={cn(
-        "col-span-full flex items-center gap-4 rounded-(--bio-radius) p-4 shadow-soft",
+        "col-span-full flex items-center gap-4 rounded-(--bio-radius) p-4",
+        btn.shadow ?? "shadow-soft",
+        // The featured row keeps its accent gradient; plain rows take the button style.
         featured
           ? "bg-linear-to-r from-(--bio-accent) to-[color-mix(in_oklab,var(--bio-accent),white_25%)] text-(--bio-on-accent)"
-          : "bg-(--bio-surface)",
+          : cn("bg-(--bio-surface)", btn.fill),
       )}
     >
       <BlockIcon

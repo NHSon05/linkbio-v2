@@ -281,6 +281,16 @@ The `save_draft` cap stays: `octet_length(config::text) <= 524288` (512 KB), `PT
 
 At about 2 KB per element, 100 elements is about 200 KB, which leaves room for the catalog.
 
+### Editor options in the EOS-SOFT integration
+
+The v2 schema in `src/lib/schemas/page-v2.ts` validates these options for editor and published reads. `linktree_save_draft` accepts the resulting JSONB under the existing version, size and preset checks.
+
+- **Collections** accept one list, grid, carousel or showcase of child elements. A collection cannot contain another collection, a profile, social links or a legacy block. The 100-element limit, ID uniqueness and one-per-page types apply across each page and its collections.
+- **Element IDs** are 1–100 characters and exclude control characters. The editor uses control characters in its drop-zone IDs.
+- **Profile header** uses `classic`, `hero` or `burst` in the profile element’s `props.headerLayout`. Missing values use Classic.
+- **Social links** allow `mailto:` only for an email channel with one address and no query parameters. Other links use HTTP(S) or a same-site path.
+- **Style overrides** include button finish and shadow, button text color, page text color, title color and title font. Missing overrides use the style defaults.
+
 ### v1 → v2 conversion (`fromV1(config)`, pure and deterministic)
 
 1. **Template:** `tpl = V1_TEMPLATES[config.template] ?? V1_TEMPLATES.classic`. These are frozen copies of today's 4 manifests. `presetId`, `styleId` and `desktop` come from the table in `ARCHITECTURE.md` §11a.5. `split` becomes `center` when the hero region renders nothing.

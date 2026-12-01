@@ -194,8 +194,9 @@ describe("toV2: v1 conversion (V2-53)", () => {
       ["dark", "video-first"],
       ["bento", "bento"],
     ] as const) {
+      // The button style and shadow are v2-only fields (no v1 theme counterpart).
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { name, ...tokens } = STYLES[styleId];
+      const { name, buttonStyle, buttonShadow, ...tokens } = STYLES[styleId];
       const t = templates[source];
       expect(tokens).toEqual({ ...t.themeDefaults, look: t.look });
     }
@@ -525,4 +526,94 @@ describe("PageConfigV2Schema", () => {
       }
     },
   );
+});
+
+describe("profile headerLayout (Thiết kế header)", () => {
+  const page = (props: object) => ({
+    schemaVersion: 2,
+    presetId: "classic",
+    styleId: "dark",
+    profile: { title: "T" },
+    elements: [{ id: "p", type: "profile", props }],
+  });
+  const layoutOf = (props: object) => {
+    const el = PageConfigV2Schema.parse(page(props)).elements[0];
+    return el.type === "profile" ? el.props.headerLayout : "not a profile";
+  };
+
+  it("accepts classic, hero and burst", () => {
+    for (const l of ["classic", "hero", "burst"] as const)
+      expect(layoutOf({ headerLayout: l })).toBe(l);
+  });
+
+  it("rejects other values and extra props", () => {
+    for (const props of [
+      { headerLayout: "fancy" },
+      { headerLayout: "" },
+      { headerLayout: 1 },
+      { headerLayout: "hero", css: "x" },
+    ])
+      expect(PageConfigV2Schema.safeParse(page(props)).success).toBe(false);
+  });
+
+  it("is absent (classic) for old drafts and v1 conversions", () => {
+    expect(layoutOf({})).toBeUndefined();
+    const v1 = toV2(
+      PageConfigSchema.parse({
+        template: "classic",
+        profile: { title: "T", socials: [] },
+        blocks: [],
+      }),
+    );
+    const profile = v1.elements.find((e) => e.type === "profile");
+    expect(profile && "headerLayout" in profile.props).toBe(false);
+  });
+});
+
+describe("Linktree-style style fields", () => {
+  const parse = (style: object) =>
+    PageConfigV2Schema.safeParse({ ...toV2(v1Starters.get("classic")), style })
+      .success;
+
+  it("accepts valid values", () => {
+    expect(
+      parse({
+        buttonStyle: "glass",
+        buttonShadow: "hard",
+        buttonText: "#000000",
+        text: "#24151F",
+        title: "#abcdef",
+        titleFont: "Be Vietnam Pro",
+      }),
+    ).toBe(true);
+    for (const buttonStyle of ["solid", "glass", "outline"])
+      expect(parse({ buttonStyle })).toBe(true);
+    for (const buttonShadow of ["none", "soft", "strong", "hard"])
+      expect(parse({ buttonShadow })).toBe(true);
+  });
+
+  it("rejects anything else", () => {
+    for (const style of [
+      { buttonStyle: "neon" },
+      { buttonShadow: "0 0 4px red" },
+      ...["buttonText", "text", "title"].flatMap((k) =>
+        ["red", "#fff", "url(x)", "#000000;color:red", ""].map((v) => ({
+          [k]: v,
+        })),
+      ),
+      { titleFont: "Comic Sans" },
+      { titleFont: "sora" },
+    ])
+      expect(parse(style), JSON.stringify(style)).toBe(false);
+  });
+
+  it("gives every style the look it rendered before: solid, bento with the soft shadow", () => {
+    expect(
+      Object.values(STYLES).map((s) => [s.buttonStyle, s.buttonShadow]),
+    ).toEqual([
+      ["solid", "none"],
+      ["solid", "none"],
+      ["solid", "soft"],
+    ]);
+  });
 });

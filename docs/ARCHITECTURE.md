@@ -45,6 +45,8 @@ flowchart TD
 
 ## 5. Routing and tenancy
 
+- The signed-in picker is `/`. An editor opens at `/dashboard/{slug}`, with `/content`, `/shop`, `/design` and `/website` for its views. In-editor navigation keeps the draft in memory through Back and Forward.
+- EOS-SOFT deep links `/?page=<page-id>` and `/?social=<social-page-id>` keep their destination through login and resolve the current editor slug using the employee's visible pages. An accessible Social Page without a Linktree opens the creation dialog.
 - `/{slug}`, `/{slug}/{category}`, `/{slug}/{category}/{subcategory}`; slugs unique system-wide (database constraint). Usernames have no URL role.
 - `page_id` UUID is stable across slug changes; analytics are keyed on it.
 - Reserved names (app routes such as `/dashboard`, `/login`, `/api`, `/templates`, `/_next`, and removed ones such as `/register`, `/onboarding`) exist only in EOS-SOFT's `linktree_private.linktree_reserved_names()`. A new top-level route needs an EOS-SOFT migration deployed first.
@@ -85,7 +87,7 @@ Code deploys rebuild the app; publishing does not. Public pages are cached per p
 
 ## 10. Explicit non-goals (MVP)
 
-Arbitrary user HTML/JS, custom domains, multi-region workers, free-form (Elementor-style) canvas, free resizing, nested containers, undo/redo, ranking of any kind, complex n8n orchestration. Block-level drag-and-drop reordering is in scope (V2-58).
+Arbitrary user HTML/JS, custom domains, multi-region workers, free-form (Elementor-style) canvas, free resizing, multi-level nested containers, undo/redo, ranking of any kind, complex n8n orchestration. Block-level drag-and-drop reordering is in scope (V2-58).
 
 ## 11. v2 direction (2026-11-26)
 
@@ -108,7 +110,7 @@ Replaces the template model in §7 once V2-53 lands. Until then the v1 shape (`t
 
 - **Preset** = initial elements and layout, copied with new IDs when a page is created. It's never a constraint, and it can't be changed after creation in the MVP. 5 presets: Blank, Classic, Video-led, Shop Grid, Bento.
 - **Style** = visual tokens only (background, colours, font, radius) as CSS variables. Changing it never touches elements, IDs or order. 3 styles, taken from today's `themeDefaults`.
-- **Elements** = a flat ordered `elements[]`. Any registered type can go anywhere. Array order is render order: no `allow`/`max` regions, no auto-ranking (pinned/score/date is removed). Multi-column layouts need a container schema later.
+- **Elements** = an ordered `elements[]` with one level of children in a collection. Top-level and collection child order drive rendering. Collections can arrange their children as a list, grid, carousel or showcase.
 - Creation flow: name + slug → Style → Preset → editor. Both steps show a realistic preview from the shared renderer.
 - Unchanged: one renderer for preview and public pages, Zod-validated allowlisted props, draft/published versions, per-page cache tags.
 

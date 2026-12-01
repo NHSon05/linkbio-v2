@@ -3,7 +3,7 @@ import { Globe } from "lucide-react";
 
 // lucide-react 1.x ships no brand marks. Static monochrome outlines in lucide's 24px stroke style:
 // instagram, facebook and youtube from lucide's former set (ISC), tiktok, twitter (X) and spotify from Tabler Icons (MIT),
-// zalo drawn here (speech bubble with a Z).
+// zalo drawn here (speech bubble with a Z), whatsapp from Tabler Icons (MIT), email = lucide's mail (ISC).
 const MARKS: Record<string, ReactNode> = {
   instagram: (
     <>
@@ -36,6 +36,18 @@ const MARKS: Record<string, ReactNode> = {
       <path d="M8 11.973c2.5-1.473 5.5-.973 7.5.527" />
       <path d="M9 15c1.5-1 4-1 5 .5" />
       <path d="M7 9c2-1 6-2 10 .5" />
+    </>
+  ),
+  whatsapp: (
+    <>
+      <path d="M3 21l1.65-3.8a9 9 0 1 1 3.4 2.9L3 21" />
+      <path d="M9 10a.5.5 0 0 0 1 0V9a.5.5 0 0 0-1 0v1a5 5 0 0 0 5 5h1a.5.5 0 0 0 0-1h-1a.5.5 0 0 0 0 1" />
+    </>
+  ),
+  email: (
+    <>
+      <rect width="20" height="16" x="2" y="4" rx="2" />
+      <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
     </>
   ),
   zalo: (

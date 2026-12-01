@@ -1,9 +1,10 @@
 import { expect, test } from "@playwright/test";
 import {
+  admin,
   createUser,
   expectPublicHeading,
   expectRedirect,
-  profileName,
+  setProfileName,
   publish,
   signUpAndCreatePage,
   uid,
@@ -16,7 +17,7 @@ async function publishedPage(browser: Browser, user: User, slug: string) {
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
   await signUpAndCreatePage(page, user, slug);
-  await profileName(page).fill("Redirect Page");
+  await setProfileName(page, "Redirect Page");
   await publish(page);
   return { ctx, page };
 }
@@ -27,7 +28,7 @@ async function rename(page: Page, to: string) {
   await field.fill(to);
   await expect(page.locator("#page-slug-status")).toHaveText("Slug còn trống.");
   await page.getByRole("button", { name: "Đổi slug", exact: true }).click();
-  await expect(page).toHaveURL(/tab=slug/);
+  await expect(page).toHaveURL(new RegExp(`/dashboard/${to}/design$`));
   await expect(page.getByLabel("Slug", { exact: true })).toHaveValue(to);
 }
 
@@ -40,8 +41,13 @@ test("renamed published page redirects the old slug", async ({
   const from = `old-${uid()}`;
   const to = `new-${uid()}`;
   const { ctx, page } = await publishedPage(browser, user, from);
+  const { data, error } = await admin().from("pages").select("id").eq("slug", from).single();
+  if (error) throw error;
 
   await rename(page, to);
+  await page.goto("/?page=" + data.id + "&tab=slug");
+  await expect(page).toHaveURL(new RegExp(`/dashboard/${to}/design$`));
+  expect((await page.goto(`/dashboard/${from}/design`))?.status()).toBe(404);
   await expectRedirect(request, `/${from}`, `/${to}`);
   await expectPublicHeading(browser, `/${to}`, "Redirect Page");
   await ctx.close();

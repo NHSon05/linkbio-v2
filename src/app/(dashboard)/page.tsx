@@ -1,16 +1,17 @@
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { suggestSlug } from "@/lib/slug";
-import Editor from "@/components/dashboard/editor";
+import { isValidGlobalSlug, suggestSlug } from "@/lib/slug";
+import { editorSection, workspaceUrl } from "@/lib/dashboard-url";
 import { Panel } from "@/components/dashboard/panel";
 import { SocialPagePicker } from "@/components/dashboard/picker";
-import { CreatePage } from "@/components/dashboard/workspace/create-page";
+import { CreatePageDialog } from "@/components/dashboard/workspace/create-page";
 import { WorkspaceShell } from "@/components/dashboard/workspace/navigation";
-import { dashboardOrigin, getSupabaseEnv, requireActiveUser } from "@/lib/auth";
+import { getSupabaseEnv, requireActiveUser } from "@/lib/auth";
 import {
-  getPageTraffic,
+  getVisiblePageSlug,
   listAllLinktrees,
+  listLinktreePresets,
   listMySocialPages,
-  loadPageDraft,
   resolveSocialPage,
 } from "@/lib/pages";
 
@@ -26,8 +27,8 @@ const first = (value: string | string[] | undefined) =>
   (Array.isArray(value) ? value[0] : value) ?? "";
 
 /**
- * V2-24c: `/` is the social page picker, `/?page=<page id>` the editor of one Linktree and `/?social=<social page
- * id>` (V2-22a deep link) the editor of that social page's Linktree, or its create form when it has none.
+ * V2-24c: `/` is the social page picker, `/?page=<page id>` and `/?social=<social page id>` resolve to
+ * the current editor address. The Social Page link opens creation when it has no Linktree.
  */
 async function Dashboard({
   searchParams,
@@ -48,45 +49,41 @@ async function Dashboard({
     const target = await resolveSocialPage(socialId, user.id);
     if (target.kind === "missing") return <NotFound email={email} />;
     if (target.kind === "create") {
+      const presets = await listLinktreePresets();
+      const name = target.fullname || "Trang mạng xã hội";
       return (
         <WorkspaceShell email={email} view="home" saving={false}>
-          <div className="grid max-w-3xl gap-5">
-            <h1 className="workspace-title">Tạo Linktree</h1>
-            <Panel
-              title={target.fullname || "Trang mạng xã hội"}
-              hint={
-                (target.platform ? target.platform + " · " : "") +
-                "Chọn mẫu và slug. Linktree sẽ có địa chỉ /{slug}."
-              }
-            >
-              <CreatePage
+          <Panel title={name} hint={target.platform ?? undefined}>
+            {presets.length ? (
+              <CreatePageDialog
+                key={target.socialPageId}
                 socialPageId={target.socialPageId}
-                suggestedSlug={suggestSlug(target.fullname || "")}
+                socialPageName={name}
+                suggestedSlug={suggestSlug(name)}
+                presets={presets}
               />
-            </Panel>
-          </div>
+            ) : (
+              <p role="status" className="text-sm text-muted-foreground">
+                Chưa tải được mẫu Linktree. Hãy tải lại trang để thử lại.
+              </p>
+            )}
+          </Panel>
         </WorkspaceShell>
       );
     }
     pageId = target.pageId;
   }
 
+  const view = editorSection(first(params.tab));
   if (pageId) {
-    const [page, traffic] = await Promise.all([
-      loadPageDraft(pageId),
-      getPageTraffic(pageId),
-    ]);
-    if (!page) return <NotFound email={email} />;
-    return (
-      // Remount when the page is renamed so local drafts reset.
-      <Editor
-        key={page.id + page.site.slug}
-        email={email}
-        landingUrl={dashboardOrigin()}
-        page={page}
-        traffic={traffic}
-      />
-    );
+    const slug = await getVisiblePageSlug(pageId);
+    if (!slug) return <NotFound email={email} />;
+    redirect(workspaceUrl(view, slug));
+  }
+  const legacySlug = first(params.slug);
+  if (legacySlug) {
+    if (!isValidGlobalSlug(legacySlug)) return <NotFound email={email} />;
+    redirect(workspaceUrl(view, legacySlug));
   }
 
   const [mine, all] = await Promise.all([

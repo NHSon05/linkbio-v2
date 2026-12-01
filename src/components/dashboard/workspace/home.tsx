@@ -10,7 +10,7 @@ import { Card } from "@/components/ui/card";
 import { Segmented } from "@/components/dashboard/segmented";
 import type { PageTraffic } from "@/lib/pages";
 import { StatusPill } from "@/components/dashboard/panel";
-import { workspaceUrl } from "./navigation";
+import { navigateWorkspace, workspaceUrl } from "@/lib/dashboard-url";
 import { ProductThumb } from "./products";
 
 const number = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
@@ -59,13 +59,11 @@ export function MetricCards({ views, clicks, count }: { views: number | null; cl
 
 export function HomeOverview({
   site,
-  pageId,
   published,
   landingUrl,
   traffic,
 }: {
   site: PageView;
-  pageId: string;
   published: boolean;
   landingUrl: string;
   /** AN-02: last 30 days from linktree_page_analytics (GA4 daily sync); null when loading failed. */
@@ -182,7 +180,14 @@ export function HomeOverview({
           <div className="flex flex-wrap items-center justify-between gap-1">
             <h2 className="text-xl font-semibold">Sản phẩm của bạn</h2>
             <Button asChild variant="ghost" size="sm">
-              <Link href={workspaceUrl("products", pageId)}>
+              <Link
+                href={workspaceUrl("products", site.slug)}
+                prefetch={false}
+                onNavigate={(event) => {
+                  event.preventDefault();
+                  navigateWorkspace("products", site.slug);
+                }}
+              >
                 Quản lý
                 <ArrowRight />
               </Link>

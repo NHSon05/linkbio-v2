@@ -1,6 +1,7 @@
 "use server";
 
 import { updateTag } from "next/cache";
+import { workspaceUrl } from "@/lib/dashboard-url";
 import { redirect } from "next/navigation";
 import {
   createSessionClient,
@@ -117,12 +118,9 @@ export async function createPage(
   // The new address may have cached a 404.
   updateTag(pathTag("/" + slug));
   redirect(
-    "/?" +
-      new URLSearchParams(
-        UUID.test(pageId)
-          ? { page: pageId, tab: "bio" }
-          : { social: socialPageId },
-      ),
+    UUID.test(pageId)
+      ? workspaceUrl("bio", slug)
+      : "/?" + new URLSearchParams({ social: socialPageId }),
   );
 }
 
@@ -250,7 +248,7 @@ export async function renamePage(
   // The page's entry covers the old address (now a redirect); the new path may have cached a 404.
   updateTag(pageTag(pageId));
   updateTag(pathTag("/" + slug));
-  redirect("/?" + new URLSearchParams({ page: pageId, tab: "slug" }));
+  redirect(workspaceUrl("slug", slug));
 }
 
 /** FE-07: delete a page through linktree_delete_page(); versions, redirects, media rows and analytics go with it. */

@@ -3,7 +3,7 @@
  * Flat ordered `elements[]`, a Style (visual tokens) and a fixed preset id. Not wired into the renderer yet.
  */
 import { z } from "zod";
-import { safeUrl } from "@/lib/renderer/blocks";
+import { safeMailto, safeUrl } from "@/lib/renderer/blocks";
 import { ProductDbSchema } from "./site";
 
 export const SCHEMA_VERSION_V2 = 2;
@@ -19,6 +19,9 @@ export const FONTS = [
   "DM Sans",
   "Be Vietnam Pro",
 ] as const;
+export type Font = (typeof FONTS)[number];
+export const BUTTON_STYLES = ["solid", "glass", "outline"] as const;
+export const BUTTON_SHADOWS = ["none", "soft", "strong", "hard"] as const;
 export const RadiusSchema = z.number().int().min(0).max(40);
 /** Empty, an http(s) URL or a same-site path, the same rule the renderer applies (safeUrl). */
 export const UrlSchema = z
@@ -47,11 +50,31 @@ export const StyleOverridesSchema = z.strictObject({
   fontSize: z.enum(["sm", "md", "lg"]).optional(),
   spacing: z.enum(["compact", "normal", "relaxed"]).optional(),
   width: z.enum(["narrow", "normal", "wide"]).optional(),
+  buttonStyle: z.enum(BUTTON_STYLES).optional(),
+  buttonShadow: z.enum(BUTTON_SHADOWS).optional(),
+  /** Button label colour. Missing = today's (#282828 on solid, the accent on outline, page text on glass). */
+  buttonText: ColorSchema.optional(),
+  /** Page body text. Missing = derived from the background's luminance, as before. */
+  text: ColorSchema.optional(),
+  /** h1/h2 colour. Missing = the page text colour. */
+  title: ColorSchema.optional(),
+  /** h1/h2 font. Missing = the page font. */
+  titleFont: z.enum(FONTS).optional(),
 });
 export type StyleOverrides = z.infer<typeof StyleOverridesSchema>;
 
 type StyleTokens = Required<
-  Pick<StyleOverrides, "bg" | "accent" | "font" | "radius" | "button" | "look">
+  Pick<
+    StyleOverrides,
+    | "bg"
+    | "accent"
+    | "font"
+    | "radius"
+    | "button"
+    | "look"
+    | "buttonStyle"
+    | "buttonShadow"
+  >
 > &
   Pick<StyleOverrides, "ink">;
 
@@ -65,6 +88,8 @@ export const STYLES: Record<StyleId, { name: string } & StyleTokens> = {
     radius: 28,
     button: "pill",
     look: "cards",
+    buttonStyle: "solid",
+    buttonShadow: "none",
   },
   dark: {
     name: "Tối",
@@ -74,6 +99,8 @@ export const STYLES: Record<StyleId, { name: string } & StyleTokens> = {
     radius: 24,
     button: "pill",
     look: "default",
+    buttonStyle: "solid",
+    buttonShadow: "none",
   },
   bento: {
     name: "Bento",
@@ -84,6 +111,9 @@ export const STYLES: Record<StyleId, { name: string } & StyleTokens> = {
     radius: 22,
     button: "rounded",
     look: "bento",
+    buttonStyle: "solid",
+    // Bento's link rows carry the soft shadow; other looks' buttons have none.
+    buttonShadow: "soft",
   },
 };
 
@@ -104,6 +134,8 @@ export function resolveStyle(config: {
 
 // ---------- Elements ----------
 export const LAYOUTS = ["stack", "list", "grid", "slide"] as const;
+/** The Design panel's "Thiết kế header" layouts. */
+export const HEADER_LAYOUTS = ["classic", "hero", "burst"] as const;
 
 /** Per-element styling: `layout` (missing = stack) and the element's own colours and radius. */
 export const ElementStylesSchema = z.strictObject({
@@ -113,7 +145,14 @@ export const ElementStylesSchema = z.strictObject({
   radius: RadiusSchema.optional(),
 });
 
-const ElementIdSchema = z.string().min(1).max(100);
+// No control characters: the editor reserves them for internal drag ids (drop zones).
+const ElementIdSchema = z
+  .string()
+  .min(1)
+  .max(100)
+  .regex(/^[^\u0000-\u001F\u007F]+$/, "Mã phần tử không hợp lệ");
+/** Max elements on a page, collection children included. */
+export const MAX_ELEMENTS = 100;
 
 function element<T extends string, P extends z.core.$ZodLooseShape>(
   type: T,
@@ -136,8 +175,10 @@ const CarouselItemSchema = z.strictObject({
 });
 
 export const ELEMENT_SCHEMAS = {
-  /** Places the page-level `profile`. */
-  profile: element("profile", {}),
+  /** Places the page-level `profile`. `headerLayout` missing = classic (the original header). */
+  profile: element("profile", {
+    headerLayout: z.enum(HEADER_LAYOUTS).optional(),
+  }),
   /** Places `profile.socials`. */
   "social-links": element("social-links", {}),
   text: element("text", { text: multiline.optional() }),
@@ -222,9 +263,8 @@ export const LegacyElementSchema = z.strictObject({
 });
 
 const E = ELEMENT_SCHEMAS;
-export const ElementSchema = z.discriminatedUnion("type", [
-  E.profile,
-  E["social-links"],
+/** Element types a collection may hold: not profile, social-links, legacy or another collection (one level only). */
+const ChildElementSchema = z.discriminatedUnion("type", [
   E.text,
   E.image,
   E.button,
@@ -237,12 +277,46 @@ export const ElementSchema = z.discriminatedUnion("type", [
   E.spacer,
   E.card,
   E.subscribe,
+]);
+export type ChildElement = z.infer<typeof ChildElementSchema>;
+export const CHILD_TYPES = ChildElementSchema.options.map(
+  (o) => o.shape.type.value,
+);
+
+export const COLLECTION_LAYOUTS = [
+  "list",
+  "grid",
+  "carousel",
+  "showcase",
+] as const;
+/**
+ * A titled group of elements drawn with one layout. Not in ELEMENT_SCHEMAS (the "+ Thêm" library):
+ * "Thêm bộ sưu tập" adds it. Its children count towards MAX_ELEMENTS and share the page's id space.
+ */
+export const CollectionElementSchema = z.strictObject({
+  id: ElementIdSchema,
+  type: z.literal("collection"),
+  props: z
+    .strictObject({
+      title: line.optional(),
+      layout: z.enum(COLLECTION_LAYOUTS).default("list"),
+    })
+    .default({ layout: "list" }),
+  styles: ElementStylesSchema.default({}),
+  visible: z.boolean().default(true),
+  children: z.array(ChildElementSchema).max(MAX_ELEMENTS).default([]),
+});
+
+export const ElementSchema = z.discriminatedUnion("type", [
+  E.profile,
+  E["social-links"],
+  ...ChildElementSchema.options,
+  CollectionElementSchema,
   LegacyElementSchema,
 ]);
 export type Element = z.infer<typeof ElementSchema>;
 
 // ---------- Page ----------
-export const MAX_ELEMENTS = 100;
 const SINGLE_TYPES = ["profile", "social-links", "catalog"] as const;
 
 export const DesktopSchema = z.strictObject({
@@ -257,7 +331,18 @@ export const ProfileV2Schema = z.strictObject({
   avatar: UrlSchema.optional(),
   cover: UrlSchema.optional(),
   socials: z
-    .array(z.strictObject({ type: z.string().max(40), url: UrlSchema }))
+    .array(
+      z
+        .strictObject({ type: z.string().max(40), url: z.string().max(2048) })
+        // mailto: only for the email entry (safeMailto: one plain address, no headers); else UrlSchema's rule.
+        .refine(
+          (s) =>
+            s.url === "" ||
+            safeUrl(s.url) !== undefined ||
+            (s.type === "email" && safeMailto(s.url) !== undefined),
+          { path: ["url"], message: "Chỉ dùng liên kết http(s)" },
+        ),
+    )
     .max(20)
     .default([]),
 });
@@ -276,22 +361,32 @@ const PageBaseSchema = z.strictObject({
   catalog: ProductDbSchema.optional(),
 });
 
+/** Every element on the page, collection children right after their collection. */
+export const flatElements = (elements: Element[]): Element[] =>
+  elements.flatMap((el): Element[] =>
+    el.type === "collection" ? [el, ...el.children] : [el],
+  );
+
 function uniqueElements(
   config: z.infer<typeof PageBaseSchema>,
   ctx: z.RefinementCtx,
 ) {
   const ids = new Set<string>();
+  const check = (id: string, path: (string | number)[]) => {
+    if (ids.has(id))
+      ctx.addIssue({ code: "custom", path, message: "Mã phần tử bị trùng" });
+    ids.add(id);
+  };
   config.elements.forEach((el, i) => {
-    if (ids.has(el.id))
-      ctx.addIssue({
-        code: "custom",
-        path: ["elements", i, "id"],
-        message: "Mã phần tử bị trùng",
-      });
-    ids.add(el.id);
+    check(el.id, ["elements", i, "id"]);
+    if (el.type === "collection")
+      el.children.forEach((child, j) =>
+        check(child.id, ["elements", i, "children", j, "id"]),
+      );
   });
+  const all = flatElements(config.elements);
   for (const type of SINGLE_TYPES)
-    if (config.elements.filter((el) => el.type === type).length > 1)
+    if (all.filter((el) => el.type === type).length > 1)
       ctx.addIssue({
         code: "custom",
         path: ["elements"],
@@ -301,7 +396,13 @@ function uniqueElements(
 
 /** A stored or saved v2 config, with the v2 count limits (100 elements, 500 products). */
 export const PageConfigV2Schema = PageBaseSchema.extend({
-  elements: z.array(ElementSchema).max(MAX_ELEMENTS).default([]),
+  elements: z
+    .array(ElementSchema)
+    .default([])
+    .refine(
+      (els) => flatElements(els).length <= MAX_ELEMENTS,
+      `Tối đa ${MAX_ELEMENTS} phần tử`,
+    ),
   catalog: ProductDbSchema.refine(
     (db) => db.products.length <= 500,
     "Tối đa 500 sản phẩm",

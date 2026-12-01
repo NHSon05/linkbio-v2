@@ -12,7 +12,6 @@ import {
   Link2,
   LogOut,
   Search,
-  ShoppingBag,
   UserRound,
 } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
@@ -34,31 +33,16 @@ import {
 } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { signOut } from "@/app/(auth)/login/actions";
+import { navigateWorkspace, workspaceUrl, type Section } from "@/lib/dashboard-url";
 
 export const sections = [
   { id: "home", title: "Tổng quan", icon: Home, keywords: "home thống kê lượt xem lượt nhấp" },
-  { id: "bio", title: "Link in bio", icon: Link2, keywords: "liên kết mạng xã hội hồ sơ" },
-  { id: "slug", title: "Slug", icon: LayoutTemplate, keywords: "template mẫu giao diện thiết kế" },
+  { id: "bio", title: "Nội dung", icon: Link2, keywords: "link in bio liên kết mạng xã hội hồ sơ bộ sưu tập cửa hàng sản phẩm affiliate" },
+  { id: "slug", title: "Design", icon: LayoutTemplate, keywords: "design slug template mẫu giao diện thiết kế" },
   { id: "website", title: "Website", icon: Globe2, keywords: "xem trang công khai" },
-  {
-    id: "products",
-    title: "Sản phẩm affiliate",
-    icon: ShoppingBag,
-    keywords: "my affiliate products sản phẩm của tôi",
-  },
 ] as const;
-export type Section = (typeof sections)[number]["id"];
-
-/** V2-24c: the editor of one page is `/?page=<page id>&tab=<view>`; `/` is the social page picker. */
-export function workspaceUrl(view: Section, pageId?: string) {
-  const params = new URLSearchParams();
-  if (pageId) params.set("page", pageId);
-  if (pageId && view !== "home") params.set("tab", view);
-  return params.size ? "/?" + params : "/";
-}
-
 /** The page open in the editor; absent on the picker and the create form. */
-export type ShellPage = { id: string; slug: string; title: string };
+type ShellPage = { slug: string };
 
 type Props = {
   email: string;
@@ -81,7 +65,8 @@ export function WorkspaceShell(props: Props) {
 function ShellContents({ email, page, view, saving, children }: Props) {
   // Without a page only the picker link is shown; the sections belong to one page.
   const visible = page ? sections : [];
-  const pageId = page?.id;
+  const activeSection = view === "products" ? "bio" : view;
+  const slug = page?.slug;
   const { setOpenMobile } = useSidebar();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -141,20 +126,20 @@ function ShellContents({ email, page, view, saving, children }: Props) {
                 </SidebarMenuButton>
               </SidebarMenuItem>
               {visible.map(({ id, title, icon: Icon }) => (
-                <SidebarMenuItem key={id} className={id === "home" || id === "products" ? "mt-3 border-t pt-4" : ""}>
+                <SidebarMenuItem key={id} className={id === "home" ? "mt-3 border-t pt-4" : ""}>
                   <SidebarMenuButton
                     asChild
-                    isActive={view === id}
+                    isActive={activeSection === id}
                     className="h-11 gap-3 rounded-md px-4 text-base data-active:bg-olive data-active:text-ink [&_svg]:size-[18px]"
                   >
                     <Link
-                      href={workspaceUrl(id, pageId)}
+                      href={workspaceUrl(id, slug)}
                       prefetch={false}
                       onNavigate={(event) => {
                         event.preventDefault();
-                        window.history.pushState(null, "", workspaceUrl(id, pageId));
+                        navigateWorkspace(id, slug);
                       }}
-                      aria-current={view === id ? "page" : undefined}
+                      aria-current={activeSection === id ? "page" : undefined}
                       onClick={() => setOpenMobile(false)}
                     >
                       <Icon />
@@ -235,11 +220,11 @@ function ShellContents({ email, page, view, saving, children }: Props) {
             {matches.map(({ id, title, icon: Icon }) => (
               <Button key={id} variant="ghost" asChild className="w-full justify-start">
                 <Link
-                  href={workspaceUrl(id, pageId)}
+                  href={workspaceUrl(id, slug)}
                   prefetch={false}
                   onNavigate={(event) => {
                     event.preventDefault();
-                    window.history.pushState(null, "", workspaceUrl(id, pageId));
+                    navigateWorkspace(id, slug);
                   }}
                   onClick={() => setOpen(false)}
                 >

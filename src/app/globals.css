@@ -11,7 +11,7 @@
 
 /* Dashboard */
 .workspace-title {
-  font-size: clamp(2.1rem, 4vw, 3.25rem);
+  font-size: clamp(2.1rem, 1vw, 1.25rem);
   font-weight: 600;
   line-height: 1.1;
   letter-spacing: -0.045em;

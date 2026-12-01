@@ -4,6 +4,7 @@ import {
   createUser,
   fetchOnce,
   profileName,
+  publish,
   save,
   setProfileName,
   signIn,
@@ -152,4 +153,130 @@ test("the picker and editor switch directly between pages, protecting unsaved ed
   await back.getByRole("link", { name: "/" + first, exact: true }).click();
   await expect(page).toHaveURL("/dashboard/" + first + "/content");
   await expect(profileName(page)).not.toHaveText("Thay đổi chưa lưu");
+
+  await setProfileName(page, "Giữ bản nháp");
+  await page.getByRole("link", { name: "Tổng quan", exact: true }).click();
+  const cards = page.getByRole("region", { name: "Linktree của bạn" });
+  await expect(cards.getByRole("listitem")).toHaveCount(2);
+  const cardEdit = (slug: string) => cards.locator(`a[href="/dashboard/${slug}/content"]`);
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await cardEdit(second).click();
+  await expect(page).toHaveURL("/dashboard/" + first);
+  await cardEdit(first).click();
+  await expect(profileName(page)).toHaveText("Giữ bản nháp");
+  await page.getByRole("link", { name: "Tổng quan", exact: true }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await cardEdit(second).click();
+  await expect(page).toHaveURL("/dashboard/" + second + "/content");
+});
+
+test("the overview shares published pages, shows the account avatar, and opens creation from the switcher", async ({
+  page,
+  context,
+}) => {
+  const [owner, spare] = await Promise.all([
+    createUser("share"),
+    createUser("share-spare"),
+  ]);
+  const image = "https://example.test/share-avatar.png";
+  await page.route(image, (route) =>
+    route.fulfill({
+      contentType: "image/png",
+      body: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aOK0AAAAASUVORK5CYII=",
+        "base64",
+      ),
+    }),
+  );
+  const user = await admin().auth.admin.updateUserById(owner.id, {
+    user_metadata: { avatar_url: image, full_name: "Tài khoản thử nghiệm" },
+  });
+  if (user.error) throw user.error;
+  const assignment = await admin()
+    .schema("public")
+    .from("user_social_page")
+    .insert({
+      user_id: owner.id,
+      social_page_id: spare.socialPageId,
+      holding_start_at: new Date().toISOString(),
+    });
+  if (assignment.error) throw assignment.error;
+
+  const slug = await signUpAndCreatePage(page, owner, "share-" + uid());
+  await expect(page.locator(`img[src="${image}"]`)).toHaveAttribute(
+    "referrerpolicy",
+    "no-referrer",
+  );
+  const home = page.getByRole("link", { name: "Tổng quan", exact: true });
+  const content = page.getByRole("link", { name: "Nội dung", exact: true });
+  const share = page.getByRole("button", {
+    name: "Chia sẻ liên kết công khai",
+  });
+  const sheet = page.getByRole("dialog", {
+    name: "Chia sẻ Linktree",
+    exact: true,
+  });
+  await home.click();
+  await share.click();
+  await expect(
+    sheet.getByText("Xuất bản trang để người khác có thể mở liên kết."),
+  ).toBeVisible();
+  await expect(
+    sheet.getByRole("button", { name: "Sao chép link" }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  await content.click();
+  await publish(page);
+  await home.click();
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const publicUrl = new URL("/" + slug, page.url()).href;
+  await page
+    .getByRole("region", { name: "Linktree của bạn" })
+    .getByRole("button", { name: /^Sao chép liên kết / })
+    .click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(publicUrl);
+  await share.click();
+  await expect(
+    sheet.getByRole("heading", { name: "Chia sẻ Linktree", exact: true }),
+  ).toBeFocused();
+  await expect(
+    sheet.getByRole("textbox", { name: "Liên kết công khai" }),
+  ).toHaveValue(publicUrl);
+  await sheet.getByRole("button", { name: "Sao chép link" }).click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe(publicUrl);
+  await sheet.getByRole("button", { name: "Mã QR", exact: true }).click();
+  await expect(
+    sheet.locator('canvas[title="Mã QR của Linktree"]'),
+  ).toBeVisible();
+  await page.setViewportSize({ width: 375, height: 750 });
+  await expect(sheet).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+  await page.setViewportSize({ width: 1440, height: 950 });
+  await page.keyboard.press("Escape");
+
+  await page
+    .getByRole("button", { name: "Đổi trang. Đang sửa /" + slug })
+    .click();
+  const dropdown = page.getByRole("dialog", { name: "Đổi trang", exact: true });
+  await expect(dropdown).toBeVisible();
+  await dropdown
+    .getByRole("link", { name: "Tạo Linktree", exact: true })
+    .click();
+  await expect(page).toHaveURL("/?create=1");
+  await expect(
+    page.getByRole("heading", { name: "Tạo Linktree", exact: true }),
+  ).toBeVisible();
+  const pages = page.getByRole("list", { name: "Trang mạng xã hội của bạn" });
+  await expect(pages.getByText(owner.name, { exact: true })).toHaveCount(0);
+  await pages
+    .getByRole("listitem")
+    .filter({ hasText: spare.name })
+    .getByRole("link", { name: "Tạo Linktree", exact: true })
+    .click();
+  await expect(
+    page.getByRole("dialog", { name: "Tạo Linktree", exact: true }),
+  ).toBeVisible();
 });

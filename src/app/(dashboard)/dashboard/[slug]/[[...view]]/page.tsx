@@ -1,7 +1,11 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import Editor from "@/components/dashboard/editor";
-import { dashboardOrigin, requireActiveUser } from "@/lib/auth";
+import {
+  dashboardAccount,
+  dashboardOrigin,
+  requireActiveUser,
+} from "@/lib/auth";
 import { parseWorkspacePath } from "@/lib/dashboard-url";
 import { getPageTraffic, loadPageDraft } from "@/lib/pages";
 
@@ -29,7 +33,7 @@ async function ProtectedEditor({ params }: Pick<PageProps<Route>, "params">) {
   return (
     <Editor
       key={page.id + page.site.slug}
-      email={user.email ?? ""}
+      account={dashboardAccount(user)}
       landingUrl={dashboardOrigin()}
       page={page}
       traffic={traffic}

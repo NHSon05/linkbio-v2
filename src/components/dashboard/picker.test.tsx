@@ -3,14 +3,13 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/app/(auth)/login/actions", () => ({ signOut: vi.fn() }));
 
+import { DashboardAvatar, initials, safeAvatarUrl } from "./avatar";
 import type { AnyLinktree, MySocialPage } from "@/lib/pages";
 import {
   ALL,
   filterAllRows,
   filterMineRows,
-  HolderAvatar,
   holderOptions,
-  initials,
   NicheTag,
   nicheOptions,
   NO_HOLDER,
@@ -18,7 +17,6 @@ import {
   PAGE_SIZE,
   platformLabel,
   platformOptions,
-  safeAvatarUrl,
   SocialPagePicker,
 } from "./picker";
 
@@ -364,7 +362,7 @@ describe("avatars", () => {
 
   it("renders the image without a referrer, or initials when the URL is missing or unsafe", () => {
     const img = renderToStaticMarkup(
-      <HolderAvatar name="An Lê" url={AVATAR} />,
+      <DashboardAvatar name="An Lê" url={AVATAR} />,
     );
     expect(img).toContain(`src="${AVATAR}"`);
     expect(img).toContain('alt=""');
@@ -376,7 +374,7 @@ describe("avatars", () => {
       "javascript:alert(1)",
       "data:image/png;base64,AAAA",
     ]) {
-      const out = renderToStaticMarkup(<HolderAvatar name="An Lê" url={url} />);
+      const out = renderToStaticMarkup(<DashboardAvatar name="An Lê" url={url} />);
       expect(out).not.toContain("<img");
       expect(out).toContain(">AL<");
     }

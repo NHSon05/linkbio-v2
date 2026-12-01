@@ -62,8 +62,8 @@ function PreviewDevice({
       </BrowserFrame>
     );
   return compact ? (
-    <div className="mx-auto h-123.5 w-60.75">
-      <PhoneFrame className="max-w-none origin-top-left scale-[.76]">
+    <div className="relative mx-auto h-[325px] w-40">
+      <PhoneFrame className="absolute top-0 left-0 max-w-none origin-top-left scale-50">
         {children}
       </PhoneFrame>
     </div>

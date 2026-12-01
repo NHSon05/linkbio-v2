@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ChevronsUpDown } from "lucide-react";
+import { ChevronDown, Plus, Settings2 } from "lucide-react";
+import { Popover } from "radix-ui";
 import { listWorkspaceSlugs } from "@/app/(dashboard)/actions";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,7 +13,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { workspaceUrl, type Section } from "@/lib/dashboard-url";
@@ -20,67 +20,54 @@ import { slugify } from "@/lib/slug";
 
 type Props = {
   slug: string;
+  settings: ReactNode;
   view: Section;
   dirty: boolean;
   saving: boolean;
 };
 
-export function WorkspacePageSwitcher({ slug, view, dirty, saving }: Props) {
-  const [open, setOpen] = useState(false);
-
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button
-          variant="ghost"
-          disabled={saving}
-          className="ml-auto max-w-[45%] gap-2 rounded-full bg-muted px-3"
-          aria-label={`Đổi trang. Đang sửa /${slug}`}
-          title="Đổi trang"
-        >
-          <span className="size-2 shrink-0 rounded-full bg-brand" />
-          <span className="truncate">/{slug}</span>
-          <ChevronsUpDown />
-        </Button>
-      </DialogTrigger>
-      {open && (
-        <PageSwitchDialog
-          slug={slug}
-          view={view}
-          dirty={dirty}
-          close={() => setOpen(false)}
-        />
-      )}
-    </Dialog>
-  );
-}
-
-function PageSwitchDialog({
+export function WorkspacePageSwitcher({
   slug,
+  settings,
   view,
   dirty,
-  close,
-}: Omit<Props, "saving"> & { close: () => void }) {
+  saving,
+}: Props) {
   const warning = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [slugs, setSlugs] = useState<string[] | null>(null);
+  const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [target, setTarget] = useState<string | null>(null);
+  const [target, setTarget] = useState<{ href: string; label: string } | null>(
+    null,
+  );
 
-  useEffect(() => {
-    let closed = false;
-    listWorkspaceSlugs().then(
-      (rows) => {
-        if (!closed) setSlugs(rows);
-      },
-      () => {
-        if (!closed) setFailed(true);
-      },
-    );
-    return () => {
-      closed = true;
-    };
-  }, []);
+  function changeOpen(next: boolean) {
+    setOpen(next);
+    if (!next) {
+      setQuery("");
+      return;
+    }
+    if (slugs || loading) return;
+    setFailed(false);
+    setLoading(true);
+    listWorkspaceSlugs()
+      .then(setSlugs, () => setFailed(true))
+      .finally(() => setLoading(false));
+  }
+
+  function choose(href: string, label: string, preventDefault: () => void) {
+    if (dirty) {
+      preventDefault();
+      setOpen(false);
+      setTarget({ href, label });
+    } else {
+      changeOpen(false);
+    }
+  }
 
   const term = slugify(query);
   const matches = slugs?.filter(
@@ -88,83 +75,159 @@ function PageSwitchDialog({
   );
 
   return (
-    <DialogContent
-      className="sm:max-w-md"
-      aria-describedby={target ? warning : undefined}
-    >
-      <DialogHeader>
-        <DialogTitle>
-          {target ? "Bỏ thay đổi chưa lưu?" : "Đổi trang"}
-        </DialogTitle>
+    <>
+      <Popover.Root open={open} onOpenChange={changeOpen}>
+        <Popover.Trigger asChild>
+          <Button
+            ref={trigger}
+            variant="secondary"
+            disabled={saving}
+            className="ml-auto max-w-[45%] gap-2"
+            aria-label={`Đổi trang. Đang sửa /${slug}`}
+            title="Đổi trang"
+          >
+            <span className="size-2 shrink-0 rounded-full bg-brand" />
+            <span className="truncate">/{slug}</span>
+            <ChevronDown />
+          </Button>
+        </Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content
+            align="end"
+            sideOffset={8}
+            collisionPadding={8}
+            aria-label="Đổi trang"
+            className="z-50 grid w-80 max-w-[calc(100vw-1rem)] gap-2 rounded-lg border bg-popover p-2 text-popover-foreground shadow-md"
+            onCloseAutoFocus={(event) => {
+              if (target || settingsOpen) event.preventDefault();
+            }}
+          >
+            <Input
+              type="search"
+              aria-label="Tìm trang"
+              placeholder="Tìm theo slug…"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            {matches?.length ? (
+              <ul className="max-h-[min(45dvh,18rem)] overflow-y-auto">
+                {matches.map((entry) => {
+                  const href = workspaceUrl(view, entry);
+                  return (
+                    <li key={entry}>
+                      <Button
+                        asChild
+                        variant="ghost"
+                        className="w-full justify-start"
+                      >
+                        <Link
+                          href={href}
+                          prefetch={false}
+                          onNavigate={(event) =>
+                            choose(href, `/${entry}`, () =>
+                              event.preventDefault(),
+                            )
+                          }
+                        >
+                          /{entry}
+                        </Link>
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p
+                role="status"
+                className="px-2 py-1 text-sm text-muted-foreground"
+              >
+                {failed
+                  ? "Chưa tải được danh sách. Mở lại để thử lại."
+                  : slugs
+                    ? "Không có trang phù hợp."
+                    : "Đang tải…"}
+              </p>
+            )}
+            <div className="grid gap-1 border-t pt-2">
+              <Button asChild variant="ghost" className="w-full justify-start">
+                <Link
+                  href="/?create=1"
+                  prefetch={false}
+                  onNavigate={(event) =>
+                    choose("/?create=1", "màn tạo Linktree", () =>
+                      event.preventDefault(),
+                    )
+                  }
+                >
+                  <Plus /> Tạo Linktree
+                </Link>
+              </Button>
+              <Button
+                variant="ghost"
+                className="w-full justify-start"
+                onClick={() => {
+                  changeOpen(false);
+                  setSettingsOpen(true);
+                }}
+              >
+                <Settings2 /> Quản lý trang
+              </Button>
+            </div>
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
+      <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
+        <DialogContent
+          className="sm:max-w-lg"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            trigger.current?.focus();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Quản lý trang</DialogTitle>
+          </DialogHeader>
+          {settings}
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={!!target}
+        onOpenChange={(next) => {
+          if (!next) setTarget(null);
+        }}
+      >
         {target && (
-          <DialogDescription id={warning}>
-            Thay đổi chưa lưu sẽ mất khi chuyển sang /{target}.
-          </DialogDescription>
+          <DialogContent aria-describedby={warning}>
+            <DialogHeader>
+              <DialogTitle>Bỏ thay đổi chưa lưu?</DialogTitle>
+              <DialogDescription id={warning}>
+                Thay đổi chưa lưu sẽ mất khi chuyển sang {target.label}.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button
+                variant="outline"
+                autoFocus
+                onClick={() => {
+                  setTarget(null);
+                  setOpen(true);
+                }}
+              >
+                Tiếp tục sửa
+              </Button>
+              <Button asChild variant="destructive">
+                <Link
+                  href={target.href}
+                  prefetch={false}
+                  onNavigate={() => setTarget(null)}
+                >
+                  Bỏ thay đổi và chuyển
+                </Link>
+              </Button>
+            </DialogFooter>
+          </DialogContent>
         )}
-      </DialogHeader>
-      {target ? (
-        <DialogFooter>
-          <Button variant="outline" autoFocus onClick={() => setTarget(null)}>
-            Tiếp tục sửa
-          </Button>
-          <Button asChild variant="destructive">
-            <Link
-              href={workspaceUrl(view, target)}
-              prefetch={false}
-              onNavigate={close}
-            >
-              Bỏ thay đổi và chuyển
-            </Link>
-          </Button>
-        </DialogFooter>
-      ) : (
-        <>
-          <Input
-            autoFocus
-            type="search"
-            aria-label="Tìm trang"
-            placeholder="Tìm theo slug…"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-          {matches?.length ? (
-            <ul className="max-h-[min(55dvh,24rem)] overflow-y-auto">
-              {matches.map((entry) => (
-                <li key={entry}>
-                  <Button
-                    asChild
-                    variant="ghost"
-                    className="w-full justify-start"
-                  >
-                    <Link
-                      href={workspaceUrl(view, entry)}
-                      prefetch={false}
-                      onNavigate={(event) => {
-                        if (dirty) {
-                          event.preventDefault();
-                          setTarget(entry);
-                        } else {
-                          close();
-                        }
-                      }}
-                    >
-                      /{entry}
-                    </Link>
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          ) : failed ? (
-            <p role="alert" className="text-muted-foreground">
-              Không tải được danh sách trang. Hãy mở lại để thử lại.
-            </p>
-          ) : (
-            <p role="status" className="text-muted-foreground">
-              {matches ? "Không có trang phù hợp." : "Đang tải…"}
-            </p>
-          )}
-        </>
-      )}
-    </DialogContent>
+      </Dialog>
+    </>
   );
 }

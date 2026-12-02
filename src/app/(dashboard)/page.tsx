@@ -1,5 +1,4 @@
 import { redirect } from "next/navigation";
-import { Suspense } from "react";
 import { isValidGlobalSlug, suggestSlug } from "@/lib/slug";
 import { editorSection, workspaceUrl } from "@/lib/dashboard-url";
 import { Panel } from "@/components/dashboard/panel";
@@ -21,11 +20,7 @@ import {
 } from "@/lib/pages";
 
 export default function Page({ searchParams }: PageProps<"/">) {
-  return (
-    <Suspense fallback={<main className="p-8 text-sm">Đang tải…</main>}>
-      <Dashboard searchParams={searchParams} />
-    </Suspense>
-  );
+  return <Dashboard searchParams={searchParams} />;
 }
 
 const first = (value: string | string[] | undefined) =>

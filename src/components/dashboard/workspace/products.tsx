@@ -1,6 +1,14 @@
 "use client";
 
-import { useRef, useState, type ClipboardEvent, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type FocusEvent,
+  type FormEvent,
+} from "react";
 import {
   Copy,
   Link2,
@@ -29,6 +37,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Panel } from "@/components/dashboard/panel";
 import { Button } from "@/components/ui/button";
+import { BrandLoading } from "@/components/brand-loading";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -50,6 +59,7 @@ import {
 
 /** Applies an edit to a copy of the current v2 draft (editor.tsx). */
 export type UpdateDraft = (change: (draft: PageView) => void) => void;
+type ProductLinkField = "url" | "affiliateUrl";
 
 function pastedProductUrl(event: ClipboardEvent<HTMLInputElement>) {
   const url = event.clipboardData.getData("text").trim();
@@ -138,12 +148,29 @@ export function ProductManager({
   const [modal, setModal] = useState<{
     mode: "add" | "detail" | "edit" | "delete";
     product: Product;
-    metadata?: ProductMetadata | "loading";
+    metadata?: {
+      field: ProductLinkField;
+      pending: boolean;
+    };
+    suggestions?: Partial<Record<ProductLinkField, ProductMetadata>>;
     title?: string;
   } | null>(null);
   const [error, setError] = useState("");
   const lookup = useRef<AbortController>(null);
-  const metadata = modal?.metadata === "loading" ? undefined : modal?.metadata;
+  const preferredField = modal?.metadata?.field ?? "url";
+  const preferred = modal?.suggestions?.[preferredField];
+  const fallback =
+    modal?.suggestions?.[preferredField === "url" ? "affiliateUrl" : "url"];
+  const suggestedTitle = preferred?.title ?? fallback?.title;
+  const suggestedImage = preferred?.image ?? fallback?.image;
+  const title = modal?.title ?? suggestedTitle ?? modal?.product.title ?? "";
+  const loadingMetadata = modal?.metadata?.pending ?? false;
+  const waitingForTitle = loadingMetadata && !title.trim();
+  const cancelLookup = useCallback(() => {
+    lookup.current?.abort();
+    lookup.current = null;
+  }, []);
+  useEffect(() => cancelLookup, [cancelLookup]);
   const visible = catalog.products.filter(
     (p) =>
       (!collection || collection.items.includes(p.id)) &&
@@ -152,35 +179,46 @@ export function ProductManager({
         .includes(filter.trim().toLocaleLowerCase("vi")),
   );
   const close = () => {
-    lookup.current?.abort();
+    cancelLookup();
     setModal(null);
     setError("");
   };
-  function changeUrl(url: string) {
-    lookup.current?.abort();
+  function changeProductLink(field: ProductLinkField, url: string) {
+    if (modal?.metadata?.field === field) cancelLookup();
     setModal(
       (current) =>
         current && {
           ...current,
-          product: { ...current.product, url },
-          metadata: undefined,
+          product: { ...current.product, [field]: url },
+          suggestions: { ...current.suggestions, [field]: undefined },
+          metadata:
+            current.metadata?.field === field ? undefined : current.metadata,
         },
     );
   }
-  async function autofill(id: string, url: string) {
-    lookup.current?.abort();
+  async function autofill(
+    id: string,
+    url: string,
+    field: ProductLinkField = "url",
+  ) {
+    cancelLookup();
     const controller = new AbortController();
     lookup.current = controller;
     setModal((current) =>
       current?.mode === "add" && current.product.id === id
         ? {
             ...current,
-            product: { ...current.product, url },
-            metadata: "loading",
+            product: { ...current.product, [field]: url },
+            metadata: { field, pending: true },
+            suggestions:
+              current.product[field]?.trim() === url
+                ? current.suggestions
+                : { ...current.suggestions, [field]: undefined },
           }
         : current,
     );
     let result: ProductMetadata = {};
+    const timeout = setTimeout(() => controller.abort(), 12_000);
     try {
       const response = await fetch("/api/v1/products/metadata", {
         method: "POST",
@@ -191,27 +229,65 @@ export function ProductManager({
       if (response.ok) result = (await response.json()).data ?? {};
     } catch {
       // The title and image can still be entered manually.
+    } finally {
+      clearTimeout(timeout);
     }
-    if (!controller.signal.aborted) {
+    if (lookup.current === controller) {
+      lookup.current = null;
       setModal((current) =>
         current?.mode === "add" &&
         current.product.id === id &&
-        current.product.url === url
-          ? { ...current, metadata: result }
+        current.product[field] === url
+          ? {
+              ...current,
+              metadata: { field, pending: false },
+              suggestions: {
+                ...current.suggestions,
+                [field]: {
+                  title: result.title ?? current.suggestions?.[field]?.title,
+                  image: result.image ?? current.suggestions?.[field]?.image,
+                },
+              },
+            }
           : current,
       );
     }
   }
+  function lookupOnBlur(event: FocusEvent<HTMLInputElement>) {
+    if (modal?.mode !== "add" || loadingMetadata || modal.suggestions?.url)
+      return;
+    const { currentTarget, relatedTarget } = event;
+    // Inserting the loader during blur can move the button before its click.
+    if (
+      title.trim() &&
+      relatedTarget instanceof HTMLButtonElement &&
+      relatedTarget.type === "submit" &&
+      relatedTarget.form === currentTarget.form
+    )
+      return;
+    const url = currentTarget.value.trim();
+    if (ProductSchema.shape.url.safeParse(url).success)
+      void autofill(modal.product.id, url);
+  }
+  function lookupOnPaste(
+    field: ProductLinkField,
+    event: ClipboardEvent<HTMLInputElement>,
+  ) {
+    if (modal?.mode !== "add") return;
+    const url = pastedProductUrl(event);
+    if (url) void autofill(modal.product.id, url, field);
+  }
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!modal || locked) return;
+    if (!modal || locked || waitingForTitle) return;
     const form = new FormData(e.currentTarget);
     const field = (k: string) => String(form.get(k) || "").trim();
+    const affiliateUrl = field("affiliateUrl");
     const parsed = ProductSchema.safeParse({
       ...modal.product,
       title: field("title"),
-      url: field("url"),
-      affiliateUrl: field("affiliateUrl") || undefined,
+      url: field("url") || (modal.mode === "add" ? affiliateUrl : ""),
+      affiliateUrl: affiliateUrl || undefined,
       image: field("image") || undefined,
       visible: field("visible") === "yes",
     });
@@ -502,26 +578,28 @@ export function ProductManager({
               ) : (
                 <DialogForm onSubmit={submit}>
                   <DialogBody>
-                    {modal.mode === "add" && (
-                      <p
-                        role="status"
-                        className="text-sm text-muted-foreground empty:hidden"
-                      >
-                        {modal.metadata === "loading"
-                          ? "Đang lấy tên và ảnh sản phẩm…"
-                          : metadata && !(metadata.title && metadata.image)
-                            ? "Bạn có thể nhập thủ công thông tin còn thiếu."
-                            : ""}
-                      </p>
+                    {loadingMetadata && (
+                      <BrandLoading
+                        label="Đang lấy tên và ảnh sản phẩm…"
+                        className="rounded-md bg-muted px-3 py-2"
+                      />
                     )}
+                    {modal.metadata &&
+                      !loadingMetadata &&
+                      !(suggestedTitle && suggestedImage) && (
+                        <p
+                          role="status"
+                          className="text-sm text-muted-foreground"
+                        >
+                          Bạn có thể nhập thủ công thông tin còn thiếu.
+                        </p>
+                      )}
                     <div className="grid gap-1.5">
                       <Label htmlFor="product-title">Tên sản phẩm</Label>
                       <Input
                         id="product-title"
                         name="title"
-                        value={
-                          modal.title ?? metadata?.title ?? modal.product.title
-                        }
+                        value={title}
                         onChange={(event) => {
                           const title = event.target.value;
                           setModal(
@@ -538,20 +616,15 @@ export function ProductManager({
                         name="url"
                         type="url"
                         value={modal.product.url}
-                        onChange={(event) => changeUrl(event.target.value)}
-                        onBlur={(event) => {
-                          if (modal.mode !== "add" || modal.metadata) return;
-                          const url = event.currentTarget.value.trim();
-                          if (ProductSchema.shape.url.safeParse(url).success)
-                            void autofill(modal.product.id, url);
-                        }}
-                        onPaste={(event) => {
-                          if (modal.mode !== "add") return;
-                          const url = pastedProductUrl(event);
-                          if (!url) return;
-                          void autofill(modal.product.id, url);
-                        }}
-                        required
+                        onChange={(event) =>
+                          changeProductLink("url", event.target.value)
+                        }
+                        onBlur={lookupOnBlur}
+                        onPaste={(event) => lookupOnPaste("url", event)}
+                        required={
+                          modal.mode !== "add" ||
+                          !modal.product.affiliateUrl?.trim()
+                        }
                       />
                     </div>
                     <div className="grid gap-1.5">
@@ -562,13 +635,19 @@ export function ProductManager({
                         id="product-affiliateUrl"
                         name="affiliateUrl"
                         type="url"
-                        defaultValue={modal.product.affiliateUrl}
+                        value={modal.product.affiliateUrl ?? ""}
+                        onChange={(event) =>
+                          changeProductLink("affiliateUrl", event.target.value)
+                        }
+                        onPaste={(event) =>
+                          lookupOnPaste("affiliateUrl", event)
+                        }
                       />
                     </div>
                     <ProductImage
                       product={modal.product}
                       landingUrl={landingUrl}
-                      suggestion={metadata?.image}
+                      suggestion={suggestedImage}
                     />
                     <div className="flex flex-wrap gap-3">
                       <Select
@@ -619,7 +698,7 @@ export function ProductManager({
                     <Button variant="outline" type="button" onClick={close}>
                       Hủy
                     </Button>
-                    <Button type="submit">
+                    <Button type="submit" disabled={locked || waitingForTitle}>
                       {modal.mode === "add"
                         ? "Thêm vào bản nháp"
                         : "Cập nhật bản nháp"}

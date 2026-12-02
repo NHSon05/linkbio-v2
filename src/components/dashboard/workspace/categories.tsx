@@ -185,9 +185,8 @@ export function CategoryManager({
   const row = (c: Category | Subcategory, parent?: Category) => (
     <div className="flex min-w-0 items-center gap-1">
       <span className="min-w-0 flex-1 px-2">
-        <span className="block truncate text-sm font-medium">{c.name}</span>
-        <span className="block truncate text-xs text-muted-foreground">
-          {parent ? pathOf(parent.slug, c.slug) : pathOf(c.slug)} ·{" "}
+        <span className="block truncate text-lg font-medium">{c.name}</span>
+        <span className="block text-base text-muted-foreground">
           {c.items.length} sản phẩm
         </span>
       </span>
@@ -229,11 +228,16 @@ export function CategoryManager({
 
   return (
     <Panel
+      className="[&_[data-slot=card-title]]:text-xl [&_[data-slot=card-description]]:text-base"
       title="Danh mục"
       hint="Mỗi danh mục có trang riêng sau khi xuất bản. Tối đa 2 cấp: danh mục và danh mục con."
       actions={
         !locked && (
-          <Button size="sm" onClick={() => setModal({ mode: "add" })}>
+          <Button
+            size="sm"
+            className="h-8 text-base"
+            onClick={() => setModal({ mode: "add" })}
+          >
             <Plus />
             Thêm danh mục
           </Button>

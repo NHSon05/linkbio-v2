@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import Link from "next/link";
 import {
   ArrowUpRight,
@@ -15,6 +21,7 @@ import {
 import type { DashboardAccount } from "@/lib/auth";
 import { DashboardAvatar } from "@/components/dashboard/avatar";
 import { BrandMark } from "@/components/brand-mark";
+import { PageTransition } from "@/components/page-transition";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -42,6 +49,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { signOut } from "@/app/(auth)/login/actions";
 import {
   navigateWorkspace,
+  WORKSPACE_NAVIGATION,
   workspaceUrl,
   type Section,
 } from "@/lib/dashboard-url";
@@ -111,6 +119,23 @@ function ShellContents({
   const visible = page ? sections : [];
   const activeSection = view === "products" ? "bio" : view;
   const slug = page?.slug;
+  const content = useRef<HTMLDivElement>(null);
+  const previousView = useRef(view);
+  // Browser history and browsers without native snapshots can still fade in the new view.
+  useLayoutEffect(() => {
+    if (previousView.current === view) return;
+    previousView.current = view;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (content.current?.style.viewTransitionName) return;
+    const animation = content.current?.animate(
+      [{ opacity: 0.55 }, { opacity: 1 }],
+      {
+        duration: 180,
+        easing: "ease-out",
+      },
+    );
+    return () => animation?.cancel();
+  }, [view]);
   const { setOpenMobile } = useSidebar();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -258,14 +283,22 @@ function ShellContents({
             />
           )}
         </header>
-        <div
-          className={cn(
-            "mx-auto w-full px-4 py-7 sm:px-7 lg:px-9 lg:py-9",
-            !fullWidth && "max-w-[1560px]",
-          )}
+        <PageTransition
+          update={{
+            [WORKSPACE_NAVIGATION]: "linktree-page-fade",
+            default: "none",
+          }}
         >
-          {children}
-        </div>
+          <div
+            ref={content}
+            className={cn(
+              "mx-auto w-full px-4 py-7 sm:px-7 lg:px-9 lg:py-9",
+              !fullWidth && "max-w-[1560px]",
+            )}
+          >
+            {children}
+          </div>
+        </PageTransition>
       </SidebarInset>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-lg">

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ChevronDown, Plus, Settings2 } from "lucide-react";
 import { Popover } from "radix-ui";
 import { listWorkspaceSlugs } from "@/app/(dashboard)/actions";
+import { BrandLoading } from "@/components/brand-loading";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -137,6 +138,11 @@ export function WorkspacePageSwitcher({
                   );
                 })}
               </ul>
+            ) : !failed && !slugs ? (
+              <BrandLoading
+                className="px-2 py-1"
+                label="Đang tải danh sách trang…"
+              />
             ) : (
               <p
                 role="status"
@@ -144,9 +150,7 @@ export function WorkspacePageSwitcher({
               >
                 {failed
                   ? "Chưa tải được danh sách. Mở lại để thử lại."
-                  : slugs
-                    ? "Không có trang phù hợp."
-                    : "Đang tải…"}
+                  : "Không có trang phù hợp."}
               </p>
             )}
             <div className="grid gap-1 border-t pt-2">

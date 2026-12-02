@@ -1,5 +1,4 @@
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
 import Editor from "@/components/dashboard/editor";
 import {
   dashboardAccount,
@@ -12,11 +11,7 @@ import { getPageTraffic, loadPageDraft } from "@/lib/pages";
 type Route = "/dashboard/[slug]/[[...view]]";
 
 export default function Page({ params }: PageProps<Route>) {
-  return (
-    <Suspense fallback={<main className="p-8 text-sm">Đang tải…</main>}>
-      <ProtectedEditor params={params} />
-    </Suspense>
-  );
+  return <ProtectedEditor params={params} />;
 }
 
 async function ProtectedEditor({ params }: Pick<PageProps<Route>, "params">) {

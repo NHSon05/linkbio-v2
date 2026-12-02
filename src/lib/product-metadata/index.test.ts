@@ -19,6 +19,87 @@ afterEach(() => {
 });
 
 describe("product metadata", () => {
+  it("reads the Amazon product title and primary image without Open Graph", async () => {
+    const pasted = new URL(
+      "https://www.amazon.com/Electric-Picks-Parker-Hoops/dp/B0ABC12XYZ?tag=test-20&ref_=pd_hp",
+    );
+    const canonical = new URL("https://www.amazon.com/dp/B0ABC12XYZ");
+    readPage.mockResolvedValueOnce({
+      urls: [canonical],
+      url: canonical,
+      body: `<span id="productTitle">Electric Picks <strong>Parker Hoops</strong> &amp; accessories</span>
+        <img id="landingImage" src="/small.jpg" data-old-hires="https://m.media-amazon.com/images/I/large.jpg">`,
+    });
+
+    await expect(lookupProductMetadata(pasted, signal)).resolves.toEqual({
+      title: "Electric Picks Parker Hoops & accessories",
+      image: "https://m.media-amazon.com/images/I/large.jpg",
+    });
+    expect(readPage).toHaveBeenCalledExactlyOnceWith(
+      canonical,
+      "text/html",
+      expect.any(AbortSignal),
+    );
+    expect(pasted.search).toBe("?tag=test-20&ref_=pd_hp");
+  });
+
+  it("resolves an Amazon short link and retries the regional ASIN URL for product data", async () => {
+    const short = new URL("https://amzn.to/example");
+    const resolved = new URL(
+      "https://www.amazon.co.uk/gp/product/B09B2SBHQK?tag=test-21",
+    );
+    const canonical = new URL("https://www.amazon.co.uk/dp/B09B2SBHQK");
+    readPage
+      .mockResolvedValueOnce({ urls: [short, resolved], url: resolved })
+      .mockResolvedValueOnce({
+        urls: [canonical],
+        url: canonical,
+        body: `<span id="productTitle">Smart display</span>
+          <img id="landingImage" src="/thumbnail.jpg" data-a-dynamic-image='{"https://m.media-amazon.com/small.jpg":[315,300],"https://m.media-amazon.com/large.jpg":[1200,1000],"http://localhost/private.png":[3000,2300]}'>`,
+      });
+
+    await expect(lookupProductMetadata(short, signal)).resolves.toEqual({
+      title: "Smart display",
+      image: "https://m.media-amazon.com/large.jpg",
+    });
+    expect(readPage).toHaveBeenNthCalledWith(
+      2,
+      canonical,
+      "text/html",
+      expect.any(AbortSignal),
+    );
+  });
+
+  it("leaves Amazon's verification image out and falls back to a readable product slug", async () => {
+    const pasted = new URL(
+      "https://www.amazon.com/Gold-Hoop-Earrings/dp/B0ABC12XYZ",
+    );
+    const canonical = new URL("https://www.amazon.com/dp/B0ABC12XYZ");
+    const challenge = new URL("https://www.amazon.com/errors/validateCaptcha");
+    readPage.mockResolvedValueOnce({
+      urls: [canonical, challenge],
+      url: challenge,
+      body: '<meta property="og:title" content="Amazon"><meta property="og:image" content="/logo.jpg">',
+    });
+
+    await expect(lookupProductMetadata(pasted, signal)).resolves.toEqual({
+      title: "Gold Hoop Earrings",
+    });
+    expect(readPage).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not treat a lookalike domain as an Amazon marketplace", async () => {
+    const url = new URL("https://amazon.com.example.net/Hat/dp/B0ABC12XYZ");
+    readPage.mockResolvedValueOnce({ urls: [url], url });
+
+    await expect(lookupProductMetadata(url, signal)).resolves.toEqual({});
+    expect(readPage).toHaveBeenCalledExactlyOnceWith(
+      url,
+      "text/html",
+      expect.any(AbortSignal),
+    );
+  });
+
   it("reads Open Graph from the resolved storefront and expands the image URL", async () => {
     const start = new URL("https://short.example/abc");
     const url = new URL("https://store.example/products/hat");

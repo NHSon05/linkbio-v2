@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Copy } from "lucide-react";
 import { toast } from "sonner";
 import { listWorkspaceCards } from "@/app/(dashboard)/actions";
+import { BrandLoading } from "@/components/brand-loading";
 import { initials } from "@/components/dashboard/avatar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -128,11 +129,7 @@ export function WorkspacePageCards({
           </li>
         ))}
       </ul>
-      {otherPages === null && (
-        <p role="status" className="text-sm text-muted-foreground">
-          Đang tải các trang khác…
-        </p>
-      )}
+      {otherPages === null && <BrandLoading label="Đang tải các trang khác…" />}
       {otherPages === "failed" && (
         <p role="status" className="text-sm text-muted-foreground">
           Chưa tải được các trang khác. Mở Xem tất cả để kiểm tra danh sách.

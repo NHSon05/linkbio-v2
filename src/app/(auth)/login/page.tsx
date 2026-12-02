@@ -1,4 +1,6 @@
 import { AuthCard } from "@/components/AuthCard";
+import { BrandLoading } from "@/components/brand-loading";
+import { PageTransition } from "@/components/page-transition";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import type { Metadata } from "next";
 import { Suspense } from "react";
@@ -11,11 +13,13 @@ export const metadata: Metadata = { title: "Đăng nhập · Linktree" };
 // V2-24g: sign-in is Google only; accounts come from Eosoft's whitelist.
 export default function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
-    <AuthCard title="Đăng nhập Linktree" description="Đăng nhập bằng tài khoản Google của bạn.">
-      <Suspense>
-        <Form searchParams={searchParams} />
-      </Suspense>
-    </AuthCard>
+    <PageTransition>
+      <AuthCard title="Đăng nhập Linktree" description="Đăng nhập bằng tài khoản Google của bạn.">
+        <Suspense fallback={<BrandLoading />}>
+          <Form searchParams={searchParams} />
+        </Suspense>
+      </AuthCard>
+    </PageTransition>
   );
 }
 

@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { Parser } from "htmlparser2";
+import { amazonPageMetadata, amazonProduct, amazonSlugTitle } from "./amazon";
 import { publicHttpUrl, readPublicPage } from "./public-page";
 
 export type ProductMetadata = { title?: string; image?: string };
@@ -19,7 +20,7 @@ function metadata(title: unknown, image: unknown, base: URL): ProductMetadata {
 function openGraphMetadata(
   html: string,
   url: URL,
-  isShopee: boolean,
+  store?: "amazon" | "shopee",
 ): ProductMetadata {
   const tags = new Map<string, string>();
   const parser = new Parser({
@@ -39,7 +40,10 @@ function openGraphMetadata(
   ]
     .map((name) => tags.get(name))
     .find((value) => value && publicHttpUrl(value, url));
-  if (isShopee && !(title && image) && tags.get("og:type") !== "product")
+  if (
+    tags.get("og:type") !== "product" &&
+    (store === "amazon" || (store === "shopee" && !(title && image)))
+  )
     return {};
   return metadata(title, image, url);
 }
@@ -120,11 +124,58 @@ export async function lookupProductMetadata(
   url: URL,
   signal: AbortSignal,
 ): Promise<ProductMetadata> {
+  const requestedAmazon = amazonProduct(url);
   const page = await readPublicPage(
-    url,
+    requestedAmazon?.url ?? url,
     "text/html",
     AbortSignal.any([signal, AbortSignal.timeout(3500)]),
   );
+  const amazon = page.urls.map(amazonProduct).findLast(Boolean);
+  if (amazon) {
+    const readMetadata = (response: typeof page): ProductMetadata => {
+      const { body, url: resolvedUrl } = response;
+      if (!body || amazonProduct(resolvedUrl)?.url.href !== amazon.url.href)
+        return {};
+      const details = amazonPageMetadata(body, resolvedUrl);
+      if (details.title && details.image)
+        return metadata(details.title, details.image, resolvedUrl);
+      const preview = openGraphMetadata(body, resolvedUrl, "amazon");
+      return metadata(
+        details.title || preview.title,
+        details.image ?? preview.image,
+        resolvedUrl,
+      );
+    };
+
+    let product = readMetadata(page);
+    if (
+      !signal.aborted &&
+      !(product.title && product.image) &&
+      !page.urls.some((address) => address.href === amazon.url.href)
+    ) {
+      const retry = await readPublicPage(
+        amazon.url,
+        "text/html",
+        AbortSignal.any([signal, AbortSignal.timeout(2500)]),
+      );
+      const details = readMetadata(retry);
+      product = {
+        title: product.title ?? details.title,
+        image: product.image ?? details.image,
+      };
+    }
+    const sameProduct = requestedAmazon?.url.href === amazon.url.href;
+    return metadata(
+      product.title ??
+        amazonSlugTitle(
+          amazon.titleSlug ??
+            (sameProduct ? requestedAmazon?.titleSlug : undefined),
+        ),
+      product.image,
+      amazon.url,
+    );
+  }
+
   const shopeeUrl = page.urls.find(shopeeProductIds);
   const isShopee = page.urls.some(({ hostname }) =>
     /(^|\.)shopee\.vn\.?$/.test(hostname),
@@ -132,7 +183,7 @@ export async function lookupProductMetadata(
   // Shopee's shop, login and verification pages can have generic preview tags.
   const preview =
     page.body && (!isShopee || shopeeProductIds(page.url))
-      ? openGraphMetadata(page.body, page.url, isShopee)
+      ? openGraphMetadata(page.body, page.url, isShopee ? "shopee" : undefined)
       : {};
   if (preview.title && preview.image) return preview;
 

@@ -41,10 +41,17 @@ Base `/api/v1`. JSON responses. Dashboard writes are Next.js Server Actions over
 | POST   | `/api/v1/pages/{pageId}/publish`     | access     | Make reviewed revision live (on-demand)                            |
 | GET    | `/api/v1/pages/{pageId}/deployments` | access     | Live revision and URL                                              |
 | GET    | `/api/v1/pages/{pageId}/analytics`   | access     | Daily GA4 counts and click breakdown (see Analytics)               |
+| POST   | `/api/v1/products/metadata`          | active     | Preview a product's title and image from a public HTTP(S) URL      |
 
 "active" = active app user; "access" = holder or elevated, otherwise 404. Removed: `POST /api/v1/events` (GA4 replaces it) and `POST /api/internal/deployments/callback` (no `deployments` table; publishing is on-demand).
 
 ## Examples
+
+### Product metadata
+
+`POST /api/v1/products/metadata` accepts `{ "url": "https://store.example/products/hat" }` and returns `{ "data": { "title": "Hat", "image": "https://store.example/hat.jpg" } }`. Either field may be absent if the provider does not expose it. The dashboard suggests these values before saving the product to the draft and keeps the submitted URL.
+
+The lookup reads public Open Graph metadata and can fall back to Shopify's Ajax Product API. For Shopee Vietnam, set `LINKTREE_SHOPEE_AFFILIATE_APP_ID` and `LINKTREE_SHOPEE_AFFILIATE_SECRET` on the server to enable the official Affiliate Open API fallback for eligible products. If fields are still missing, the product URL can suggest a title from its slug and an image from its `image_ids` parameter when present. Short links must redirect to a recognizable product URL. The fields remain editable.
 
 ### Create page
 

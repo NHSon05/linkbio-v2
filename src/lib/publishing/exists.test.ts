@@ -70,9 +70,6 @@ describe("publicPagePath", () => {
     "/tech-review/laptops/macbook",
     // Not app routes any more: reserved names are checked by the database alone (V2-24b).
     "/register",
-    // No API routes since the events endpoint went away (GA4 later, V2-25d): the database reserves "api".
-    "/api",
-    "/api/v1",
   ])("reads %j", (path) => {
     expect(publicPagePath(path)).toBe(path);
   });
@@ -80,6 +77,9 @@ describe("publicPagePath", () => {
   it.each([
     "/",
     "/ab",
+    "/api",
+    "/api/v1",
+    "/api/v1/products/metadata",
     "/login",
     "/dashboard",
     "/dashboard/shop-demo",
@@ -147,6 +147,7 @@ describe("isStrayPublicPath (V2-31b)", () => {
     "/son-hong/laptop",
     "/son-hong/laptop/macbook",
     "/img/mug.svg",
+    "/api/v1/products/metadata",
     "/.well-known/security.txt",
     "/_next/x",
     "/a/b/c/d",

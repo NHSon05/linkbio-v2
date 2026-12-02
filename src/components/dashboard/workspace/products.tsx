@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type ClipboardEvent, type FormEvent } from "react";
 import {
   Copy,
   Link2,
@@ -12,6 +12,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { ProductSchema, type Product } from "@/lib/schemas/site";
+import type { ProductMetadata } from "@/lib/product-metadata";
 import { addElement } from "@/lib/elements/list";
 import { flatElements } from "@/lib/schemas/page-v2";
 import type { PageView } from "@/lib/schemas/to-v2";
@@ -49,6 +50,13 @@ import {
 
 /** Applies an edit to a copy of the current v2 draft (editor.tsx). */
 export type UpdateDraft = (change: (draft: PageView) => void) => void;
+
+function pastedProductUrl(event: ClipboardEvent<HTMLInputElement>) {
+  const url = event.clipboardData.getData("text").trim();
+  if (!ProductSchema.shape.url.safeParse(url).success) return;
+  event.preventDefault();
+  return url;
+}
 
 export function ProductThumb({
   product,
@@ -130,8 +138,12 @@ export function ProductManager({
   const [modal, setModal] = useState<{
     mode: "add" | "detail" | "edit" | "delete";
     product: Product;
+    metadata?: ProductMetadata | "loading";
+    title?: string;
   } | null>(null);
   const [error, setError] = useState("");
+  const lookup = useRef<AbortController>(null);
+  const metadata = modal?.metadata === "loading" ? undefined : modal?.metadata;
   const visible = catalog.products.filter(
     (p) =>
       (!collection || collection.items.includes(p.id)) &&
@@ -140,9 +152,56 @@ export function ProductManager({
         .includes(filter.trim().toLocaleLowerCase("vi")),
   );
   const close = () => {
+    lookup.current?.abort();
     setModal(null);
     setError("");
   };
+  function changeUrl(url: string) {
+    lookup.current?.abort();
+    setModal(
+      (current) =>
+        current && {
+          ...current,
+          product: { ...current.product, url },
+          metadata: undefined,
+        },
+    );
+  }
+  async function autofill(id: string, url: string) {
+    lookup.current?.abort();
+    const controller = new AbortController();
+    lookup.current = controller;
+    setModal((current) =>
+      current?.mode === "add" && current.product.id === id
+        ? {
+            ...current,
+            product: { ...current.product, url },
+            metadata: "loading",
+          }
+        : current,
+    );
+    let result: ProductMetadata = {};
+    try {
+      const response = await fetch("/api/v1/products/metadata", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+        signal: controller.signal,
+      });
+      if (response.ok) result = (await response.json()).data ?? {};
+    } catch {
+      // The title and image can still be entered manually.
+    }
+    if (!controller.signal.aborted) {
+      setModal((current) =>
+        current?.mode === "add" &&
+        current.product.id === id &&
+        current.product.url === url
+          ? { ...current, metadata: result }
+          : current,
+      );
+    }
+  }
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!modal || locked) return;
@@ -174,13 +233,14 @@ export function ProductManager({
     update((d) => removeProduct(d, id));
     close();
   }
-  function startAdd(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  function startAdd(url: string) {
     if (locked) return;
+    const id = crypto.randomUUID();
     setModal({
       mode: "add",
-      product: { id: crypto.randomUUID(), url: link.trim(), title: "" },
+      product: { id, url, title: "" },
     });
+    if (url) void autofill(id, url);
   }
   return (
     <div className="grid min-w-0 gap-4">
@@ -208,7 +268,10 @@ export function ProductManager({
       {!locked && (
         <Panel title="Thêm từ liên kết">
           <form
-            onSubmit={startAdd}
+            onSubmit={(event) => {
+              event.preventDefault();
+              startAdd(link.trim());
+            }}
             className="flex flex-wrap items-center gap-2 rounded-lg bg-muted p-2 sm:rounded-full"
           >
             <span className="grid size-9 shrink-0 place-items-center rounded-full bg-card">
@@ -221,6 +284,12 @@ export function ProductManager({
               placeholder="Dán liên kết sản phẩm…"
               value={link}
               onChange={(e) => setLink(e.target.value)}
+              onPaste={(event) => {
+                const url = pastedProductUrl(event);
+                if (!url) return;
+                setLink(url);
+                startAdd(url);
+              }}
               className="min-w-24 flex-1 rounded-full border-0 bg-transparent px-1"
             />
             <Button type="submit">
@@ -433,29 +502,74 @@ export function ProductManager({
               ) : (
                 <DialogForm onSubmit={submit}>
                   <DialogBody>
-                    {(
-                      [
-                        { key: "title", label: "Tên sản phẩm" },
-                        { key: "url", label: "Liên kết sản phẩm" },
-                        { key: "affiliateUrl", label: "Liên kết affiliate" },
-                      ] as const
-                    ).map(({ key, label }) => (
-                      <div key={key} className="grid gap-1.5">
-                        <Label htmlFor={"product-" + key}>{label}</Label>
-                        <Input
-                          id={"product-" + key}
-                          name={key}
-                          type={
-                            key === "url" || key === "affiliateUrl"
-                              ? "url"
-                              : "text"
-                          }
-                          defaultValue={modal.product[key]}
-                          required={key === "url" || key === "title"}
-                        />
-                      </div>
-                    ))}
-                    <ProductImage defaultValue={modal.product.image ?? ""} />
+                    {modal.mode === "add" && (
+                      <p
+                        role="status"
+                        className="text-sm text-muted-foreground empty:hidden"
+                      >
+                        {modal.metadata === "loading"
+                          ? "Đang lấy tên và ảnh sản phẩm…"
+                          : metadata && !(metadata.title && metadata.image)
+                            ? "Bạn có thể nhập thủ công thông tin còn thiếu."
+                            : ""}
+                      </p>
+                    )}
+                    <div className="grid gap-1.5">
+                      <Label htmlFor="product-title">Tên sản phẩm</Label>
+                      <Input
+                        id="product-title"
+                        name="title"
+                        value={
+                          modal.title ?? metadata?.title ?? modal.product.title
+                        }
+                        onChange={(event) => {
+                          const title = event.target.value;
+                          setModal(
+                            (current) => current && { ...current, title },
+                          );
+                        }}
+                        required
+                      />
+                    </div>
+                    <div className="grid gap-1.5">
+                      <Label htmlFor="product-url">Liên kết sản phẩm</Label>
+                      <Input
+                        id="product-url"
+                        name="url"
+                        type="url"
+                        value={modal.product.url}
+                        onChange={(event) => changeUrl(event.target.value)}
+                        onBlur={(event) => {
+                          if (modal.mode !== "add" || modal.metadata) return;
+                          const url = event.currentTarget.value.trim();
+                          if (ProductSchema.shape.url.safeParse(url).success)
+                            void autofill(modal.product.id, url);
+                        }}
+                        onPaste={(event) => {
+                          if (modal.mode !== "add") return;
+                          const url = pastedProductUrl(event);
+                          if (!url) return;
+                          void autofill(modal.product.id, url);
+                        }}
+                        required
+                      />
+                    </div>
+                    <div className="grid gap-1.5">
+                      <Label htmlFor="product-affiliateUrl">
+                        Liên kết affiliate
+                      </Label>
+                      <Input
+                        id="product-affiliateUrl"
+                        name="affiliateUrl"
+                        type="url"
+                        defaultValue={modal.product.affiliateUrl}
+                      />
+                    </div>
+                    <ProductImage
+                      product={modal.product}
+                      landingUrl={landingUrl}
+                      suggestion={metadata?.image}
+                    />
                     <div className="flex flex-wrap gap-3">
                       <Select
                         name="visible"
@@ -521,18 +635,30 @@ export function ProductManager({
   );
 }
 
-/** Upload field for the product image; the hidden input carries the URL into the form's FormData. */
-function ProductImage({ defaultValue }: { defaultValue: string }) {
-  const [image, setImage] = useState(defaultValue);
+/** Use the suggestion until the user types or uploads their own image. */
+function ProductImage({
+  product,
+  landingUrl,
+  suggestion,
+}: {
+  product: Product;
+  landingUrl: string;
+  suggestion?: string;
+}) {
+  const [edited, setEdited] = useState<string>();
+  const image = edited ?? suggestion ?? product.image ?? "";
   return (
     <>
       <ImageField
         id="product-image"
         label="Ảnh sản phẩm"
         value={image}
-        onChange={setImage}
+        onChange={setEdited}
       />
       <input type="hidden" name="image" value={image} />
+      {ProductSchema.shape.url.safeParse(image).success && (
+        <ProductThumb product={{ ...product, image }} landingUrl={landingUrl} />
+      )}
     </>
   );
 }

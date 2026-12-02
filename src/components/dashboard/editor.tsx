@@ -151,14 +151,13 @@ export default function Editor({
       page={{
         slug,
         settings: (
-          <fieldset disabled={locked} className="min-w-0">
-            <PageSettings
-              pageId={page.id}
-              slug={slug}
-              published={!!live}
-              dirty={edited}
-            />
-          </fieldset>
+          <PageSettings
+            pageId={page.id}
+            slug={slug}
+            published={!!live}
+            dirty={edited}
+            saving={saving}
+          />
         ),
       }}
       view={view}

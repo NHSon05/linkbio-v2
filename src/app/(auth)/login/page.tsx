@@ -6,12 +6,12 @@ import { safeNext } from "@/lib/auth";
 import { signInWithGoogle } from "./actions";
 import { GoogleSignInButton } from "./GoogleSignInButton";
 
-export const metadata: Metadata = { title: "Đăng nhập · bio-link" };
+export const metadata: Metadata = { title: "Đăng nhập · Linktree" };
 
 // V2-24g: sign-in is Google only; accounts come from Eosoft's whitelist.
 export default function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
-    <AuthCard title="Đăng nhập bio-link" description="Đăng nhập bằng tài khoản Google của bạn.">
+    <AuthCard title="Đăng nhập Linktree" description="Đăng nhập bằng tài khoản Google của bạn.">
       <Suspense>
         <Form searchParams={searchParams} />
       </Suspense>

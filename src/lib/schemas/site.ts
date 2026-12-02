@@ -3,6 +3,7 @@
  * Gốc từ bio-link (packages/schema): theme, layout, vùng, xếp hạng.
  */
 import { z } from "zod";
+import { UrlSchema } from "./url";
 
 export const REGIONS = ["hero", "main", "footer"] as const; // header luôn là ProfileHeader
 export type RegionName = (typeof REGIONS)[number];
@@ -128,6 +129,7 @@ const categoryFields = {
       "Slug danh mục dùng 1–40 ký tự a-z, 0-9 hoặc -, bắt đầu bằng chữ hoặc số",
     ),
   name: z.string().trim().min(1).max(80),
+  cover: UrlSchema.optional(),
   /** Product ids assigned to this category (order = display order). */
   items: z
     .array(z.string())

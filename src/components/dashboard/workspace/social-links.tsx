@@ -15,8 +15,11 @@ import type { PageView } from "@/lib/schemas/to-v2";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
+  DialogFooter,
+  DialogForm,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -151,31 +154,33 @@ export function SocialQuickAdd({
             <>
               <DialogHeader>
                 <DialogTitle>Thêm biểu tượng mạng xã hội</DialogTitle>
+              </DialogHeader>
+              <DialogBody>
                 <DialogDescription>
                   Biểu tượng hiện dưới tên của bạn trên trang bio.
                 </DialogDescription>
-              </DialogHeader>
-              <ul className="grid gap-1">
-                {PLATFORMS.map((p) => {
-                  const added = indexOf(p.type) >= 0;
-                  return (
-                    <li key={p.type}>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        onClick={() => setOpen(formFor(p))}
-                        className="h-auto w-full justify-start gap-3 rounded-lg p-2.5 text-left font-normal"
-                      >
-                        <SocialIcon type={p.type} className="size-5" />
-                        <span className="text-sm font-medium">{p.name}</span>
-                        <span className="ml-auto text-xs text-muted-foreground">
-                          {added ? "Đã thêm" : ""}
-                        </span>
-                      </Button>
-                    </li>
-                  );
-                })}
-              </ul>
+                <ul className="grid gap-1">
+                  {PLATFORMS.map((p) => {
+                    const added = indexOf(p.type) >= 0;
+                    return (
+                      <li key={p.type}>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          onClick={() => setOpen(formFor(p))}
+                          className="h-auto w-full justify-start gap-3 rounded-lg p-2.5 text-left font-normal"
+                        >
+                          <SocialIcon type={p.type} className="size-5" />
+                          <span className="text-sm font-medium">{p.name}</span>
+                          <span className="ml-auto text-xs text-muted-foreground">
+                            {added ? "Đã thêm" : ""}
+                          </span>
+                        </Button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </DialogBody>
             </>
           )}
         </DialogContent>
@@ -252,8 +257,8 @@ function SocialForm({
     if ("url" in result && !blocked) onSave(result.url);
   }
   return (
-    <form onSubmit={submit} className="grid gap-4">
-      <DialogHeader className="flex-row items-center gap-2">
+    <DialogForm onSubmit={submit}>
+      <DialogHeader>
         <Button
           type="button"
           variant="ghost"
@@ -266,60 +271,54 @@ function SocialForm({
         <DialogTitle>
           {editing ? "Sửa" : "Thêm"} biểu tượng {p.name}
         </DialogTitle>
-        <DialogDescription className="sr-only">{p.example}</DialogDescription>
       </DialogHeader>
-      <div className="grid gap-1.5">
-        <Input
-          id={id}
-          autoFocus
-          aria-label={p.label.replace(/\*$/, "")}
-          placeholder={p.label}
-          autoComplete="off"
-          inputMode={
-            p.kind === "phone"
-              ? "tel"
-              : p.kind === "email"
-                ? "email"
-                : undefined
-          }
-          value={value}
-          aria-invalid={!!error || undefined}
-          aria-describedby={`${id}-hint${error ? ` ${id}-error` : ""}`}
-          onChange={(e) => setValue(e.target.value)}
-          className="h-11"
-        />
-        <p id={`${id}-hint`} className="text-xs text-muted-foreground">
-          {p.example}
-        </p>
-        {error && (
-          <p id={`${id}-error`} className="text-xs text-destructive">
-            {error}
+      <DialogBody>
+        <DialogDescription className="sr-only">{p.example}</DialogDescription>
+        <div className="grid gap-1.5">
+          <Input
+            id={id}
+            autoFocus
+            aria-label={p.label.replace(/\*$/, "")}
+            placeholder={p.label}
+            autoComplete="off"
+            inputMode={
+              p.kind === "phone"
+                ? "tel"
+                : p.kind === "email"
+                  ? "email"
+                  : undefined
+            }
+            value={value}
+            aria-invalid={!!error || undefined}
+            aria-describedby={`${id}-hint${error ? ` ${id}-error` : ""}`}
+            onChange={(e) => setValue(e.target.value)}
+            className="h-11"
+          />
+          <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+            {p.example}
           </p>
+          {error && (
+            <p id={`${id}-error`} className="text-xs text-destructive">
+              {error}
+            </p>
+          )}
+          {blocked && (
+            <p className="text-xs text-destructive">
+              Tối đa {MAX_SOCIALS} biểu tượng mạng xã hội.
+            </p>
+          )}
+        </div>
+      </DialogBody>
+      <DialogFooter>
+        {onRemove && (
+          <Button type="button" variant="destructive" onClick={onRemove}>
+            Xóa biểu tượng {p.name}
+          </Button>
         )}
-        {blocked && (
-          <p className="text-xs text-destructive">
-            Tối đa {MAX_SOCIALS} biểu tượng mạng xã hội.
-          </p>
-        )}
-      </div>
-      <Button
-        type="submit"
-        size="lg"
-        className="w-full"
-        disabled={!("url" in result) || blocked}
-      >
-        {editing ? "Lưu" : "Thêm"}
-      </Button>
-      {onRemove && (
-        <Button
-          type="button"
-          variant="ghost"
-          className="w-full text-destructive hover:text-destructive"
-          onClick={onRemove}
-        >
-          Xóa biểu tượng {p.name}
+        <Button type="submit" disabled={!("url" in result) || blocked}>
+          {editing ? "Lưu" : "Thêm"}
         </Button>
-      )}
-    </form>
+      </DialogFooter>
+    </DialogForm>
   );
 }

@@ -216,8 +216,14 @@ test("the overview shares published pages, shows the account avatar, and opens c
     name: "Chia sẻ Linktree",
     exact: true,
   });
+  const shareBody = sheet.locator('[data-slot="dialog-body"]');
   await home.click();
   await share.click();
+  await expect(sheet.locator('[data-slot="dialog-header"]')).toHaveCSS(
+    "border-bottom-width",
+    "1px",
+  );
+  await expect(sheet.locator('[data-slot="dialog-footer"]')).toHaveCount(0);
   await expect(
     sheet.getByText("Xuất bản trang để người khác có thể mở liên kết."),
   ).toBeVisible();
@@ -243,7 +249,7 @@ test("the overview shares published pages, shows the account avatar, and opens c
   await expect(
     sheet.getByRole("textbox", { name: "Liên kết công khai" }),
   ).toHaveValue(publicUrl);
-  await sheet.getByRole("button", { name: "Sao chép link" }).click();
+  await shareBody.getByRole("button", { name: "Sao chép link" }).click();
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
     .toBe(publicUrl);
@@ -255,7 +261,8 @@ test("the overview shares published pages, shows the account avatar, and opens c
   await expect(sheet).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
   await page.setViewportSize({ width: 1440, height: 950 });
-  await page.keyboard.press("Escape");
+  await sheet.getByRole("button", { name: "Đóng", exact: true }).click();
+  await expect(sheet).toBeHidden();
 
   await page
     .getByRole("button", { name: "Đổi trang. Đang sửa /" + slug })

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="34" height="34" viewBox="0 0 34 34" role="img" aria-labelledby="linktree-title">
+  <title id="linktree-title">Linktree</title>
+  <defs>
+    <clipPath id="linktree-tile">
+      <rect width="34" height="34" rx="11" />
+    </clipPath>
+    <radialGradient id="linktree-hazel" cx="25%" cy="20%" r="65.795%">
+      <stop offset="0" stop-color="#E6CA9A" />
+      <stop offset="1" stop-color="#E6CA9A" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="linktree-olive" cx="80%" cy="85%" r="64.199%">
+      <stop offset="0" stop-color="#B9CB5C" />
+      <stop offset="1" stop-color="#B9CB5C" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+  <g clip-path="url(#linktree-tile)">
+    <rect width="34" height="34" fill="#DCE5AE" />
+    <rect width="34" height="34" fill="url(#linktree-olive)" />
+    <rect width="34" height="34" fill="url(#linktree-hazel)" />
+  </g>
+  <g transform="translate(8 8) scale(.75)" fill="none" stroke="#282828" stroke-width="2" stroke-linecap="round">
+    <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
+    <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+  </g>
+</svg>

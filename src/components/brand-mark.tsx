@@ -9,7 +9,10 @@ export function BrandMark({ className }: { className?: string }) {
     <span
       data-slot="brand-mark"
       style={{ background: BRAND_GRADIENT }}
-      className={cn("grid size-[34px] flex-none place-items-center rounded-[11px] text-ink", className)}
+      className={cn(
+        "grid size-8.5 flex-none place-items-center rounded-[11px] text-ink",
+        className,
+      )}
     >
       <svg
         viewBox="0 0 24 24"
@@ -17,7 +20,7 @@ export function BrandMark({ className }: { className?: string }) {
         stroke="currentColor"
         strokeWidth="2"
         strokeLinecap="round"
-        className="size-[18px]"
+        className="size-4.5"
         aria-hidden
       >
         <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />

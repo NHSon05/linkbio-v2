@@ -40,7 +40,7 @@ const previewBefore = (page: Page, first: string, second: string) =>
     [first, second],
   );
 
-/** Adds `type` through the "+ Thêm" picker; the new card is first and its title input has focus. */
+/** Adds `type` through the "+ Thêm" picker and returns the new first card. */
 async function add(page: Page, type: string) {
   await page.getByRole("button", { name: "Thêm", exact: true }).click();
   const picker = page.getByRole("dialog", { name: "Thêm phần tử" });
@@ -60,25 +60,11 @@ test("element list: add, edit in place, reorder, hide, persist", async ({
   const owner = await createUser("el");
   await signUpAndCreatePage(page, owner);
 
-  // A link button: the picker inserts it at the top and opens its title for editing.
+  // The link opens for editing as soon as the card is added.
   const buttonId = await add(page, "Nút liên kết");
-  const title = page.getByLabel("Chữ trên nút", { exact: true });
-  await expect(title).toBeFocused();
-  await title.fill(BUTTON);
-  await title.press("Enter");
-  const titleButton = card(page, buttonId).getByRole("button", {
-    name: "Sửa Chữ trên nút",
-    exact: true,
-  });
-  await expect(titleButton).toHaveText(BUTTON);
-  await expect(titleButton).toBeFocused();
-
-  // The link, in place: an unsafe URL is refused with an inline error, then a valid one is kept.
-  await card(page, buttonId)
-    .getByRole("button", { name: "Sửa Liên kết", exact: true })
-    .click();
-  // Scoped to the card: the "Liên kết" tab panel has the same name.
-  const link = card(page, buttonId).getByLabel("Liên kết", { exact: true });
+  const buttonCard = card(page, buttonId);
+  const link = buttonCard.getByLabel("Liên kết", { exact: true });
+  await expect(link).toBeFocused();
   await link.fill("javascript:alert(1)");
   await link.press("Enter");
   await expect(
@@ -92,6 +78,16 @@ test("element list: add, edit in place, reorder, hide, persist", async ({
       exact: true,
     }),
   ).toHaveText(LINK);
+  await expect(buttonCard.getByLabel("Chữ trên nút")).toBeHidden();
+  const preview = page.getByRole("region", { name: "Xem trước trang bio" });
+  await expect(preview.getByText("example.com", { exact: true })).toBeVisible();
+
+  // A custom label is still available in the options.
+  const options = buttonCard.getByRole("button", { name: "Thêm tùy chọn" });
+  await options.click();
+  await buttonCard.getByLabel("Chữ trên nút").fill(BUTTON);
+  await options.click();
+  await expect(preview.getByText(BUTTON, { exact: true })).toBeVisible();
 
   // A text block goes on top of the button.
   const textId = await add(page, "Đoạn văn");

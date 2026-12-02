@@ -2,7 +2,7 @@ import type { Block } from "@/lib/schemas/site";
 
 /** A form field the block editor shows; `key` is the Block property it edits. */
 export type BlockField = {
-  key: "text" | "subtext" | "title" | "url" | "thumbnail";
+  key: "text" | "subtext" | "title" | "url" | "thumbnail" | "viewAll";
   label: string;
   kind: "text" | "textarea" | "url" | "image";
   placeholder?: string;
@@ -83,8 +83,37 @@ export const BLOCK_SPECS: Record<string, BlockSpec> = {
   shop: {
     label: "Cửa hàng",
     hint: "Hiển thị sản phẩm ở tab Sản phẩm affiliate.",
-    fields: [{ key: "title", label: "Tiêu đề", kind: "text" }],
+    fields: [
+      { key: "title", label: "Tiêu đề", kind: "text" },
+      {
+        key: "viewAll",
+        label: "Link “Xem tất cả”",
+        kind: "url",
+        placeholder: "https://…",
+      },
+    ],
     create: () => ({ title: "Sản phẩm của mình" }),
+  },
+  subscribe: {
+    label: "Đăng ký nhận tin",
+    hint: "Nút mở biểu mẫu của bạn (Google Form, Mailchimp…) ở tab mới. LinkBio không lưu email nào.",
+    fields: [
+      { key: "title", label: "Tiêu đề", kind: "text" },
+      { key: "subtext", label: "Mô tả", kind: "textarea" },
+      { key: "text", label: "Chữ trên nút", kind: "text" },
+      {
+        key: "url",
+        label: "Link biểu mẫu đăng ký",
+        kind: "url",
+        placeholder: "https://…",
+      },
+    ],
+    create: () => ({
+      title: "Nhận tin mới",
+      subtext: "",
+      text: "Đăng ký",
+      url: "",
+    }),
   },
 };
 
@@ -101,6 +130,8 @@ export function blockLabel(block: Block) {
 export function safeUrl(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const url = value.trim();
+  // Browsers strip tabs/newlines inside URLs, so "/\t/x" would become "//x" (another site).
+  if (/[\u0000-\u001F\u007F]/.test(url)) return undefined;
   // "//x" and "/\\x" are other sites in browsers, not same-site paths.
   if (/^\/(?![/\\])/.test(url)) return url;
   try {
@@ -111,6 +142,21 @@ export function safeUrl(value: unknown): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** One plain email address: no quotes, comments, spaces, "%" escapes, CR/LF or "?" (so no mailto headers such as bcc). */
+export const EMAIL =
+  /^[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63})*\.[A-Za-z]{2,24}$/;
+
+/**
+ * `mailto:{address}` with exactly one EMAIL address, else undefined. Only for the email social link (the schema and
+ * SocialList check the type); every other link goes through safeUrl, which rejects mailto:.
+ */
+export function safeMailto(value: unknown): string | undefined {
+  if (typeof value !== "string" || !value.startsWith("mailto:"))
+    return undefined;
+  const address = value.slice(7);
+  return address.length <= 254 && EMAIL.test(address) ? value : undefined;
 }
 
 /** YouTube/TikTok page URL → embed URL. Other hosts are never embedded. */

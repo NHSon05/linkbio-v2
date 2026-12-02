@@ -63,6 +63,10 @@ Support:
 - Deployment status verification
 - Rollback procedures
 
+## Scheduled jobs (2026-11-30)
+
+Data jobs such as the GA4 daily sync run as pg_cron plus a Supabase Edge Function. Both live in the EOS-SOFT repo (`D:\EOS\EOS-SOFT\supabase\`), not here. See `AGENTS.md`.
+
 ## Scheduled Builds
 
 Use GitHub Actions Cron.

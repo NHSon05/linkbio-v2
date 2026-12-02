@@ -1,332 +1,252 @@
-import { ArrowDown, ArrowUp, Eye, EyeOff, Pin } from "lucide-react";
-import { REGIONS, layoutOf, type Block, type RegionName, type Site } from "@/lib/schemas/site";
-import { templates } from "@/templates";
-import { TemplatePicker } from "@/components/dashboard/workspace/template-picker";
-import { Badge } from "@/components/ui/badge";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ChevronLeft, ChevronRight, Rows3 } from "lucide-react";
+import { STYLES, resolveStyle } from "@/lib/schemas/page-v2";
+import type { PageView } from "@/lib/schemas/to-v2";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Panel } from "@/components/dashboard/panel";
-import { Segmented } from "@/components/dashboard/segmented";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import type { UpdateDraft } from "./products";
+import {
+  BUTTON_STYLE_LABELS,
+  ButtonsScreen,
+  ColorsScreen,
+  HeaderScreen,
+  LAYOUT_LABELS,
+  LayoutThumb,
+  PageLayoutScreen,
+  TextScreen,
+  ThemeScreen,
+  WallpaperScreen,
+  fontStack,
+  headerLayoutOf,
+  isCustom,
+  ROUNDNESS,
+  onColor,
+  roundnessOf,
+  scaleLabel,
+  type ScreenProps,
+} from "./design/screens";
 
-const NONE = "__none";
-// V2-06: the middle option is the template default, stored as "no value".
-const SCALES = [
-  {
-    key: "fontSize",
-    label: "Cỡ chữ",
-    options: [
-      { value: "sm", label: "Nhỏ" },
-      { value: "md", label: "Vừa" },
-      { value: "lg", label: "Lớn" },
-    ],
-  },
-  {
-    key: "spacing",
-    label: "Khoảng cách",
-    options: [
-      { value: "compact", label: "Gọn" },
-      { value: "normal", label: "Vừa" },
-      { value: "relaxed", label: "Thoáng" },
-    ],
-  },
-  {
-    key: "width",
-    label: "Độ rộng nội dung",
-    options: [
-      { value: "narrow", label: "Hẹp" },
-      { value: "normal", label: "Vừa" },
-      { value: "wide", label: "Rộng" },
-    ],
-  },
-] as const;
-const FONTS = ["Sora", "Manrope", "Inter", "DM Sans", "Be Vietnam Pro"];
+export { pickStyle, setHeaderLayout } from "./design/screens";
 
-export function Design({ draft, update, locked }: { draft: Site; update: UpdateDraft; locked: boolean }) {
-  const tpl = templates[draft.template] ?? templates.classic;
-  const layout = layoutOf(draft);
-  const placed = new Set(REGIONS.flatMap((r) => layout[r].blocks));
-  const unplaced = draft.blocks.filter((b) => !placed.has(b.id));
-  const byId = new Map(draft.blocks.map((b) => [b.id, b]));
-  const allows = (r: RegionName, b: Block) => !tpl.regions[r].allow || tpl.regions[r].allow!.includes(b.type);
+type Row = {
+  label: string;
+  value?: string;
+  tile: ReactNode;
+  Screen: (props: ScreenProps) => ReactNode;
+};
+type ScreenId =
+  "theme" | "header" | "wallpaper" | "buttons" | "text" | "colors" | "layout";
 
-  function setRegion(r: RegionName, ids: string[]) {
-    update((d) => {
-      const L = layoutOf(d);
-      d.layout = { ...L, [r]: { ...L[r], blocks: ids } };
-    });
-  }
-  function move(r: RegionName, i: number, dir: -1 | 1) {
-    const ids = [...layout[r].blocks];
-    const j = i + dir;
-    if (j < 0 || j >= ids.length) return;
-    [ids[i], ids[j]] = [ids[j], ids[i]];
-    setRegion(r, ids);
-  }
-  function moveTo(id: string, from: RegionName | null, to: RegionName | "") {
-    update((d) => {
-      const L = layoutOf(d);
-      const next = { ...L };
-      if (from) next[from] = { ...L[from], blocks: L[from].blocks.filter((x) => x !== id) };
-      if (to) next[to] = { ...next[to], blocks: [...next[to].blocks, id] };
-      d.layout = next;
-    });
-  }
-  function toggle(id: string, key: "pinned" | "hidden") {
-    update((d) => {
-      const b = d.blocks.find((x) => x.id === id);
-      if (b) b[key] = !b[key];
-    });
-  }
-
-  const blockRow = (b: Block, region: RegionName | null, i: number, total: number) => (
-    <li
-      key={b.id}
-      className={cn(
-        "flex flex-wrap items-center gap-1.5 rounded-2xl bg-card px-3 py-2 text-sm",
-        b.hidden && "opacity-50",
-      )}
-    >
-      <Badge className="bg-olive text-[10px] tracking-[0.08em] text-olive-foreground uppercase">{b.type}</Badge>
-      <span className="min-w-0 flex-1 truncate">{b.title || b.text || b.id}</span>
-      {region && (
-        <>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            disabled={i === 0}
-            onClick={() => move(region, i, -1)}
-            aria-label="Lên"
-          >
-            <ArrowUp />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            disabled={i === total - 1}
-            onClick={() => move(region, i, 1)}
-            aria-label="Xuống"
-          >
-            <ArrowDown />
-          </Button>
-        </>
-      )}
-      <Button
-        variant={b.pinned ? "olive" : "ghost"}
-        size="icon-sm"
-        onClick={() => toggle(b.id, "pinned")}
-        aria-pressed={!!b.pinned}
-        title="Ghim lên đầu vùng"
-        aria-label="Ghim lên đầu vùng"
-      >
-        <Pin />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        onClick={() => toggle(b.id, "hidden")}
-        aria-pressed={!!b.hidden}
-        title={b.hidden ? "Hiện khối" : "Ẩn khối"}
-        aria-label={b.hidden ? "Hiện khối" : "Ẩn khối"}
-      >
-        {b.hidden ? <EyeOff /> : <Eye />}
-      </Button>
-      <Select
-        value={region ?? NONE}
-        disabled={locked}
-        onValueChange={(value) => moveTo(b.id, region, value === NONE ? "" : (value as RegionName))}
-      >
-        <SelectTrigger size="sm" aria-label="Chuyển vùng" className="w-28 rounded-full text-xs">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={NONE}>— không dùng —</SelectItem>
-          {REGIONS.map((r) => (
-            <SelectItem key={r} value={r} disabled={!allows(r, b)}>
-              {tpl.regions[r].label ?? r}
-              {allows(r, b) ? "" : " (không cho phép)"}
-            </SelectItem>
+/** Menu rows and their sub-screens (Linktree-style): every Design control lives in exactly one sub-screen. */
+export function designRows(draft: PageView): Record<ScreenId, Row> {
+  const theme = resolveStyle(draft);
+  const ink = theme.ink ?? onColor(theme.bg);
+  const layout = headerLayoutOf(draft);
+  return {
+    theme: {
+      label: "Chủ đề",
+      value: isCustom(draft.style) ? "Tùy chỉnh" : STYLES[draft.styleId].name,
+      tile: (
+        <span
+          className="relative block size-full p-1 text-xs font-medium"
+          style={{
+            background: theme.bg,
+            color: ink,
+            fontFamily: fontStack(theme.font),
+          }}
+        >
+          Aa
+          <span
+            className="absolute right-0 bottom-0 size-1/2 rounded-tl-lg"
+            style={{ background: theme.accent }}
+          />
+        </span>
+      ),
+      Screen: ThemeScreen,
+    },
+    header: {
+      label: "Header",
+      value: LAYOUT_LABELS[layout],
+      tile: (
+        <span className="grid size-full place-items-center bg-muted">
+          <LayoutThumb layout={layout} small />
+        </span>
+      ),
+      Screen: HeaderScreen,
+    },
+    wallpaper: {
+      label: "Hình nền",
+      value: "Màu nền",
+      tile: (
+        <span className="block size-full" style={{ background: theme.bg }} />
+      ),
+      Screen: WallpaperScreen,
+    },
+    buttons: {
+      label: "Nút",
+      value: `${BUTTON_STYLE_LABELS[theme.buttonStyle]} · ${ROUNDNESS[roundnessOf(theme)].label}`,
+      tile: (
+        <span className="grid size-full place-items-center bg-muted">
+          <span
+            className={cn(
+              "h-3 w-6",
+              theme.button === "pill" ? "rounded-full" : "rounded-sm",
+            )}
+            style={{ background: theme.accent }}
+          />
+        </span>
+      ),
+      Screen: ButtonsScreen,
+    },
+    text: {
+      label: "Chữ",
+      value: theme.font,
+      tile: (
+        <span
+          className="grid size-full place-items-center bg-muted text-base"
+          style={{ fontFamily: fontStack(theme.font) }}
+        >
+          Aa
+        </span>
+      ),
+      Screen: TextScreen,
+    },
+    colors: {
+      label: "Màu sắc",
+      tile: (
+        <span className="grid size-full grid-cols-3">
+          {[theme.bg, theme.accent, ink].map((c, i) => (
+            <span key={i} style={{ background: c }} />
           ))}
-        </SelectContent>
-      </Select>
-    </li>
+        </span>
+      ),
+      Screen: ColorsScreen,
+    },
+    layout: {
+      label: "Bố cục trang",
+      value: `${scaleLabel(draft.style, "spacing")} · ${scaleLabel(draft.style, "width")}`,
+      tile: (
+        <span className="grid size-full place-items-center bg-muted">
+          <Rows3 className="size-4" />
+        </span>
+      ),
+      Screen: PageLayoutScreen,
+    },
+  };
+}
+
+/** V2-57: the page's theme controls (styleId + `style` overrides) as a menu of rows that open sub-screens. */
+export function Design({
+  draft,
+  update,
+  locked,
+}: {
+  draft: PageView;
+  update: UpdateDraft;
+  locked: boolean;
+}) {
+  const [open, setOpen] = useState<ScreenId | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const rowRefs = useRef<Partial<Record<ScreenId, HTMLButtonElement | null>>>(
+    {},
   );
+  const returnTo = useRef<ScreenId | null>(null);
+  useEffect(() => {
+    if (open) heading.current?.focus();
+    else if (returnTo.current) rowRefs.current[returnTo.current]?.focus();
+  }, [open]);
+  const back = () => {
+    returnTo.current = open;
+    setOpen(null);
+  };
+
+  const rows = designRows(draft);
+  const row = (id: ScreenId) => {
+    const { label, value, tile } = rows[id];
+    return (
+      <Button
+        key={id}
+        ref={(el) => {
+          rowRefs.current[id] = el;
+        }}
+        type="button"
+        variant="outline"
+        onClick={() => setOpen(id)}
+        className="h-auto w-full justify-start gap-3 rounded-lg bg-card p-2.5 text-left font-normal hover:bg-muted/50"
+      >
+        <span
+          aria-hidden
+          className="size-10 shrink-0 overflow-hidden rounded-md border"
+        >
+          {tile}
+        </span>
+        <span className="flex-1 text-sm font-medium">{label}</span>
+        {value && (
+          <span className="truncate text-xs text-muted-foreground">
+            {value}
+          </span>
+        )}
+        <ChevronRight
+          aria-hidden
+          className="size-4 shrink-0 text-muted-foreground"
+        />
+      </Button>
+    );
+  };
+
+  if (open) {
+    const { label, Screen } = rows[open];
+    return (
+      <Panel>
+        <div
+          className="grid gap-4"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              back();
+            }
+          }}
+        >
+          <div className="flex items-center gap-2">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Quay lại"
+              onClick={back}
+            >
+              <ChevronLeft />
+            </Button>
+            <h3
+              ref={heading}
+              tabIndex={-1}
+              className="text-base font-semibold tracking-tight outline-none"
+            >
+              {label}
+            </h3>
+          </div>
+          <Screen draft={draft} update={update} locked={locked} />
+        </div>
+      </Panel>
+    );
+  }
 
   return (
-    <>
-      <Panel title="Mẫu thiết kế" hint={tpl.description}>
-        <TemplatePicker
-          value={draft.template}
-          onChange={(id) =>
-            update((d) => {
-              d.template = id;
-            })
-          }
-        />
-      </Panel>
-
-      <Panel title="Giao diện" hint="Để trống = mặc định của template.">
-        <div className="grid grid-cols-2 gap-3">
-          {(["bg", "accent"] as const).map((k) => (
-            <div key={k} className="grid gap-1.5">
-              <Label htmlFor={`theme-${k}`}>{k === "bg" ? "Nền" : "Màu nhấn"}</Label>
-              <div className="flex items-center gap-2">
-                <Input
-                  id={`theme-${k}`}
-                  type="color"
-                  className="w-16 rounded-full p-1"
-                  value={draft.theme[k] || tpl.themeDefaults[k] || "#000000"}
-                  onChange={(e) =>
-                    update((d) => {
-                      d.theme[k] = e.target.value;
-                    })
-                  }
-                />
-                {draft.theme[k] && (
-                  <Button
-                    variant="link"
-                    size="xs"
-                    onClick={() =>
-                      update((d) => {
-                        delete d.theme[k];
-                      })
-                    }
-                  >
-                    Đặt lại
-                  </Button>
-                )}
-              </div>
-            </div>
-          ))}
-          <div className="grid gap-1.5">
-            <Label>Phông chữ</Label>
-            <Select
-              value={draft.theme.font ?? NONE}
-              disabled={locked}
-              onValueChange={(value) =>
-                update((d) => {
-                  if (value === NONE) delete d.theme.font;
-                  else d.theme.font = value;
-                })
-              }
-            >
-              <SelectTrigger aria-label="Font" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={NONE}>Mặc định ({tpl.themeDefaults.font})</SelectItem>
-                {FONTS.map((f) => (
-                  <SelectItem key={f} value={f}>
-                    {f}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="theme-radius">Bo góc (px)</Label>
-            <Input
-              id="theme-radius"
-              type="number"
-              min={0}
-              max={40}
-              value={draft.theme.radius ?? ""}
-              placeholder={String(tpl.themeDefaults.radius ?? 28)}
-              onChange={(e) =>
-                update((d) => {
-                  if (e.target.value === "") delete d.theme.radius;
-                  else d.theme.radius = Number(e.target.value);
-                })
-              }
-            />
-          </div>
-          {SCALES.map(({ key, label, options }) => (
-            <div key={key} className="col-span-2 grid gap-1.5">
-              <Label id={`theme-${key}`}>{label}</Label>
-              <Segmented
-                aria-labelledby={`theme-${key}`}
-                className="w-fit"
-                options={[...options]}
-                value={draft.theme[key] ?? options[1].value}
-                onValueChange={(value) =>
-                  update((d) => {
-                    if (value === options[1].value) delete d.theme[key];
-                    else (d.theme as Record<string, string>)[key] = value;
-                  })
-                }
-              />
-            </div>
-          ))}
-        </div>
-      </Panel>
-
-      <Panel title="Vùng & block" hint="Chỉ chuyển block vào vùng mà template cho phép. Ghim để cố định vị trí.">
-        <div className="flex flex-col gap-3">
-          {REGIONS.map((r) => {
-            const ids = layout[r].blocks;
-            const spec = tpl.regions[r];
-            return (
-              <section key={r} className="rounded-3xl bg-muted p-3">
-                <div className="mx-1 mb-2.5 flex flex-wrap items-center gap-2">
-                  <h3 className="text-md font-semibold tracking-[-0.01em]">{spec.label ?? r}</h3>
-                  <Badge variant="outline" className="bg-card">
-                    {ids.length}
-                    {spec.max ? ` / ${spec.max}` : ""}
-                  </Badge>
-                  <span className="text-2xs text-muted-foreground">
-                    {(layout[r].rank ?? spec.rank ?? r === "main") ? "tự xếp theo viral" : "giữ thứ tự"}
-                  </span>
-                  {r === "main" && spec.variants && (
-                    <Select
-                      value={layout.main.variant ?? spec.defaultVariant ?? spec.variants[0]}
-                      disabled={locked}
-                      onValueChange={(value) =>
-                        update((d) => {
-                          const L = layoutOf(d);
-                          d.layout = { ...L, main: { ...L.main, variant: value as never } };
-                        })
-                      }
-                    >
-                      <SelectTrigger
-                        size="sm"
-                        aria-label="Kiểu hiển thị"
-                        className="ml-auto rounded-full bg-card text-xs"
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {spec.variants.map((v) => (
-                          <SelectItem key={v} value={v}>
-                            {v}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                </div>
-                <ul className="flex flex-col gap-2">
-                  {ids.map((id, i) => byId.get(id) && blockRow(byId.get(id)!, r, i, ids.length))}
-                  {!ids.length && (
-                    <li className="rounded-2xl border-thick border-dashed px-3 py-3.5 text-center text-xs text-muted-foreground">
-                      Trống
-                    </li>
-                  )}
-                </ul>
-              </section>
-            );
-          })}
-
-          {unplaced.length > 0 && (
-            <section className="rounded-3xl border-thick border-dashed p-3">
-              <h3 className="mx-1 mb-2.5 text-md font-semibold">Block chưa dùng</h3>
-              <ul className="flex flex-col gap-2">{unplaced.map((b, i) => blockRow(b, null, i, unplaced.length))}</ul>
-            </section>
-          )}
-        </div>
-      </Panel>
-    </>
+    <Panel title="Giao diện">
+      <div className="grid gap-3">
+        {row("theme")}
+        <h3 className="mt-3 text-sm font-semibold">Tùy chỉnh</h3>
+        {(
+          [
+            "header",
+            "wallpaper",
+            "buttons",
+            "text",
+            "colors",
+            "layout",
+          ] as const
+        ).map(row)}
+      </div>
+    </Panel>
   );
 }

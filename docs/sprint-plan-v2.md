@@ -143,3 +143,15 @@ Post-MVP: GA4 (only if Q11 says so), ranking automation (v2 7.3), and slicing an
 10. After SSO: keep email/Google sign-in, and migrate existing accounts and pages, or start fresh?
 11. Analytics: keep the built-in events (already live) or also add GA4, and is a consent banner required?
 12. Vercel plan (Firewall rate limits, Schedules) and approval for a separate staging Supabase project.
+
+**Answers 2026-11-30 (user).** Details are in `docs/v2-proposal/social-page-ownership.md` and `ga4-analytics.md`.
+
+- Q1: Supabase Auth in Eosoft's project with **Google only**. Email/password sign-up and the username onboarding screen are removed. Access requires an active `allowed_emails` row.
+- Q2: yes, Eosoft's project. All database code lives in the EOS-SOFT repo (see `AGENTS.md`). Schema `linktree`, its exposure in the Data API, the Edge Function and the cron job are allowed.
+- Q3: one Linktree per social page; the FK is accepted. Hard-deleting a social page deletes its Linktree (cascade). While a social page's status is not `active`, its Linktree is hidden: public 404, and holders cannot edit. It comes back unchanged when the page is active again. An assignment is `user_social_page.holding_end_at IS NULL`; there are no future-dated rows.
+- Q4, Q7: no companies. Every current holder can edit (several holders are allowed). `admin`, `automation` and `superadmin` have full rights. A holder may delete.
+- Q5: only this app writes Linktree data. V2-23 stays deferred.
+- Q9: keep the current behaviour (seconds after publish).
+- Q10: start fresh. Staging is test data only.
+- Q11: GA4 replaces the built-in events. One property, with a consent banner and a sync every 3 hours. The public domain is `lorelia.co`. No iframe embedding, so CSP `frame-ancestors 'none'`. `'unsafe-inline'` scripts on public pages are approved. The Decree 13 legal review was skipped by the user (recorded as a risk).
+- Q12: Vercel plan still open. The separate Staging project is no longer needed.

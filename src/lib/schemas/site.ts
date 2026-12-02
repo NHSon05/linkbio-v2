@@ -31,6 +31,12 @@ export const DESKTOP_LAYOUTS = ["center", "split", "grid"] as const;
 export const ThemeSchema = z.object({
   bg: z.string().optional(),
   accent: z.string().optional(),
+  // Bento's dark colour, used as a CSS value: #rrggbb only. A bad stored value is dropped, not a broken page.
+  ink: z
+    .string()
+    .regex(/^#[0-9a-f]{6}$/i)
+    .optional()
+    .catch(undefined),
   font: z.string().optional(),
   radius: z.union([z.number(), z.string()]).optional(),
   button: z.enum(["pill", "rounded"]).optional(),
@@ -58,6 +64,8 @@ export const TemplateSchema = z.object({
   description: z.string().optional(),
   desktop: z.enum(DESKTOP_LAYOUTS).default("center"),
   desktopColumns: z.number().int().min(1).max(3).default(2),
+  /** Shared renderer styling: "cards" = section cards, icon socials and the floating bar (Classic); "bento" = coloured tiles. */
+  look: z.enum(["default", "cards", "bento"]).default("default"),
   regions: z.object({
     header: RegionSpecSchema,
     hero: RegionSpecSchema,

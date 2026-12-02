@@ -1,16 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
-  admin,
   createUser,
   expectPublicHeading,
   expectRedirect,
   fetchOnce,
-  profileName,
+  setProfileName,
   publish,
   save,
   signUpAndCreatePage,
   uid,
   visit,
+  editorUrl,
+  openPageSettings,
 } from "./helpers";
 
 const TITLE = "Catalog Shop";
@@ -57,12 +58,18 @@ async function expectView(page: Page, path: string, heading: string) {
 }
 
 // Same as rename() in redirects.spec.ts.
-async function rename(page: Page, from: string, to: string) {
-  await page.goto(`/?tab=slug&slug=${from}`);
-  await page.getByLabel("Slug", { exact: true }).fill(to);
-  await expect(page.locator("#page-slug-status")).toHaveText("Slug còn trống.");
-  await page.getByRole("button", { name: "Đổi slug", exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`slug=${to}`));
+async function rename(page: Page, to: string) {
+  await page.goto(editorUrl(page, "slug"));
+  const settings = await openPageSettings(page);
+  await settings.getByLabel("Slug", { exact: true }).fill(to);
+  await expect(settings.locator("#page-slug-status")).toHaveText(
+    "Slug còn trống.",
+  );
+  await settings.getByRole("button", { name: "Đổi slug", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/dashboard/${to}/design$`));
+  const updated = await openPageSettings(page);
+  await expect(updated.getByLabel("Slug", { exact: true })).toHaveValue(to);
+  await page.keyboard.press("Escape");
 }
 
 // V2-30c / V2-31b / V2-31c: categories built in the Products workspace survive save and reload, then serve
@@ -80,15 +87,13 @@ test("catalog categories persist in the editor and serve public routes", async (
 
   await test.step("owner builds a category tree and assigns a product", async () => {
     await signUpAndCreatePage(page, owner, slug);
-    await profileName(page).fill(TITLE);
-    // The sidebar switches views without a reload, so the unsaved title stays in the draft.
-    await page
-      .getByRole("navigation", { name: "Điều hướng chính" })
-      .getByRole("link", { name: "Sản phẩm affiliate" })
-      .click();
+    await setProfileName(page, TITLE);
+    // The Shop tab preserves the unsaved title and the current Linktree ID.
+    await page.getByRole("tab", { name: "Cửa hàng", exact: true }).click();
+    await expect(page).toHaveURL(/\/shop$/);
     await expect(
-      page.getByRole("heading", { level: 1, name: "Sản phẩm affiliate" }),
-    ).toBeVisible();
+      page.getByRole("tab", { name: "Cửa hàng", exact: true }),
+    ).toHaveAttribute("aria-selected", "true");
 
     await addCategory(page, "Laptop", `${root}/laptop`);
     await addCategory(page, "MacBook", `${root}/laptop/macbook`, "Laptop");
@@ -193,10 +198,15 @@ test("catalog categories persist in the editor and serve public routes", async (
 
     await crumbs.getByRole("link", { name: TITLE, exact: true }).click();
     await expectView(visitor, root, TITLE);
-    const categoryLink = visitor
-      .getByRole("navigation", { name: "Danh mục", exact: true })
-      .getByRole("link", { name: "Laptop", exact: true });
+    // The shop block gives each category its own area with a "Xem tất cả" link, so the chip list is hidden.
+    const categoryLink = visitor.getByRole("link", {
+      name: "Xem tất cả Laptop",
+      exact: true,
+    });
     await expect(categoryLink).toHaveAttribute("href", cat);
+    await expect(
+      visitor.getByRole("navigation", { name: "Danh mục", exact: true }),
+    ).toHaveCount(0);
 
     await visitor.goBack();
     await expectView(visitor, cat, "Laptop");
@@ -229,31 +239,15 @@ test("catalog categories persist in the editor and serve public routes", async (
   });
 
   await test.step("old addresses answer 308 and keep the category part", async () => {
-    // A backfilled /{username}/{slug} (as in redirects.spec.ts): two segments that are not a category here.
-    const db = admin();
-    const { data: row, error } = await db
-      .from("pages")
-      .select("id")
-      .eq("slug", slug)
-      .single();
-    if (error) throw error;
-    const legacy = `/${owner.username}/${slug}`;
-    const { error: insertError } = await db
-      .from("url_redirects")
-      .insert({ page_id: row.id, old_path: legacy, new_path: root });
-    if (insertError) throw insertError;
-    await expectRedirect(request, legacy, root);
-
     const moved = `moved-${uid()}`;
-    await rename(page, slug, moved);
+    await rename(page, moved);
     await expectRedirect(request, `${root}/laptop`, `/${moved}/laptop`);
     await expectRedirect(
       request,
       `${root}/laptop/macbook`,
       `/${moved}/laptop/macbook`,
     );
-    // rename_page() points every older address at the new slug: no chain through /{slug}.
-    await expectRedirect(request, legacy, `/${moved}`);
+    await expectRedirect(request, root, `/${moved}`);
     await expectPublicHeading(browser, `/${moved}/laptop/macbook`, "MacBook");
   });
 

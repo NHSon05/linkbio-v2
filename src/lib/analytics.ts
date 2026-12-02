@@ -1,6 +1,6 @@
 export type TrafficDay = { day: string; views: number; clicks: number };
 
-/** Today in Vietnam as YYYY-MM-DD (page_traffic() groups days in Asia/Ho_Chi_Minh too). */
+/** Today in Vietnam as YYYY-MM-DD (GA4 analytics days are Asia/Ho_Chi_Minh too). */
 export function vietnamToday(now = new Date()) {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Ho_Chi_Minh",

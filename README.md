@@ -20,6 +20,26 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Browser tests with EOS-SOFT
+
+Start a disposable local EOS-SOFT Supabase stack with the Linktree migrations applied and `linktree` included in the Data API exposed schemas. The tests create employees, Social Pages and Linktrees in that database.
+
+In the EOS-SOFT workspace, save the local settings from `supabase status -o env` to a temporary file outside Git. From the LinkBio workspace, load that file and run the suite.
+
+```sh
+source /path/to/local-supabase.env
+export SUPABASE_URL="$API_URL"
+export NEXT_PUBLIC_SUPABASE_URL="$API_URL"
+export NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="${PUBLISHABLE_KEY:-$ANON_KEY}"
+export SUPABASE_PUBLISHABLE_KEY="$NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
+export SUPABASE_SECRET_KEY="${SECRET_KEY:-$SERVICE_ROLE_KEY}"
+pnpm exec playwright install chromium
+pnpm build
+pnpm e2e
+```
+
+The suite starts LinkBio at `http://127.0.0.1:3100`. Set `PLAYWRIGHT_CHANNEL=chrome` to use a local Chrome installation. Playwright requires a loopback Supabase URL. The fixture signs in through local Supabase Auth and exercises the resulting session through the same server and RLS checks as the dashboard. Google OAuth and deployed environments are verified separately.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

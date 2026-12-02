@@ -1,19 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { ArrowRight, Eye, MousePointer2, Percent, ShoppingBag, ChartNoAxesColumn } from "lucide-react";
-import { type Site } from "@/lib/schemas/site";
-import { catalogFor } from "@/templates/catalog";
+import type { PageView } from "@/lib/schemas/to-v2";
+import { catalogFor } from "./categories";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Segmented } from "@/components/dashboard/segmented";
-import type { SiteSummary } from "@/lib/schemas/site";
-import type { TrafficDay } from "@/lib/analytics";
-import { Panel } from "@/components/dashboard/panel";
-import { workspaceUrl } from "./navigation";
-import { SiteGallery } from "./site-gallery";
+import type { PageTraffic } from "@/lib/pages";
+import { StatusPill } from "@/components/dashboard/panel";
+import { navigateWorkspace, workspaceUrl } from "@/lib/dashboard-url";
 import { ProductThumb } from "./products";
+import { SharePage } from "./share-page";
+import { WorkspacePageCards } from "./page-cards";
+import { workspaceCard } from "@/lib/workspace-card";
 
 const number = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
 const periods = [
@@ -24,8 +25,16 @@ const dayLabel = (day: string) => day.slice(8) + "/" + day.slice(5, 7);
 
 export function MetricCards({ views, clicks, count }: { views: number | null; clicks: number | null; count: number }) {
   const metrics = [
-    { title: "Lượt xem", value: views !== null ? number.format(views) : "—", Icon: Eye },
-    { title: "Lượt nhấp", value: clicks !== null ? number.format(clicks) : "—", Icon: MousePointer2 },
+    {
+      title: "Lượt xem",
+      value: views !== null ? number.format(views) : "—",
+      Icon: Eye,
+    },
+    {
+      title: "Lượt nhấp",
+      value: clicks !== null ? number.format(clicks) : "—",
+      Icon: MousePointer2,
+    },
     {
       title: "Tỷ lệ nhấp",
       value: clicks !== null && views ? number.format((clicks / views) * 100) + "%" : "—",
@@ -53,21 +62,19 @@ export function MetricCards({ views, clicks, count }: { views: number | null; cl
 
 export function HomeOverview({
   site,
-  sites,
-  drafts,
+  live,
   landingUrl,
-  createPage,
-  traffic: rows,
+  traffic,
+  dirty,
 }: {
-  site: Site;
-  sites: SiteSummary[];
-  drafts: Record<string, Site>;
+  site: PageView;
+  live: PageView | null;
   landingUrl: string;
-  /** The create form, or null when the role cannot create pages (V2-11d). */
-  createPage: ReactNode;
-  /** AN-02: last 30 days from page_events; null when loading failed. */
-  traffic: TrafficDay[] | null;
+  dirty: boolean;
+  /** AN-02: last 30 days from linktree_page_analytics (GA4 daily sync); null when loading failed. */
+  traffic: PageTraffic | null;
 }) {
+  const rows = traffic?.days ?? null;
   const [period, setPeriod] = useState("7");
   const days = rows?.slice(-Number(period)) ?? [];
   const views = days.reduce((n, d) => n + d.views, 0);
@@ -76,17 +83,22 @@ export function HomeOverview({
   const top = Math.max(1, ...days.flatMap((d) => [d.views, d.clicks]));
   return (
     <div className="grid gap-7">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="workspace-title">Tổng quan</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Hoạt động trên trang <b className="font-medium text-foreground">/{site.slug}</b>
-          </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="workspace-title">Tổng quan</h1>
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 sm:ml-auto sm:justify-end">
+          <SharePage site={live ?? site} landingUrl={landingUrl} published={!!live} />
+          <StatusPill dirty={!live} className="min-h-10">
+            {live ? "Đã xuất bản" : "Chưa xuất bản"}
+          </StatusPill>
         </div>
-        <Segmented options={periods} value={period} onValueChange={setPeriod} aria-label="Kỳ thống kê" />
       </div>
-      <MetricCards views={rows ? views : null} clicks={rows ? clicks : null} count={products.length} />
-      <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(280px,1fr)]">
+      <div className="grid gap-3">
+        <div className="flex justify-end">
+          <Segmented options={periods} value={period} onValueChange={setPeriod} aria-label="Kỳ thống kê" />
+        </div>
+        <MetricCards views={rows ? views : null} clicks={rows ? clicks : null} count={products.length} />
+      </div>
+      <div className="grid min-w-0 items-stretch gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(280px,1fr)]">
         <Card className="gap-4 border p-5 shadow-none sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
@@ -106,6 +118,13 @@ export function HomeOverview({
               </span>
             </div>
           </div>
+          {traffic && !traffic.synced && (
+            // V2-24c: the GA4 tracker and daily sync come later (V2-25d/g); until then every day is zero.
+            <p role="note" className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
+              Chưa kết nối dữ liệu Google Analytics 4, nên lượt xem và lượt nhấp đang là 0. Số liệu sẽ hiện ở đây khi
+              GA4 được kết nối.
+            </p>
+          )}
           {!rows ? (
             <p role="alert" className="py-8">
               Chưa tải được thống kê. Tải lại trang để thử lại.
@@ -170,7 +189,14 @@ export function HomeOverview({
           <div className="flex flex-wrap items-center justify-between gap-1">
             <h2 className="text-xl font-semibold">Sản phẩm của bạn</h2>
             <Button asChild variant="ghost" size="sm">
-              <Link href={workspaceUrl("products", site.slug)}>
+              <Link
+                href={workspaceUrl("products", site.slug)}
+                prefetch={false}
+                onNavigate={(event) => {
+                  event.preventDefault();
+                  navigateWorkspace("products", site.slug);
+                }}
+              >
                 Quản lý
                 <ArrowRight />
               </Link>
@@ -190,12 +216,11 @@ export function HomeOverview({
           )}
         </Card>
       </div>
-      <SiteGallery sites={sites} drafts={drafts} active={site} landingUrl={landingUrl} />
-      {createPage && (
-        <Panel title="Tạo trang mới" hint="Mỗi trang có slug riêng: /{slug}.">
-          {createPage}
-        </Panel>
-      )}
+      <WorkspacePageCards
+        current={workspaceCard(site.slug, site, !!live)}
+        landingUrl={landingUrl}
+        dirty={dirty}
+      />
     </div>
   );
 }

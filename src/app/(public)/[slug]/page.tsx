@@ -2,7 +2,6 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { BioPage } from "@/lib/renderer/BioPage";
-import { PageTracker } from "@/lib/publishing/PageTracker";
 import { getPublishedPage } from "@/lib/publishing/published";
 
 type Params = Promise<{ slug: string }>;
@@ -27,7 +26,6 @@ async function PublishedContent({ params }: { params: Params }) {
   return (
     <main className="min-h-dvh">
       <BioPage site={page.site} />
-      <PageTracker path={`/${slug}`} />
     </main>
   );
 }

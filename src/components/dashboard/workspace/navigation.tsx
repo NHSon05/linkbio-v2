@@ -4,21 +4,26 @@ import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
   ArrowUpRight,
-  ChevronsUpDown,
   Globe2,
   Home,
+  LayoutList,
   LayoutTemplate,
   Link2,
   LogOut,
   Search,
-  ShoppingBag,
-  UserRound,
 } from "lucide-react";
+import type { DashboardAccount } from "@/lib/auth";
+import { DashboardAvatar } from "@/components/dashboard/avatar";
 import { BrandMark } from "@/components/brand-mark";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import {
   Sidebar,
   SidebarContent,
@@ -33,37 +38,52 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import type { SiteSummary } from "@/lib/schemas/site";
 import { signOut } from "@/app/(auth)/login/actions";
+import {
+  navigateWorkspace,
+  workspaceUrl,
+  type Section,
+} from "@/lib/dashboard-url";
+import { cn } from "@/lib/utils";
+import { WorkspacePageSwitcher } from "@/components/dashboard/workspace/page-switcher";
 
 export const sections = [
-  { id: "home", title: "Trang chủ", icon: Home, keywords: "home thống kê lượt xem lượt nhấp" },
-  { id: "bio", title: "Link in bio", icon: Link2, keywords: "liên kết mạng xã hội hồ sơ" },
-  { id: "slug", title: "Slug", icon: LayoutTemplate, keywords: "template mẫu giao diện thiết kế" },
-  { id: "website", title: "Website", icon: Globe2, keywords: "xem trang công khai" },
   {
-    id: "products",
-    title: "Sản phẩm affiliate",
-    icon: ShoppingBag,
-    keywords: "my affiliate products sản phẩm của tôi",
+    id: "home",
+    title: "Tổng quan",
+    icon: Home,
+    keywords: "home thống kê lượt xem lượt nhấp",
+  },
+  {
+    id: "bio",
+    title: "Nội dung",
+    icon: Link2,
+    keywords:
+      "link in bio liên kết mạng xã hội hồ sơ bộ sưu tập cửa hàng sản phẩm affiliate",
+  },
+  {
+    id: "slug",
+    title: "Design",
+    icon: LayoutTemplate,
+    keywords: "design slug template mẫu giao diện thiết kế",
+  },
+  {
+    id: "website",
+    title: "Website",
+    icon: Globe2,
+    keywords: "xem trang công khai",
   },
 ] as const;
-export type Section = (typeof sections)[number]["id"];
-
-export function workspaceUrl(view: Section, slug?: string) {
-  const params = new URLSearchParams();
-  if (view !== "home") params.set("tab", view);
-  if (slug) params.set("slug", slug);
-  return params.size ? "/?" + params : "/";
-}
+/** The page open in the editor; absent on the picker and the create form. */
+type ShellPage = { slug: string; settings: ReactNode };
 
 type Props = {
-  email: string;
-  sites: SiteSummary[];
-  slug: string;
+  account: DashboardAccount;
+  page?: ShellPage;
   view: Section;
   saving: boolean;
-  chooseSite: (slug: string) => boolean;
+  dirty?: boolean;
+  fullWidth?: boolean;
   children: ReactNode;
 };
 
@@ -77,8 +97,19 @@ export function WorkspaceShell(props: Props) {
   );
 }
 
-function ShellContents({ email, sites, slug, view, saving, chooseSite, children }: Props) {
-  const visible = sections;
+function ShellContents({
+  account,
+  page,
+  view,
+  saving,
+  dirty = false,
+  fullWidth,
+  children,
+}: Props) {
+  // Without a page only the picker link is shown; the sections belong to one page.
+  const visible = page ? sections : [];
+  const activeSection = view === "products" ? "bio" : view;
+  const slug = page?.slug;
   const { setOpenMobile } = useSidebar();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -103,20 +134,16 @@ function ShellContents({ email, sites, slug, view, saving, chooseSite, children 
       .replace(/[\u0300-\u036f]/g, "")
       .replaceAll("đ", "d");
   const term = normalize(query.trim());
-  const matches = visible.filter((section) => normalize(section.title + " " + section.keywords).includes(term));
-  const siteMatches = sites.filter((site) => normalize(site.title + " " + site.slug).includes(term));
-  const current = sites.find((site) => site.slug === slug);
+  const matches = visible.filter((section) =>
+    normalize(section.title + " " + section.keywords).includes(term),
+  );
   return (
     <>
       <Sidebar>
         <SidebarHeader className="px-6 pt-8 pb-9">
           <Link
-            href={workspaceUrl("home", slug)}
+            href="/"
             prefetch={false}
-            onNavigate={(event) => {
-              event.preventDefault();
-              window.history.pushState(null, "", workspaceUrl("home", slug));
-            }}
             className="flex w-fit items-center gap-2.5 text-[26px] leading-none font-bold tracking-[-.065em]"
           >
             <BrandMark />
@@ -126,21 +153,41 @@ function ShellContents({ email, sites, slug, view, saving, chooseSite, children 
         <SidebarContent className="px-3">
           <nav aria-label="Điều hướng chính">
             <SidebarMenu className="gap-1.5">
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  asChild
+                  isActive={!page}
+                  className="h-11 gap-3 rounded-md px-4 text-base data-active:bg-olive data-active:text-ink [&_svg]:size-4.5"
+                >
+                  <Link
+                    href="/"
+                    prefetch={false}
+                    aria-current={!page ? "page" : undefined}
+                    onClick={() => setOpenMobile(false)}
+                  >
+                    <LayoutList />
+                    Chọn trang
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
               {visible.map(({ id, title, icon: Icon }) => (
-                <SidebarMenuItem key={id} className={id === "products" ? "mt-3 border-t pt-4" : ""}>
+                <SidebarMenuItem
+                  key={id}
+                  className={id === "home" ? "mt-3 border-t pt-4" : ""}
+                >
                   <SidebarMenuButton
                     asChild
-                    isActive={view === id}
-                    className="h-11 gap-3 rounded-md px-4 text-base data-active:bg-olive data-active:text-ink [&_svg]:size-[18px]"
+                    isActive={activeSection === id}
+                    className="h-11 gap-3 rounded-md px-4 text-base data-active:bg-olive data-active:text-ink [&_svg]:size-4.5"
                   >
                     <Link
                       href={workspaceUrl(id, slug)}
                       prefetch={false}
                       onNavigate={(event) => {
                         event.preventDefault();
-                        window.history.pushState(null, "", workspaceUrl(id, slug));
+                        navigateWorkspace(id, slug);
                       }}
-                      aria-current={view === id ? "page" : undefined}
+                      aria-current={activeSection === id ? "page" : undefined}
                       onClick={() => setOpenMobile(false)}
                     >
                       <Icon />
@@ -154,18 +201,24 @@ function ShellContents({ email, sites, slug, view, saving, chooseSite, children 
         </SidebarContent>
         <SidebarFooter className="gap-3 border-t p-4">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent">
-              <UserRound size={16} />
-            </span>
+            <DashboardAvatar name={account.name} url={account.avatarUrl} size={36} />
             <div className="min-w-0">
               <div className="text-xs font-medium">Tài khoản của bạn</div>
-              <div className="truncate text-xs text-muted-foreground" title={email}>
-                {email}
+              <div
+                className="truncate text-xs text-muted-foreground"
+                title={account.email}
+              >
+                {account.email}
               </div>
             </div>
           </div>
           <form action={signOut}>
-            <Button variant="ghost" size="sm" disabled={saving} className="justify-start">
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={saving}
+              className="justify-start"
+            >
               <LogOut />
               Đăng xuất
             </Button>
@@ -183,53 +236,61 @@ function ShellContents({ email, sites, slug, view, saving, chooseSite, children 
           >
             <Search />
             <span className="sr-only sm:not-sr-only sm:truncate">Tìm kiếm</span>
-            <kbd aria-hidden className="ml-auto hidden rounded border px-1.5 py-0.5 font-mono text-2xs sm:block">
+            <kbd
+              aria-hidden
+              className="ml-auto hidden rounded border px-1.5 py-0.5 font-mono text-2xs sm:block"
+            >
               ⌘ K
             </kbd>
           </Button>
-          {current && (
-            <Select value={slug} disabled={saving} onValueChange={chooseSite}>
-              <SelectTrigger
-                aria-label="Chọn slug"
-                className="ml-auto max-w-[39%] gap-2 rounded-full bg-muted px-3"
-              >
-                <span className="size-2 shrink-0 rounded-full bg-brand" />
-                <span className="truncate">/{slug}</span>
-              </SelectTrigger>
-              <SelectContent>
-                {sites.map((site) => (
-                  <SelectItem key={site.slug} value={site.slug}>
-                    {site.title} · /{site.slug}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          {page && (
+            <WorkspacePageSwitcher
+              slug={page.slug}
+              settings={page.settings}
+              view={view}
+              dirty={dirty}
+              saving={saving}
+            />
           )}
         </header>
-        <div className="mx-auto w-full max-w-[1560px] px-4 py-7 sm:px-7 lg:px-9 lg:py-9">{children}</div>
+        <div
+          className={cn(
+            "mx-auto w-full px-4 py-7 sm:px-7 lg:px-9 lg:py-9",
+            !fullWidth && "max-w-[1560px]",
+          )}
+        >
+          {children}
+        </div>
       </SidebarInset>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Tìm kiếm</DialogTitle>
-            <DialogDescription>Tìm một mục trong dashboard hoặc trang bio của bạn.</DialogDescription>
+            <DialogDescription>
+              Tìm một mục trong trình chỉnh sửa trang.
+            </DialogDescription>
           </DialogHeader>
           <Input
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             aria-label="Từ khóa"
-            placeholder="Nhập tên trang, slug hoặc chức năng…"
+            placeholder="Nhập tên chức năng…"
           />
           <div className="max-h-[50vh] overflow-y-auto">
             {matches.map(({ id, title, icon: Icon }) => (
-              <Button key={id} variant="ghost" asChild className="w-full justify-start">
+              <Button
+                key={id}
+                variant="ghost"
+                asChild
+                className="w-full justify-start"
+              >
                 <Link
                   href={workspaceUrl(id, slug)}
                   prefetch={false}
                   onNavigate={(event) => {
                     event.preventDefault();
-                    window.history.pushState(null, "", workspaceUrl(id, slug));
+                    navigateWorkspace(id, slug);
                   }}
                   onClick={() => setOpen(false)}
                 >
@@ -239,26 +300,16 @@ function ShellContents({ email, sites, slug, view, saving, chooseSite, children 
                 </Link>
               </Button>
             ))}
-            {!!siteMatches.length && (
-              <h3 className="my-2 border-t px-2 pt-3 text-xs text-muted-foreground">Trang bio</h3>
+            <Button variant="ghost" asChild className="w-full justify-start">
+              <Link href="/" prefetch={false} onClick={() => setOpen(false)}>
+                <LayoutList />
+                Chọn trang khác
+                <ArrowUpRight className="ml-auto" />
+              </Link>
+            </Button>
+            {!matches.length && !!page && (
+              <p className="p-3 text-sm">Không tìm thấy kết quả.</p>
             )}
-            {siteMatches.map((site) => (
-              <Button
-                key={site.slug}
-                disabled={saving}
-                variant="ghost"
-                className="flex w-full justify-start"
-                onClick={() => {
-                  if (chooseSite(site.slug)) setOpen(false);
-                }}
-              >
-                <ChevronsUpDown />
-                <span className="truncate">
-                  {site.title} · /{site.slug}
-                </span>
-              </Button>
-            ))}
-            {!matches.length && !siteMatches.length && <p className="p-3 text-sm">Không tìm thấy kết quả.</p>}
           </div>
         </DialogContent>
       </Dialog>

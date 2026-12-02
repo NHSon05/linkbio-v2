@@ -1,22 +1,17 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { AUTH_LINK_HEADERS, getSupabaseEnv, GOOGLE_CALLBACK_PATH } from "@/lib/auth";
+import { isDashboardPath, parseWorkspacePath } from "@/lib/dashboard-url";
+import { DB_SCHEMA, getSupabaseEnv, GOOGLE_CALLBACK_PATH } from "@/lib/auth";
 import { isStrayPublicPath, lookupPublicPage, publicPagePath } from "@/lib/publishing/exists";
-import { EMAIL_CONFIRM_PATH, EMAIL_VERIFY_PATH } from "@/lib/emailConfirmation";
-
-const publicAuthPages = new Set(["/login", "/register", "/register/resend", "/forgot-password"]);
-const authCallbacks = new Set([GOOGLE_CALLBACK_PATH, EMAIL_VERIFY_PATH]);
 
 /** Refreshes the Supabase session cookie and sends signed-out visitors to /login. */
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
-  // Các callback tự xử lý xác thực và phiên đăng nhập.
-  if (pathname === EMAIL_CONFIRM_PATH) return NextResponse.next({ headers: AUTH_LINK_HEADERS });
-  if (authCallbacks.has(pathname)) return NextResponse.next();
-  // Anonymous tracking beacons never use the session; skip the auth check for them.
-  if (pathname === "/api/v1/events") return NextResponse.next();
+  // Callback Google tự xử lý xác thực và phiên đăng nhập.
+  if (pathname === GOOGLE_CALLBACK_PATH) return NextResponse.next();
   // Missing public pages must answer 404 here: the page itself streams, which fixes the status at 200.
-  // Old addresses (/{username}/{slug}, renamed slugs) move permanently with a 308 that keeps the query.
+  // Old addresses (renamed slugs, /{old}[/{category}…]) move permanently with a 308 that keeps the query.
+  // Hidden pages (social page not active) answer 404 here even while their render is cached (V2-24d).
   // Categories (/{slug}/{category}[/{sub}]) must exist in the live snapshot, else 404 (V2-31b).
   const publicPath = publicPagePath(pathname);
   const found = publicPath && (await lookupPublicPage(publicPath));
@@ -41,17 +36,33 @@ export async function proxy(request: NextRequest) {
   });
 
   // getClaims() validates the JWT and refreshes an expired session.
-  const { data } = await supabase.auth.getClaims();
-  const signedIn = !!data?.claims;
+  const { data: session } = await supabase.auth.getClaims();
+  const signedIn = !!session?.claims;
 
   // API routes answer 401 themselves instead of redirecting.
   if (pathname.startsWith("/api/")) return response;
 
   // Dashboard (/) cần đăng nhập; trang công khai /{slug} giữ nguyên.
-  if (!signedIn && (pathname === "/" || pathname.startsWith("/dashboard")) && !publicAuthPages.has(pathname)) {
+  if (!signedIn && (pathname === "/" || isDashboardPath(pathname))) {
     const target = new URL("/login", request.url);
-    if (pathname !== "/") target.searchParams.set("next", pathname + search);
+    if (pathname !== "/" || search) target.searchParams.set("next", pathname + search);
     return withCookies(NextResponse.redirect(target), response);
+  }
+  // The editor streams. Resolve missing or inaccessible pages before it can send HTTP 200.
+  const editorRoute = signedIn ? parseWorkspacePath(pathname) : null;
+  if (editorRoute) {
+    const { data, error } = await supabase
+      .schema(DB_SCHEMA)
+      .from("pages")
+      .select("id")
+      .eq("slug", editorRoute.slug)
+      .maybeSingle();
+    if (!error && !data) {
+      return withCookies(
+        NextResponse.rewrite(new URL("/_not-found", request.url), { status: 404 }),
+        response,
+      );
+    }
   }
   if (signedIn && pathname === "/login") {
     return withCookies(NextResponse.redirect(new URL("/", request.url)), response);

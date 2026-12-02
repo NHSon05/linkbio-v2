@@ -2,124 +2,105 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { ArrowUpRight, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { publishPage, saveDraft } from "@/app/(dashboard)/actions";
-import type { PageDraft } from "@/lib/pages";
-import { fillDays, type TrafficDay } from "@/lib/analytics";
-import { summaryOf, type Site } from "@/lib/schemas/site";
+import type { DashboardAccount } from "@/lib/auth";
+import type { PageDraft, PageTraffic } from "@/lib/pages";
+import type { PageView } from "@/lib/schemas/to-v2";
 import { Panel, StatusPill } from "@/components/dashboard/panel";
 import { Button } from "@/components/ui/button";
-import { BlockEditor } from "@/components/dashboard/workspace/blocks";
-import { CreatePage } from "@/components/dashboard/workspace/create-page";
 import { Design } from "@/components/dashboard/workspace/design";
+import { ContentPage } from "@/components/dashboard/workspace/content";
 import { HomeOverview } from "@/components/dashboard/workspace/home";
-import {
-  sections,
-  WorkspaceShell,
-  workspaceUrl,
-} from "@/components/dashboard/workspace/navigation";
+import { WorkspaceShell } from "@/components/dashboard/workspace/navigation";
+import { navigateWorkspace, parseWorkspacePath } from "@/lib/dashboard-url";
 import { SitePreview } from "@/components/dashboard/workspace/preview";
-import {
-  ProductManager,
-  type UpdateDraft,
-} from "@/components/dashboard/workspace/products";
+import type { UpdateDraft } from "@/components/dashboard/workspace/products";
 import { PageSettings } from "@/components/dashboard/workspace/page-settings";
-import { Profile } from "@/components/dashboard/workspace/profile";
-import { SocialLinks } from "@/components/dashboard/workspace/social-links";
-import { UploadAllowed } from "@/components/dashboard/workspace/image-field";
-
-// Same window as listPageTraffic() (TRAFFIC_DAYS, server-only module).
-const TRAFFIC_WINDOW = 30;
+import { UploadPage } from "@/components/dashboard/workspace/image-field";
+import { locate, moveTo } from "@/lib/elements/list";
 
 const headings = {
   home: "Tổng quan",
-  bio: "Link in bio",
-  slug: "Thiết kế theo slug",
+  bio: "Nội dung",
+  slug: "Design",
   website: "Website",
-  products: "Sản phẩm affiliate",
+  products: "Nội dung",
 };
 
-const bySlug = <T,>(pages: PageDraft[], pick: (page: PageDraft) => T) =>
-  Object.fromEntries(pages.map((page) => [page.site.slug, pick(page)]));
-
-/** Dashboard editor: drafts live in state until "Lưu nháp" calls save_draft() (FE-04). */
+/**
+ * Dashboard editor of one Linktree (V2-24c): the v2 draft (V2-57) lives in state until "Lưu nháp" calls
+ * linktree_save_draft() (FE-04). Everyone who can open a page (holder of its social page, or elevated) has
+ * full rights on it; the database checks access on every call.
+ */
 export default function Editor({
-  email,
+  account,
   landingUrl,
-  pages,
+  page,
   traffic,
-  can,
-  suggestedSlug,
 }: {
-  email: string;
+  account: DashboardAccount;
   landingUrl: string;
-  pages: PageDraft[];
-  /** Per page id; null when analytics could not be loaded. */
-  traffic: Record<string, TrafficDay[]> | null;
-  /** V2-11d: edit = editor+ (save drafts, upload), manage = admin+ (create, publish, rename, delete). */
-  can: { edit: boolean; manage: boolean };
-  /** V2-13b: pre-filled slug for the create form. */
-  suggestedSlug: string;
+  page: PageDraft;
+  /** Null when analytics could not be loaded. */
+  traffic: PageTraffic | null;
 }) {
-  const params = useSearchParams();
-  const view = sections.find((s) => s.id === params.get("tab"))?.id ?? "home";
-  const [saved, setSaved] = useState<Record<string, Site>>(() =>
-    bySlug(pages, (p) => p.site),
-  );
-  const [drafts, setDrafts] = useState<Record<string, Site>>(() =>
-    bySlug(pages, (p) => p.site),
-  );
-  const [revisions, setRevisions] = useState<Record<string, number>>(() =>
-    bySlug(pages, (p) => p.revision),
-  );
-  const [live, setLive] = useState<Record<string, PageDraft["live"]>>(() =>
-    bySlug(pages, (p) => p.live),
-  );
+  const view = parseWorkspacePath(usePathname())?.view ?? "home";
+  const slug = page.site.slug;
+  const [saved, setSaved] = useState<PageView>(page.site);
+  const [draft, setDraft] = useState<PageView>(page.site);
+  const [revision, setRevision] = useState(page.revision);
+  // A draft that didn't parse on load (pages.ts shows a stand-in): unsaved until the stand-in is saved.
+  const [invalid, setInvalid] = useState(page.invalid);
+  const [live, setLive] = useState(page.live);
   const [saving, setSaving] = useState(false);
-  // Viewers look but cannot change the draft.
-  const locked = saving || !can.edit;
-  const meta = bySlug(pages, (p) => p);
-  const sites = pages.map((page) =>
-    summaryOf(drafts[page.site.slug], !!live[page.site.slug]),
-  );
-  const slug = drafts[params.get("slug") ?? ""]
-    ? params.get("slug")!
-    : pages[0]?.site.slug;
-  const draft = slug ? drafts[slug] : undefined;
-  const dirty = !!slug && JSON.stringify(saved[slug]) !== JSON.stringify(draft);
-  const upToDate = !!slug && !dirty && live[slug]?.revision === revisions[slug];
-  // Rename/delete remount the editor, which would drop unsaved edits on any page.
-  const anyDirty = pages.some(
-    ({ site }) =>
-      JSON.stringify(saved[site.slug]) !== JSON.stringify(drafts[site.slug]),
-  );
+  // V2-57: the element open in the list, outlined in the preview.
+  const [selected, setSelected] = useState<string | null>(null);
+  const locked = saving;
+  // An invalid stored draft counts as unsaved, so "Xuất bản" saves the stand-in first and never ships it.
+  const edited = JSON.stringify(saved) !== JSON.stringify(draft);
+  const dirty = invalid || edited;
+  const upToDate = !dirty && live?.revision === revision;
 
   const update: UpdateDraft = (fn) => {
-    if (!slug || locked) return;
-    setDrafts((prev) => {
-      const next = structuredClone(prev[slug]);
+    if (locked) return;
+    setDraft((prev) => {
+      const next = structuredClone(prev);
       fn(next);
-      return { ...prev, [slug]: next };
+      return next;
     });
   };
+  function reorderPreview(id: string, overId: string) {
+    update((current) => {
+      const from = locate(current.elements, id);
+      const to = locate(current.elements, overId);
+      if (from && to && from.parent === to.parent)
+        current.elements = moveTo(current.elements, id, to.parent, to.index);
+    });
+    setSelected(id);
+  }
   /** Saves the current draft; returns its revision, or undefined after showing the error. */
-  async function persist(slug: string, draft: Site) {
-    const result = await saveDraft(meta[slug].id, revisions[slug], draft);
+  async function persist(current: PageView) {
+    // The slug is the page's address, not part of its config.
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { slug: _, ...config } = current;
+    const result = await saveDraft(page.id, revision, config);
     if ("error" in result) {
       toast.error(result.error);
       return undefined;
     }
-    setRevisions((prev) => ({ ...prev, [slug]: result.revision }));
-    setSaved((prev) => ({ ...prev, [slug]: draft }));
+    setRevision(result.revision);
+    setSaved(current);
+    setInvalid(false);
     return result.revision;
   }
-  async function run(task: (slug: string, draft: Site) => Promise<void>) {
-    if (!slug || !draft || saving) return;
+  async function run(task: (current: PageView) => Promise<void>) {
+    if (saving) return;
     setSaving(true);
     try {
-      await task(slug, draft);
+      await task(draft);
     } catch {
       toast.error("Không kết nối được máy chủ. Vui lòng thử lại.");
     } finally {
@@ -127,91 +108,79 @@ export default function Editor({
     }
   }
   const save = () =>
-    run(async (slug, draft) => {
-      if (await persist(slug, draft)) toast.success("Đã lưu bản nháp.");
+    run(async (current) => {
+      if (await persist(current)) toast.success("Đã lưu bản nháp.");
     });
   // PUB-01: unsaved edits are saved first, so visitors see exactly what the preview shows.
   const publish = () =>
-    run(async (slug, draft) => {
-      const revision = dirty ? await persist(slug, draft) : revisions[slug];
-      if (!revision) return;
-      const result = await publishPage(meta[slug].id, revision);
+    run(async (current) => {
+      const published = dirty ? await persist(current) : revision;
+      if (!published) return;
+      const result = await publishPage(page.id, published);
       if ("error" in result) {
         toast.error(result.error);
         return;
       }
-      setLive((prev) => ({ ...prev, [slug]: { revision, site: draft } }));
+      setLive({ revision: published, site: current });
       toast.success("Đã xuất bản /" + slug);
     });
 
+  const designView = view === "slug";
+  const heading = (
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h1 className="workspace-title">{headings[view]}</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          {draft.profile.title} · /{slug}
+        </p>
+      </div>
+      {view === "website" && live && (
+        <Button asChild>
+          <Link href={"/" + slug} target="_blank" rel="noreferrer">
+            Mở trang công khai
+            <ArrowUpRight />
+          </Link>
+        </Button>
+      )}
+    </div>
+  );
+
   return (
     <WorkspaceShell
-      email={email}
-      sites={sites}
-      slug={slug ?? ""}
+      account={account}
+      page={{
+        slug,
+        settings: (
+          <fieldset disabled={locked} className="min-w-0">
+            <PageSettings
+              pageId={page.id}
+              slug={slug}
+              published={!!live}
+              dirty={edited}
+            />
+          </fieldset>
+        ),
+      }}
       view={view}
       saving={saving}
-      chooseSite={(value) => {
-        if (saving) return false;
-        window.history.pushState(null, "", workspaceUrl(view, value));
-        return true;
-      }}
+      dirty={dirty}
     >
-      {!slug || !draft ? (
-        <div className="grid max-w-3xl gap-5">
-          <h1 className="workspace-title">
-            {can.manage ? "Tạo trang đầu tiên" : "Chưa có trang nào"}
-          </h1>
-          {can.manage ? (
-            <Panel title="Chọn mẫu và slug" hint="Trang sẽ có địa chỉ /{slug}.">
-              <CreatePage suggestedSlug={suggestedSlug} />
-            </Panel>
-          ) : (
-            <Panel
-              title="Công ty chưa có trang"
-              hint="Quản trị viên công ty sẽ tạo trang; trang mới hiện ở đây."
-            />
-          )}
-        </div>
-      ) : view === "home" ? (
+      {view === "home" ? (
         <HomeOverview
-          key={slug}
           site={draft}
-          sites={sites}
-          drafts={drafts}
+          live={live?.site ?? null}
           landingUrl={landingUrl}
-          createPage={
-            can.manage ? <CreatePage suggestedSlug={suggestedSlug} /> : null
-          }
-          traffic={
-            traffic
-              ? (traffic[meta[slug].id] ?? fillDays([], TRAFFIC_WINDOW))
-              : null
-          }
+          traffic={traffic}
+          dirty={dirty}
         />
       ) : (
-        <div key={slug} className="grid gap-5">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h1 className="workspace-title">{headings[view]}</h1>
-              <p className="mt-2 text-sm text-muted-foreground">
-                {draft.profile.title} · /{slug}
-              </p>
-            </div>
-            {view === "website" && live[slug] && (
-              <Button asChild>
-                <Link href={"/" + slug} target="_blank" rel="noreferrer">
-                  Mở trang công khai
-                  <ArrowUpRight />
-                </Link>
-              </Button>
-            )}
-          </div>
+        <div className="grid gap-5">
+          {view === "website" && heading}
           {view === "website" ? (
-            live[slug] ? (
+            live ? (
               <SitePreview
                 key={"published-" + slug}
-                site={live[slug].site}
+                site={live.site}
                 landingUrl={landingUrl}
                 published
               />
@@ -224,104 +193,86 @@ export default function Editor({
           ) : (
             <>
               <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(310px,1fr)]">
-                {view === "products" ? (
-                  <ProductManager
-                    site={draft}
-                    update={update}
-                    locked={locked}
-                    landingUrl={landingUrl}
-                  />
-                ) : (
-                  // Viewers: no upload buttons (uploadImage() checks the role too).
-                  <UploadAllowed value={can.edit}>
-                    <fieldset
-                      disabled={locked}
-                      className="grid min-w-0 gap-4"
-                      aria-label="Nội dung trang"
-                    >
-                      {view === "bio" && (
-                        <>
-                          <SocialLinks
-                            site={draft}
-                            update={update}
-                            locked={locked}
-                          />
-                          <Profile draft={draft} update={update} />
-                          <BlockEditor draft={draft} update={update} />
-                        </>
-                      )}
-                      {view === "slug" && (
-                        <>
-                          {can.manage && (
-                            <PageSettings
-                              key={slug}
-                              pageId={meta[slug!].id}
-                              slug={slug!}
-                              published={!!live[slug!]}
-                              dirty={anyDirty}
-                            />
-                          )}
-                          <Design
-                            draft={draft}
-                            update={update}
-                            locked={locked}
-                          />
-                        </>
-                      )}
-                    </fieldset>
-                  </UploadAllowed>
-                )}
-                <div className="min-w-0 xl:sticky xl:top-20">
-                  <SitePreview site={draft} landingUrl={landingUrl} />
+                <div className="grid min-w-0 gap-5">
+                  {heading}
+                  {/* FE-05: uploads go to this page's folder. */}
+                  <UploadPage value={page.id}>
+                    {designView ? (
+                      <fieldset
+                        disabled={locked}
+                        className="grid min-w-0 gap-4"
+                        aria-label="Thiết kế trang"
+                      >
+                        <Design draft={draft} update={update} locked={locked} />
+                      </fieldset>
+                    ) : (
+                      <ContentPage
+                        draft={draft}
+                        update={update}
+                        locked={locked}
+                        landingUrl={landingUrl}
+                        tab={view === "products" ? "shop" : "links"}
+                        onTab={(next) =>
+                          navigateWorkspace(
+                            next === "shop" ? "products" : "bio",
+                            slug,
+                          )
+                        }
+                        selected={selected}
+                        onSelect={setSelected}
+                      />
+                    )}
+                  </UploadPage>
+                </div>
+                <div className="flex min-w-0 flex-col gap-5 xl:self-stretch">
+                  <div className="min-w-0 xl:sticky xl:top-20">
+                    <SitePreview
+                      site={draft}
+                      landingUrl={landingUrl}
+                      onReorder={reorderPreview}
+                      dragDisabled={locked}
+                      selected={
+                        view === "bio" ? (selected ?? undefined) : undefined
+                      }
+                    />
+                  </div>
                 </div>
               </div>
               <footer className="sticky bottom-0 z-[5] flex flex-wrap items-center gap-2 rounded-lg border bg-card/95 px-3 py-2 shadow-soft backdrop-blur-sm">
                 <StatusPill dirty={!upToDate}>
-                  {dirty
-                    ? "Có thay đổi chưa lưu"
-                    : upToDate
-                      ? "Đã xuất bản"
-                      : live[slug]
-                        ? "Đã lưu · có thay đổi chưa xuất bản"
-                        : "Đã lưu · chưa xuất bản"}
+                  {invalid
+                    ? "Bản nháp đã lưu bị lỗi · lưu lại để sửa"
+                    : dirty
+                      ? "Có thay đổi chưa lưu"
+                      : upToDate
+                        ? "Đã xuất bản"
+                        : live
+                          ? "Đã lưu · có thay đổi chưa xuất bản"
+                          : "Đã lưu · chưa xuất bản"}
                 </StatusPill>
                 <div className="ml-auto flex flex-wrap gap-1.5">
-                  {!can.edit && (
-                    <span className="self-center text-sm text-muted-foreground">
-                      Bạn chỉ có quyền xem.
-                    </span>
-                  )}
-                  {dirty && can.edit && (
+                  {dirty && (
                     <Button
                       variant="ghost"
                       title="Bỏ thay đổi"
                       aria-label="Bỏ thay đổi"
                       size="icon"
                       disabled={saving}
-                      onClick={() =>
-                        setDrafts((prev) => ({
-                          ...prev,
-                          [slug]: saved[slug],
-                        }))
-                      }
+                      onClick={() => setDraft(saved)}
                     >
                       <Undo2 />
                     </Button>
                   )}
-                  {can.edit && (
-                    <Button
-                      variant="outline"
-                      disabled={!dirty || saving}
-                      onClick={save}
-                    >
-                      {saving ? "Đang lưu…" : "Lưu nháp"}
-                    </Button>
-                  )}
-                  {can.manage && (
-                    <Button disabled={upToDate || saving} onClick={publish}>
-                      {saving ? "Đang xử lý…" : "Xuất bản"}
-                    </Button>
-                  )}
+                  <Button
+                    variant="outline"
+                    disabled={!dirty || saving}
+                    onClick={save}
+                  >
+                    {saving ? "Đang lưu…" : "Lưu nháp"}
+                  </Button>
+                  <Button disabled={upToDate || saving} onClick={publish}>
+                    {saving ? "Đang xử lý…" : "Xuất bản"}
+                  </Button>
                 </div>
               </footer>
             </>

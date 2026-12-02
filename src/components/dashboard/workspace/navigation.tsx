@@ -18,6 +18,7 @@ import { BrandMark } from "@/components/brand-mark";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -147,7 +148,7 @@ function ShellContents({
             className="flex w-fit items-center gap-2.5 text-[26px] leading-none font-bold tracking-[-.065em]"
           >
             <BrandMark />
-            linkbio
+            Linktree
           </Link>
         </SidebarHeader>
         <SidebarContent className="px-3">
@@ -201,7 +202,11 @@ function ShellContents({
         </SidebarContent>
         <SidebarFooter className="gap-3 border-t p-4">
           <div className="flex min-w-0 items-center gap-2.5">
-            <DashboardAvatar name={account.name} url={account.avatarUrl} size={36} />
+            <DashboardAvatar
+              name={account.name}
+              url={account.avatarUrl}
+              size={36}
+            />
             <div className="min-w-0">
               <div className="text-xs font-medium">Tài khoản của bạn</div>
               <div
@@ -266,51 +271,53 @@ function ShellContents({
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Tìm kiếm</DialogTitle>
+          </DialogHeader>
+          <DialogBody>
             <DialogDescription>
               Tìm một mục trong trình chỉnh sửa trang.
             </DialogDescription>
-          </DialogHeader>
-          <Input
-            autoFocus
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            aria-label="Từ khóa"
-            placeholder="Nhập tên chức năng…"
-          />
-          <div className="max-h-[50vh] overflow-y-auto">
-            {matches.map(({ id, title, icon: Icon }) => (
-              <Button
-                key={id}
-                variant="ghost"
-                asChild
-                className="w-full justify-start"
-              >
-                <Link
-                  href={workspaceUrl(id, slug)}
-                  prefetch={false}
-                  onNavigate={(event) => {
-                    event.preventDefault();
-                    navigateWorkspace(id, slug);
-                  }}
-                  onClick={() => setOpen(false)}
+            <Input
+              autoFocus
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              aria-label="Từ khóa"
+              placeholder="Nhập tên chức năng…"
+            />
+            <div>
+              {matches.map(({ id, title, icon: Icon }) => (
+                <Button
+                  key={id}
+                  variant="ghost"
+                  asChild
+                  className="w-full justify-start"
                 >
-                  <Icon />
-                  {title}
+                  <Link
+                    href={workspaceUrl(id, slug)}
+                    prefetch={false}
+                    onNavigate={(event) => {
+                      event.preventDefault();
+                      navigateWorkspace(id, slug);
+                    }}
+                    onClick={() => setOpen(false)}
+                  >
+                    <Icon />
+                    {title}
+                    <ArrowUpRight className="ml-auto" />
+                  </Link>
+                </Button>
+              ))}
+              <Button variant="ghost" asChild className="w-full justify-start">
+                <Link href="/" prefetch={false} onClick={() => setOpen(false)}>
+                  <LayoutList />
+                  Chọn trang khác
                   <ArrowUpRight className="ml-auto" />
                 </Link>
               </Button>
-            ))}
-            <Button variant="ghost" asChild className="w-full justify-start">
-              <Link href="/" prefetch={false} onClick={() => setOpen(false)}>
-                <LayoutList />
-                Chọn trang khác
-                <ArrowUpRight className="ml-auto" />
-              </Link>
-            </Button>
-            {!matches.length && !!page && (
-              <p className="p-3 text-sm">Không tìm thấy kết quả.</p>
-            )}
-          </div>
+              {!matches.length && !!page && (
+                <p className="p-3 text-sm">Không tìm thấy kết quả.</p>
+              )}
+            </div>
+          </DialogBody>
         </DialogContent>
       </Dialog>
     </>

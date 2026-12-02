@@ -8,6 +8,7 @@ import { listWorkspaceSlugs } from "@/app/(dashboard)/actions";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -200,10 +201,12 @@ export function WorkspacePageSwitcher({
           <DialogContent aria-describedby={warning}>
             <DialogHeader>
               <DialogTitle>Bỏ thay đổi chưa lưu?</DialogTitle>
+            </DialogHeader>
+            <DialogBody>
               <DialogDescription id={warning}>
                 Thay đổi chưa lưu sẽ mất khi chuyển sang {target.label}.
               </DialogDescription>
-            </DialogHeader>
+            </DialogBody>
             <DialogFooter>
               <Button
                 variant="outline"

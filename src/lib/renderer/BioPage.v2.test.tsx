@@ -459,6 +459,52 @@ describe("BioPage v2 elements", () => {
     expect(view).toContain('data-block-id="p1"');
   });
 
+  it("renders catalog carousel covers and falls back to an image on a visible product", () => {
+    const catalog = {
+      products: [
+        {
+          id: "hidden",
+          title: "Hidden",
+          url: "https://shop.example/hidden",
+          image: "/img/lamp.svg",
+          visible: false,
+        },
+        {
+          id: "visible",
+          title: "Visible",
+          url: "https://shop.example/visible",
+          image: "/img/bag.svg",
+        },
+      ],
+      collections: [],
+      categories: [
+        {
+          id: "c1",
+          slug: "nha-bep",
+          name: "Nhà bếp",
+          cover: "/img/mug.svg",
+          items: ["visible"],
+        },
+        {
+          id: "c2",
+          slug: "tui-xach",
+          name: "Túi xách",
+          items: ["hidden", "visible"],
+        },
+      ],
+    };
+    const out = html(
+      v2([...PROFILE, el("el-catalog", "catalog", { layout: "carousel" })], {
+        catalog,
+      }),
+    );
+    expect(out).toContain('aria-label="Danh mục tiếp theo"');
+    expect(out).toContain('href="/son-shop/nha-bep"');
+    expect(out).toContain('src="/img/mug.svg"');
+    expect(out).toContain('src="/img/bag.svg"');
+    expect(out).not.toContain("/img/lamp.svg");
+  });
+
   it("draws featured elements as the bento accent row, only in the bento look", () => {
     const featured = [
       ...PROFILE,

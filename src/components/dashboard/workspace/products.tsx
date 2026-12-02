@@ -32,9 +32,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
-  DialogDescription,
   DialogFooter,
+  DialogForm,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -343,7 +344,7 @@ export function ProductManager({
           if (!v) close();
         }}
       >
-        <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
+        <DialogContent className="sm:max-w-lg">
           {modal && (
             <>
               <DialogHeader>
@@ -356,50 +357,47 @@ export function ProductManager({
                         ? "Sửa sản phẩm"
                         : "Xóa sản phẩm?"}
                 </DialogTitle>
-                <DialogDescription>
-                  {modal.mode === "delete"
-                    ? "Sản phẩm sẽ được gỡ khỏi các bộ sưu tập và danh mục trong bản nháp."
-                    : modal.mode === "detail"
-                      ? "Chi tiết sản phẩm affiliate"
-                      : "Thông tin hiển thị trên trang bio của bạn."}
-                </DialogDescription>
               </DialogHeader>
               {modal.mode === "detail" ? (
                 <>
-                  <div className="flex items-center gap-3">
-                    <ProductThumb
-                      product={modal.product}
-                      landingUrl={landingUrl}
-                    />
-                    <div>
-                      <p className="text-xs text-muted-foreground">
-                        {modal.product.visible === false ? "Đã ẩn" : "Hiển thị"}
-                      </p>
+                  <DialogBody>
+                    <div className="flex items-center gap-3">
+                      <ProductThumb
+                        product={modal.product}
+                        landingUrl={landingUrl}
+                      />
+                      <div>
+                        <p className="text-xs text-muted-foreground">
+                          {modal.product.visible === false
+                            ? "Đã ẩn"
+                            : "Hiển thị"}
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                  <dl className="grid gap-2 text-sm">
-                    {[
-                      ["Liên kết sản phẩm", modal.product.url],
-                      ["Liên kết affiliate", modal.product.affiliateUrl],
-                    ].map(
-                      ([label, url]) =>
-                        url && (
-                          <div key={label}>
-                            <dt className="text-muted-foreground">{label}</dt>
-                            <dd>
-                              <a
-                                className="break-all underline"
-                                href={url}
-                                target="_blank"
-                                rel="noreferrer"
-                              >
-                                {url}
-                              </a>
-                            </dd>
-                          </div>
-                        ),
-                    )}
-                  </dl>
+                    <dl className="grid gap-2 text-sm">
+                      {[
+                        ["Liên kết sản phẩm", modal.product.url],
+                        ["Liên kết affiliate", modal.product.affiliateUrl],
+                      ].map(
+                        ([label, url]) =>
+                          url && (
+                            <div key={label}>
+                              <dt className="text-muted-foreground">{label}</dt>
+                              <dd>
+                                <a
+                                  className="break-all underline"
+                                  href={url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                >
+                                  {url}
+                                </a>
+                              </dd>
+                            </div>
+                          ),
+                      )}
+                    </dl>
+                  </DialogBody>
                   {!locked && (
                     <DialogFooter>
                       <Button
@@ -420,7 +418,9 @@ export function ProductManager({
                 </>
               ) : modal.mode === "delete" ? (
                 <>
-                  <p>{modal.product.title}</p>
+                  <DialogBody>
+                    <p>{modal.product.title}</p>
+                  </DialogBody>
                   <DialogFooter>
                     <Button variant="outline" onClick={close}>
                       Hủy
@@ -431,74 +431,76 @@ export function ProductManager({
                   </DialogFooter>
                 </>
               ) : (
-                <form onSubmit={submit} className="grid gap-4">
-                  {(
-                    [
-                      { key: "title", label: "Tên sản phẩm" },
-                      { key: "url", label: "Liên kết sản phẩm" },
-                      { key: "affiliateUrl", label: "Liên kết affiliate" },
-                    ] as const
-                  ).map(({ key, label }) => (
-                    <div key={key} className="grid gap-1.5">
-                      <Label htmlFor={"product-" + key}>{label}</Label>
-                      <Input
-                        id={"product-" + key}
-                        name={key}
-                        type={
-                          key === "url" || key === "affiliateUrl"
-                            ? "url"
-                            : "text"
-                        }
-                        defaultValue={modal.product[key]}
-                        required={key === "url" || key === "title"}
-                      />
-                    </div>
-                  ))}
-                  <ProductImage defaultValue={modal.product.image ?? ""} />
-                  <div className="flex flex-wrap gap-3">
-                    <Select
-                      name="visible"
-                      defaultValue={
-                        modal.product.visible === false ? "no" : "yes"
-                      }
-                    >
-                      <SelectTrigger aria-label="Hiển thị sản phẩm">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="yes">Hiển thị</SelectItem>
-                        <SelectItem value="no">Ẩn sản phẩm</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    {modal.mode === "add" && !!catalog.collections.length && (
+                <DialogForm onSubmit={submit}>
+                  <DialogBody>
+                    {(
+                      [
+                        { key: "title", label: "Tên sản phẩm" },
+                        { key: "url", label: "Liên kết sản phẩm" },
+                        { key: "affiliateUrl", label: "Liên kết affiliate" },
+                      ] as const
+                    ).map(({ key, label }) => (
+                      <div key={key} className="grid gap-1.5">
+                        <Label htmlFor={"product-" + key}>{label}</Label>
+                        <Input
+                          id={"product-" + key}
+                          name={key}
+                          type={
+                            key === "url" || key === "affiliateUrl"
+                              ? "url"
+                              : "text"
+                          }
+                          defaultValue={modal.product[key]}
+                          required={key === "url" || key === "title"}
+                        />
+                      </div>
+                    ))}
+                    <ProductImage defaultValue={modal.product.image ?? ""} />
+                    <div className="flex flex-wrap gap-3">
                       <Select
-                        name="collection"
+                        name="visible"
                         defaultValue={
-                          collection?.id ?? catalog.collections[0].id
+                          modal.product.visible === false ? "no" : "yes"
                         }
                       >
-                        <SelectTrigger aria-label="Bộ sưu tập">
+                        <SelectTrigger aria-label="Hiển thị sản phẩm">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          {catalog.collections.map((c) => (
-                            <SelectItem value={c.id} key={c.id}>
-                              {c.name}
-                            </SelectItem>
-                          ))}
+                          <SelectItem value="yes">Hiển thị</SelectItem>
+                          <SelectItem value="no">Ẩn sản phẩm</SelectItem>
                         </SelectContent>
                       </Select>
+                      {modal.mode === "add" && !!catalog.collections.length && (
+                        <Select
+                          name="collection"
+                          defaultValue={
+                            collection?.id ?? catalog.collections[0].id
+                          }
+                        >
+                          <SelectTrigger aria-label="Bộ sưu tập">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {catalog.collections.map((c) => (
+                              <SelectItem value={c.id} key={c.id}>
+                                {c.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      )}
+                    </div>
+                    <CategoryChecks
+                      categories={catalog.categories}
+                      productId={modal.product.id}
+                    />
+                    {error && (
+                      <p role="alert" className="text-sm text-destructive">
+                        {error}
+                      </p>
                     )}
-                  </div>
-                  <CategoryChecks
-                    categories={catalog.categories}
-                    productId={modal.product.id}
-                  />
-                  {error && (
-                    <p role="alert" className="text-sm text-destructive">
-                      {error}
-                    </p>
-                  )}
+                  </DialogBody>
                   <DialogFooter>
                     <Button variant="outline" type="button" onClick={close}>
                       Hủy
@@ -509,7 +511,7 @@ export function ProductManager({
                         : "Cập nhật bản nháp"}
                     </Button>
                   </DialogFooter>
-                </form>
+                </DialogForm>
               )}
             </>
           )}

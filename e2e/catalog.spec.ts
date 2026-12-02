@@ -23,7 +23,7 @@ async function addCategory(
   page: Page,
   name: string,
   path: string,
-  parent?: string,
+  { parent, cover }: { parent?: string; cover?: string } = {},
 ) {
   if (parent)
     await page
@@ -39,6 +39,9 @@ async function addCategory(
     exact: true,
   });
   await dialog.getByLabel("Tên danh mục").fill(name);
+  if (cover) {
+    await dialog.getByLabel("Ảnh bìa danh mục", { exact: true }).fill(cover);
+  }
   await expect(dialog.getByLabel("Slug danh mục")).toHaveValue(
     path.split("/").pop()!,
   );
@@ -96,7 +99,9 @@ test("catalog categories persist in the editor and serve public routes", async (
     ).toHaveAttribute("aria-selected", "true");
 
     await addCategory(page, "Laptop", `${root}/laptop`);
-    await addCategory(page, "MacBook", `${root}/laptop/macbook`, "Laptop");
+    await addCategory(page, "MacBook", `${root}/laptop/macbook`, {
+      parent: "Laptop",
+    });
 
     await page.getByLabel("Đường dẫn sản phẩm").fill(PRODUCT_URL);
     await page
@@ -110,6 +115,24 @@ test("catalog categories persist in the editor and serve public routes", async (
       add.getByLabel("Liên kết sản phẩm", { exact: true }),
     ).toHaveValue(PRODUCT_URL);
     await add.getByLabel("Tên sản phẩm", { exact: true }).fill(PRODUCT);
+
+    const viewport = page.viewportSize();
+    if (!viewport) throw new Error("Expected a browser viewport");
+    await page.setViewportSize({ width: 375, height: 420 });
+    const body = add.locator('[data-slot="dialog-body"]');
+    const footer = add.locator('[data-slot="dialog-footer"]');
+    await expect(body).toHaveCSS("overflow-y", "auto");
+    await expect
+      .poll(() =>
+        body.evaluate((node) => node.scrollHeight > node.clientHeight),
+      )
+      .toBe(true);
+    await expect(
+      add.getByRole("heading", { name: "Thêm sản phẩm" }),
+    ).toBeInViewport({ ratio: 1 });
+    await expect(footer).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize(viewport);
+
     await add
       .getByRole("group", { name: "Danh mục" })
       .getByRole("checkbox", { name: "Laptop / MacBook", exact: true })
@@ -252,4 +275,59 @@ test("catalog categories persist in the editor and serve public routes", async (
   });
 
   await ctx.close();
+});
+
+test("catalog carousel publishes custom covers and scrolls between category links", async ({
+  page,
+  browser,
+}) => {
+  const owner = await createUser("carousel");
+  const slug = `carousel-${uid()}`;
+  await signUpAndCreatePage(page, owner, slug);
+  await page.getByRole("tab", { name: "Cửa hàng", exact: true }).click();
+  const cover = new URL("/img/mug.svg", page.url()).href;
+  await addCategory(page, "Nhà bếp", `/${slug}/nha-bep`, { cover });
+  await addCategory(page, "Đồ điện", `/${slug}/do-dien`);
+  await addCategory(page, "Phòng khách", `/${slug}/phong-khach`);
+  await addCategory(page, "Túi xách", `/${slug}/tui-xach`);
+
+  await page.getByRole("tab", { name: "Liên kết", exact: true }).click();
+  await page.getByRole("button", { name: "Thêm", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Thêm phần tử" })
+    .getByRole("button", { name: "Danh mục", exact: true })
+    .click();
+  const catalog = page.locator("li[data-element-id]").filter({
+    has: page.getByRole("button", { name: "Xóa Danh mục", exact: true }),
+  });
+  await catalog.getByRole("button", { name: "Thêm tùy chọn" }).click();
+  await catalog.getByLabel("Kiểu hiển thị danh mục").click();
+  await page.getByRole("option", { name: "Carousel ảnh bìa" }).click();
+  await save(page);
+  await publish(page);
+
+  const { visitor, close } = await visit(browser, `/${slug}`);
+  await visitor.setViewportSize({ width: 375, height: 700 });
+  await visitor.emulateMedia({ reducedMotion: "reduce" });
+  const categories = visitor.getByRole("navigation", {
+    name: "Danh mục",
+    exact: true,
+  });
+  const category = categories.getByRole("link", {
+    name: "Nhà bếp",
+    exact: true,
+  });
+  await expect(category.locator("img")).toHaveAttribute("src", cover);
+  const rail = categories.getByRole("list");
+  await categories.getByRole("button", { name: "Danh mục tiếp theo" }).click();
+  await expect
+    .poll(() => rail.evaluate((element) => element.scrollLeft))
+    .toBeGreaterThan(0);
+  await categories.getByRole("button", { name: "Danh mục trước" }).click();
+  await expect
+    .poll(() => rail.evaluate((element) => element.scrollLeft))
+    .toBeLessThanOrEqual(1);
+  await category.click();
+  await expectView(visitor, `/${slug}/nha-bep`, "Nhà bếp");
+  await close();
 });

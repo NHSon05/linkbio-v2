@@ -8,10 +8,12 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
+  DialogForm,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -19,7 +21,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { LinktreePreset } from "@/lib/pages";
 import { randomSuffix, suggestSlug } from "@/lib/slug";
-import { cn } from "@/lib/utils";
 import { SlugHint, slugBlocked, useSlugCheck } from "./slug-check";
 import { TemplatePicker } from "./template-picker";
 
@@ -63,7 +64,6 @@ export function CreatePageDialog({
       : live;
   const error = hasServerAnswer && !state.suggestion ? state.error : undefined;
   const canContinue = !!normalizedSlug && !slugBlocked(check);
-
   return (
     <Dialog
       open={open}
@@ -76,82 +76,76 @@ export function CreatePageDialog({
     >
       <DialogContent
         showCloseButton={!pending}
-        className={cn(
-          "max-h-[calc(100dvh-2rem)] overflow-y-auto",
-          step === "preset" && "sm:max-w-2xl",
-        )}
+        className={step === "preset" ? "sm:max-w-2xl" : undefined}
       >
         <DialogHeader>
           <DialogTitle>
             {step === "slug" ? "Tạo Linktree" : "Chọn mẫu"}
           </DialogTitle>
-          <DialogDescription>
-            {step === "slug"
-              ? "Đặt tên và slug cho " + socialPageName + "."
-              : "Chọn mẫu khởi đầu cho /" +
-                normalizedSlug +
-                ". Bạn có thể chỉnh giao diện sau khi tạo."}
-          </DialogDescription>
         </DialogHeader>
 
         {step === "slug" ? (
-          <form
+          <DialogForm
             key="slug"
-            className="grid gap-4"
             onSubmit={(event) => {
               event.preventDefault();
               if (canContinue) setStep("preset");
             }}
           >
-            <div className="grid gap-1.5">
-              <Label htmlFor="new-page-name">Tên trang</Label>
-              <Input
-                autoFocus
-                id="new-page-name"
-                aria-describedby="new-page-name-hint"
-                placeholder={socialPageName}
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                maxLength={80}
-              />
-              <p
-                id="new-page-name-hint"
-                className="text-sm text-muted-foreground"
-              >
-                Tên này dùng để gợi ý slug. Bạn có thể đặt tiêu đề hiển thị
-                trong trình chỉnh sửa.
-              </p>
-            </div>
+            <DialogBody>
+              <DialogDescription>
+                Đặt tên và slug cho {socialPageName}.
+              </DialogDescription>
+              <div className="grid gap-1.5">
+                <Label htmlFor="new-page-name">Tên trang</Label>
+                <Input
+                  autoFocus
+                  id="new-page-name"
+                  aria-describedby="new-page-name-hint"
+                  placeholder={socialPageName}
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  maxLength={80}
+                />
+                <p
+                  id="new-page-name-hint"
+                  className="text-sm text-muted-foreground"
+                >
+                  Tên này dùng để gợi ý slug. Bạn có thể đặt tiêu đề hiển thị
+                  trong trình chỉnh sửa.
+                </p>
+              </div>
 
-            <div className="grid gap-1.5">
-              <Label htmlFor="new-page-slug">Slug</Label>
-              <Input
-                id="new-page-slug"
-                name="slug"
-                placeholder={suggestedSlug}
-                autoCapitalize="none"
-                spellCheck={false}
-                value={slug}
-                onChange={(event) => setTypedSlug(event.target.value)}
-                aria-invalid={slugBlocked(check) || undefined}
-                aria-describedby={
-                  "new-page-slug-status" + (error ? " new-page-error" : "")
-                }
-                maxLength={30}
-                required
-              />
-              <SlugHint
-                id="new-page-slug-status"
-                check={check}
-                apply={setTypedSlug}
-              />
-            </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="new-page-slug">Slug</Label>
+                <Input
+                  id="new-page-slug"
+                  name="slug"
+                  placeholder={suggestedSlug}
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  value={slug}
+                  onChange={(event) => setTypedSlug(event.target.value)}
+                  aria-invalid={slugBlocked(check) || undefined}
+                  aria-describedby={
+                    "new-page-slug-status" + (error ? " new-page-error" : "")
+                  }
+                  maxLength={30}
+                  required
+                />
+                <SlugHint
+                  id="new-page-slug-status"
+                  check={check}
+                  apply={setTypedSlug}
+                />
+              </div>
 
-            {error && (
-              <Alert id="new-page-error" variant="destructive">
-                <AlertDescription>{error}</AlertDescription>
-              </Alert>
-            )}
+              {error && (
+                <Alert id="new-page-error" variant="destructive">
+                  <AlertDescription>{error}</AlertDescription>
+                </Alert>
+              )}
+            </DialogBody>
 
             <DialogFooter>
               <DialogClose asChild>
@@ -163,18 +157,24 @@ export function CreatePageDialog({
                 Tiếp tục
               </Button>
             </DialogFooter>
-          </form>
+          </DialogForm>
         ) : (
-          <form key="preset" action={action} className="grid gap-4">
-            <input type="hidden" name="socialPageId" value={socialPageId} />
-            <input type="hidden" name="slug" value={normalizedSlug} />
-            <input type="hidden" name="template" value={template} />
-            <TemplatePicker
-              options={presets}
-              value={template}
-              onChange={setTemplate}
-              disabled={pending}
-            />
+          <DialogForm key="preset" action={action}>
+            <DialogBody>
+              <DialogDescription>
+                Chọn mẫu khởi đầu cho /{normalizedSlug}. Bạn có thể chỉnh giao
+                diện sau khi tạo.
+              </DialogDescription>
+              <input type="hidden" name="socialPageId" value={socialPageId} />
+              <input type="hidden" name="slug" value={normalizedSlug} />
+              <input type="hidden" name="template" value={template} />
+              <TemplatePicker
+                options={presets}
+                value={template}
+                onChange={setTemplate}
+                disabled={pending}
+              />
+            </DialogBody>
             <DialogFooter>
               <Button
                 type="button"
@@ -190,7 +190,7 @@ export function CreatePageDialog({
                 {pending ? "Đang tạo…" : "Tạo trang"}
               </Button>
             </DialogFooter>
-          </form>
+          </DialogForm>
         )}
       </DialogContent>
     </Dialog>

@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+vi.mock("./image-field", () => ({ ImageField: () => null }));
 import { PageConfigSchema, siteFromConfig } from "@/lib/schemas/site";
 import {
   addCategory,
@@ -66,6 +67,20 @@ describe("category draft edits (V2-30c)", () => {
     expect(site.catalog!.categories[0].children[0].items).toEqual(["p2"]);
     expect(site.catalog!.collections[0].items).toEqual(["p2"]);
     expect(valid(site)).toBe(true);
+  });
+
+  it("persists a category's cover and rejects unsafe cover URLs", () => {
+    const site = draft();
+    const cover = "https://cdn.example/cover.webp";
+    addCategory(site, { name: "Laptop", slug: "laptop", cover });
+    const category = PageConfigSchema.parse(site).catalog!.categories[0];
+    expect(category.cover).toBe(cover);
+    editCategory(site, category.id, {
+      name: category.name,
+      slug: category.slug,
+      cover: "javascript:alert(1)",
+    });
+    expect(valid(site)).toBe(false);
   });
 
   it("removes a category with its subcategories, or one subcategory", () => {

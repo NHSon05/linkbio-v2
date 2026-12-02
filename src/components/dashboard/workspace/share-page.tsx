@@ -2,13 +2,13 @@
 
 import { useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { ArrowUpRight, Copy, QrCode, Share2, X } from "lucide-react";
+import { ArrowUpRight, Copy, QrCode, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import { BrandMark } from "@/components/brand-mark";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
-  DialogClose,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -78,33 +78,25 @@ export function SharePage({
         </Button>
       </DialogTrigger>
       <DialogContent
-        className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden p-0 sm:max-w-[640px]"
+        className="sm:max-w-[640px]"
         aria-describedby={published ? undefined : "share-page-status"}
-        showCloseButton={false}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           titleRef.current?.focus({ preventScroll: true });
         }}
       >
-        <DialogHeader className="flex-row items-start justify-between gap-3 border-b px-4 py-3 sm:px-5">
-          <div className="grid gap-2 self-center">
-            <DialogTitle ref={titleRef} tabIndex={-1} className="text-lg outline-none">
-              Chia sẻ Linktree
-            </DialogTitle>
-            {!published && (
-              <DialogDescription id="share-page-status">
-                Xuất bản trang để người khác có thể mở liên kết.
-              </DialogDescription>
-            )}
-          </div>
-          <DialogClose asChild>
-            <Button variant="ghost" size="icon" aria-label="Đóng">
-              <X />
-            </Button>
-          </DialogClose>
+        <DialogHeader>
+          <DialogTitle ref={titleRef} tabIndex={-1} className="outline-none">
+            Chia sẻ Linktree
+          </DialogTitle>
         </DialogHeader>
-        <div className="min-h-0 overflow-y-auto overscroll-contain">
-          <div className="grid min-w-0 gap-4 p-4 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-5 sm:p-5">
+        <DialogBody className="text-sm">
+          {!published && (
+            <DialogDescription id="share-page-status">
+              Xuất bản trang để người khác có thể mở liên kết.
+            </DialogDescription>
+          )}
+          <div className="grid min-w-0 gap-4 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-5">
             <div className="grid min-w-0 gap-3 self-center sm:col-start-2 sm:row-start-1">
               <div className="grid gap-2">
                 <label htmlFor="share-page-url" className="font-medium">
@@ -131,7 +123,11 @@ export function SharePage({
                     </a>
                   </Button>
                   {supportsShare && (
-                    <Button className="col-span-2" variant="ghost" onClick={share}>
+                    <Button
+                      className="col-span-2"
+                      variant="ghost"
+                      onClick={share}
+                    >
                       <Share2 /> Chia sẻ…
                     </Button>
                   )}
@@ -164,7 +160,7 @@ export function SharePage({
               )}
             </div>
           </div>
-        </div>
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );

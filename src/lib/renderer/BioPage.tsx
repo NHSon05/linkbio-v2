@@ -20,6 +20,7 @@ import {
   type Theme,
 } from "@/lib/schemas/site";
 import {
+  flatElements,
   resolveStyle,
   type Element,
   type Font,
@@ -35,6 +36,7 @@ import {
 } from "@/templates/catalog";
 import { cn } from "@/lib/utils";
 import { safeMailto, safeUrl, videoEmbed } from "./blocks";
+import { CatalogCarousel, type CategoryLink } from "./catalog-carousel";
 import { SocialIcon } from "./social-icons";
 
 // Literal class names so Tailwind generates them.
@@ -163,6 +165,12 @@ const V1_TYPES: Partial<Record<Drawn["type"], string>> = {
 /** The element as the Block the existing components draw (same fields, v1 type name). */
 function toBlock(el: Drawn): Block | null {
   const type = V1_TYPES[el.type];
+  if (el.type === "button" && !el.props.text?.trim()) {
+    const href = safeUrl(el.props.url);
+    const text =
+      href && !href.startsWith("/") ? new URL(href).hostname : undefined;
+    return { ...el.props, id: el.id, type: "link", text };
+  }
   return type ? ({ ...el.props, id: el.id, type } as Block) : null;
 }
 
@@ -231,11 +239,6 @@ export function BioPage({
   const shown = page.elements.filter(
     (el): el is Drawn => el.type !== "legacy" && el.visible,
   );
-  const categories = catalogFor(site).categories.map((c) => ({
-    id: c.id,
-    href: path(site.slug, c.slug),
-    name: c.name,
-  }));
 
   /** Draws a run of elements: profile/socials/catalog alone, the rest in groups of consecutive equal `layout`. */
   const flow = (list: Drawn[]) => {
@@ -268,7 +271,7 @@ export function BioPage({
           <CatalogBlock
             key={el.id}
             el={el}
-            categories={categories}
+            site={site}
             wrap={wrapPreviewBlock}
           />,
         );
@@ -281,7 +284,6 @@ export function BioPage({
             theme={theme}
             btn={btn}
             columns={page.desktop.columns}
-            categories={categories}
             wrapPreviewBlock={wrapPreviewBlock}
           />
         );
@@ -363,10 +365,20 @@ export function BioPage({
       )}
       {view ? (
         <div className={column}>
-          <CategoryView site={site} view={view} look={look} />
+          <CategoryView
+            site={site}
+            view={view}
+            look={look}
+            carousel={flatElements(shown).some(
+              (el) =>
+                el.visible &&
+                el.type === "catalog" &&
+                el.props.layout === "carousel",
+            )}
+          />
         </div>
       ) : left.length ? (
-        <div className="mx-auto grid max-w-md gap-5 px-5 pt-8 pb-12 @5xl:max-w-6xl @5xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @5xl:items-start @5xl:gap-10 @5xl:px-10">
+        <div className="mx-auto grid max-w-2xl gap-5 px-2 pt-8 pb-12 @5xl:max-w-6xl @5xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @5xl:items-start @5xl:gap-10 @5xl:px-10">
           <div className="grid gap-5 @5xl:sticky @5xl:top-8">{flow(left)}</div>
           <div className="grid gap-5">{flow(shown.slice(left.length))}</div>
         </div>
@@ -480,7 +492,6 @@ function CollectionView({
   theme,
   btn,
   columns,
-  categories,
   wrapPreviewBlock,
 }: {
   el: Collection;
@@ -488,7 +499,6 @@ function CollectionView({
   theme: ResolvedStyle;
   btn: Btn;
   columns: number;
-  categories: { id: string; href: string; name: string }[];
   wrapPreviewBlock?: WrapPreviewBlock;
 }) {
   const kids = el.children.filter((c) => c.visible);
@@ -498,12 +508,13 @@ function CollectionView({
     // The catalog element draws on its own, as at the top level.
     const out: ReactNode[] = [];
     for (let i = 0; i < list.length;) {
-      if (list[i].type === "catalog") {
+      const member = list[i];
+      if (member.type === "catalog") {
         out.push(
           <CatalogBlock
-            key={list[i].id}
-            el={list[i]}
-            categories={categories}
+            key={member.id}
+            el={member}
+            site={site}
             wrap={wrapPreviewBlock}
           />,
         );
@@ -759,18 +770,42 @@ function PageNav({ blocks }: { blocks: Block[] }) {
 const path = (...segments: string[]) =>
   "/" + segments.map(encodeURIComponent).join("/");
 
-/** Compact list of links to category pages (client navigation through next/link). */
+function categoryLink(
+  site: Site,
+  match: CategoryMatch,
+  carousel: boolean,
+): CategoryLink {
+  const { category, subcategory } = match;
+  const item = subcategory ?? category;
+  const href = subcategory
+    ? path(site.slug, category.slug, subcategory.slug)
+    : path(site.slug, category.slug);
+  const cover = carousel
+    ? (safeUrl(item.cover) ??
+      safeUrl(
+        categoryProducts(site, match).find((product) => safeUrl(product.image))
+          ?.image,
+      ))
+    : undefined;
+  return { id: item.id, name: item.name, href, cover };
+}
+
 function CatalogBlock({
   el,
-  categories,
+  site,
   wrap,
 }: {
-  el: Drawn;
-  categories: { id: string; href: string; name: string }[];
+  el: Extract<Drawn, { type: "catalog" }>;
+  site: Site;
   wrap?: WrapPreviewBlock;
 }) {
-  if (!categories.length) return null;
-  const content = <ChipNav label="Danh mục" items={categories} />;
+  const carousel = el.props.layout === "carousel";
+  const items = catalogFor(site).categories.map((category) =>
+    categoryLink(site, { category }, carousel),
+  );
+  if (!items.length) return null;
+  const Nav = carousel ? CatalogCarousel : ChipNav;
+  const content = <Nav label="Danh mục" items={items} />;
   return wrap ? wrap(el, content) : content;
 }
 
@@ -807,15 +842,18 @@ function CategoryView({
   site,
   view,
   look,
+  carousel,
 }: {
   site: Site;
   view: CategoryMatch;
   look: Template["look"];
+  carousel: boolean;
 }) {
   const { category, subcategory } = view;
   const { profile } = site;
   const avatar = safeUrl(profile.avatar);
   const root = path(site.slug);
+  const Nav = carousel ? CatalogCarousel : ChipNav;
   const crumbs = [
     { href: root, name: profile.title },
     { href: path(site.slug, category.slug), name: category.name },
@@ -877,14 +915,12 @@ function CategoryView({
       <h1 className="text-xl font-semibold tracking-tight @5xl:text-3xl">
         {(subcategory ?? category).name}
       </h1>
-      {!subcategory && (
-        <ChipNav
+      {!subcategory && !!category.children.length && (
+        <Nav
           label="Danh mục con"
-          items={category.children.map((c) => ({
-            id: c.id,
-            href: path(site.slug, category.slug, c.slug),
-            name: c.name,
-          }))}
+          items={category.children.map((child) =>
+            categoryLink(site, { category, subcategory: child }, carousel),
+          )}
         />
       )}
       <ProductGrid products={categoryProducts(site, view)} look={look} />
@@ -943,7 +979,7 @@ function ProfileHeader({
               alt=""
               src={heroImage}
               className={cn(
-                "aspect-4/5 max-h-[560px] w-full object-cover mask-b-from-50% @5xl:max-h-[60vh] @5xl:rounded-(--bio-radius)",
+                "aspect-4/5 max-h-140 w-full object-cover mask-b-from-50% @5xl:max-h-[60vh] @5xl:rounded-(--bio-radius)",
                 !top && "rounded-(--bio-radius)",
               )}
             />
@@ -951,7 +987,7 @@ function ProfileHeader({
             <div
               aria-hidden
               className={cn(
-                "aspect-4/5 max-h-[560px] w-full bg-linear-to-br from-(--bio-accent) to-(--bio-muted) mask-b-from-50% @5xl:max-h-[60vh] @5xl:rounded-(--bio-radius)",
+                "aspect-4/5 max-h-140 w-full bg-linear-to-br from-(--bio-accent) to-(--bio-muted) mask-b-from-50% @5xl:max-h-[60vh] @5xl:rounded-(--bio-radius)",
                 !top && "rounded-(--bio-radius)",
               )}
             />
@@ -987,7 +1023,7 @@ function ProfileHeader({
             cards
               ? // Phones: full-bleed over the column's gutter and top padding, fading into the page.
                 // Desktop: rounded and capped so the sticky column never outgrows the screen.
-                "-mx-5 -mt-8 h-[420px] w-[calc(100%+var(--spacing)*10)] max-w-none object-cover mask-b-from-60% @5xl:mx-0 @5xl:mt-0 @5xl:max-h-[45vh] @5xl:w-full @5xl:rounded-(--bio-radius)"
+                "-mx-5 -mt-8 h-105 w-[calc(100%+var(--spacing)*10)] max-w-none object-cover mask-b-from-60% @5xl:mx-0 @5xl:mt-0 @5xl:max-h-[45vh] @5xl:w-full @5xl:rounded-(--bio-radius)"
               : "mb-2 h-32 w-full rounded-(--bio-radius) object-cover"
           }
         />
@@ -1254,6 +1290,7 @@ function BlockView({
           trackId={block.id}
           className={viewAllClass(cards)}
         >
+          <span className="sr-only">Xem tất cả</span>
           {viewAllLabel(cards)}
         </MaybeLink>
       );
@@ -1595,15 +1632,12 @@ const viewAllClass = (cards: boolean) =>
 /** "Xem tất cả"; the cards look adds the round arrow button. */
 const viewAllLabel = (cards: boolean) =>
   cards ? (
-    <>
-      Xem tất cả
-      <span
-        aria-hidden
-        className="grid size-11 place-items-center rounded-full bg-(--bio-frame)"
-      >
-        <ArrowUpRight className="size-5" />
-      </span>
-    </>
+    <span
+      aria-hidden
+      className="grid size-11 place-items-center rounded-full bg-(--bio-frame)"
+    >
+      <ArrowUpRight className="size-5" />
+    </span>
   ) : (
     "Xem tất cả"
   );
@@ -1703,7 +1737,7 @@ function ProductGrid({
                     <ArrowUpRight className="size-4" />
                   </span>
                 </span>
-                <span className="line-clamp-2 text-lg font-bold">
+                <span className="line-clamp-2 text-sm font-bold">
                   {product.title}
                 </span>
                 {price && <span className="text-2xl">{price}</span>}

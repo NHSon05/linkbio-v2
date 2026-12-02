@@ -86,12 +86,17 @@ const SPECS: { [T in ElementType]: Omit<ElementSpec<T>, "schema"> } = {
     label: "Nút liên kết",
     summary: "Nút bấm dẫn tới một trang web.",
     fields: [
-      { key: "text", label: "Chữ trên nút", kind: "text" },
+      {
+        key: "text",
+        label: "Chữ trên nút",
+        kind: "text",
+        placeholder: "Tự dùng tên miền nếu để trống",
+      },
       { key: "subtext", label: "Dòng phụ (kiểu Bento)", kind: "textarea" },
       url("Liên kết"),
       featured,
     ],
-    create: () => ({ text: "Liên kết mới", url: "" }),
+    create: () => ({ url: "" }),
   },
   video: {
     label: "Video",
@@ -139,8 +144,19 @@ const SPECS: { [T in ElementType]: Omit<ElementSpec<T>, "schema"> } = {
   catalog: {
     label: "Danh mục",
     summary: "Liên kết tới các danh mục sản phẩm.",
-    hint: "Liên kết tới các danh mục sản phẩm của trang.",
-    fields: [],
+    hint: "Đổi ảnh bìa của từng danh mục trong tab Cửa hàng.",
+    fields: [
+      {
+        key: "layout",
+        label: "Kiểu hiển thị danh mục",
+        kind: "select",
+        placeholder: "Nút danh mục",
+        options: [
+          { value: "chips", label: "Nút danh mục" },
+          { value: "carousel", label: "Carousel ảnh bìa" },
+        ],
+      },
+    ],
     create: () => ({}),
   },
   divider: {
@@ -181,7 +197,7 @@ const SPECS: { [T in ElementType]: Omit<ElementSpec<T>, "schema"> } = {
   subscribe: {
     label: "Đăng ký nhận tin",
     summary: "Nút mở biểu mẫu đăng ký của bạn.",
-    hint: "Nút mở biểu mẫu của bạn (Google Form, Mailchimp…) ở tab mới. LinkBio không lưu email nào.",
+    hint: "Nút mở biểu mẫu của bạn (Google Form, Mailchimp…) ở tab mới. Linktree không lưu email nào.",
     fields: [
       { key: "title", label: "Tiêu đề", kind: "text" },
       { key: "subtext", label: "Mô tả", kind: "textarea" },

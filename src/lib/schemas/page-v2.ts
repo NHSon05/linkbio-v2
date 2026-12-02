@@ -5,6 +5,9 @@
 import { z } from "zod";
 import { safeMailto, safeUrl } from "@/lib/renderer/blocks";
 import { ProductDbSchema } from "./site";
+import { UrlSchema } from "./url";
+
+export { UrlSchema } from "./url";
 
 export const SCHEMA_VERSION_V2 = 2;
 
@@ -23,14 +26,6 @@ export type Font = (typeof FONTS)[number];
 export const BUTTON_STYLES = ["solid", "glass", "outline"] as const;
 export const BUTTON_SHADOWS = ["none", "soft", "strong", "hard"] as const;
 export const RadiusSchema = z.number().int().min(0).max(40);
-/** Empty, an http(s) URL or a same-site path, the same rule the renderer applies (safeUrl). */
-export const UrlSchema = z
-  .string()
-  .max(2048)
-  .refine(
-    (v) => v === "" || safeUrl(v) !== undefined,
-    "Chỉ dùng liên kết http(s)",
-  );
 const line = z.string().max(300);
 const multiline = z.string().max(2000);
 
@@ -216,8 +211,10 @@ export const ELEMENT_SCHEMAS = {
     viewAll: UrlSchema.optional(),
     navLabel: line.optional(),
   }),
-  /** Category links (v1's automatic chips). */
-  catalog: element("catalog", {}),
+  /** Category links, as compact buttons by default or image cards in a carousel. */
+  catalog: element("catalog", {
+    layout: z.enum(["chips", "carousel"]).optional(),
+  }),
   divider: element("divider", {}),
   spacer: element("spacer", { size: z.enum(["sm", "md", "lg"]).optional() }),
   card: element("card", {

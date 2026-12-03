@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 // V2-04: measures public-page caching on a running deployment. Read-only: GET requests only.
 //
-//   node scripts/cache-check.mjs <baseUrl> <pagePath> [--steps publish,rename,redeploy] [--new-path /x/y] [--out file.json]
+//   node scripts/cache-check.mjs <baseUrl> <pagePath> [--steps publish,rename,redeploy] [--new-path /x/y] [--out file.json] [--browser]
 //
 // Always: unknown path → 404, then cold and warm requests to <pagePath>.
+// `built` = Date − Age: when the served HTML (and the page data in it) was rendered.
+// --browser: also loads the page in headless Chromium (fresh profile, no browser cache) and lists every
+// response with where it came from: Vercel CDN cache, Supabase/Cloudflare CDN cache, or the server.
 // Optional steps pause and ask you to act in the dashboard (publish a change, rename the slug, redeploy),
 // then measure how long until the public page reflects it.
 import { createHash } from "node:crypto";
@@ -18,10 +21,12 @@ const flag = (name) => {
 const steps = (flag("steps") ?? "").split(",").filter(Boolean);
 const newPath = flag("new-path");
 const out = flag("out");
+const browserIndex = args.indexOf("--browser");
+const useBrowser = browserIndex !== -1 && !!args.splice(browserIndex, 1);
 const [baseUrl, pagePath] = args;
 if (!baseUrl || !pagePath?.startsWith("/")) {
   console.error(
-    "usage: node scripts/cache-check.mjs <baseUrl> <pagePath> [--steps publish,rename,redeploy] [--new-path /x/y] [--out file.json]",
+    "usage: node scripts/cache-check.mjs <baseUrl> <pagePath> [--steps publish,rename,redeploy] [--new-path /x/y] [--out file.json] [--browser]",
   );
   process.exit(2);
 }
@@ -61,14 +66,78 @@ async function probe(label, path, expect) {
     region: (res.headers.get("x-vercel-id") ?? "-").split("::")[0],
     location: res.headers.get("location") ?? undefined,
     hash: res.status === 200 ? contentHash(body) : "-",
+    built: builtAt(res.headers.get("date"), res.headers.get("age")),
   };
   row.ok = expect ? expect(row) : true;
   if (!row.ok) failures++;
   results.push(row);
   console.log(
-    `${row.ok ? "ok  " : "FAIL"} ${label.padEnd(22)} ${String(row.status).padEnd(4)} ${String(row.ms).padStart(5)}ms cache=${row.cache.padEnd(9)} age=${row.age.padEnd(5)} region=${row.region} hash=${row.hash}${row.location ? ` → ${row.location}` : ""}`,
+    `${row.ok ? "ok  " : "FAIL"} ${label.padEnd(22)} ${String(row.status).padEnd(4)} ${String(row.ms).padStart(5)}ms cache=${row.cache.padEnd(9)} age=${row.age.padEnd(5)} built=${row.built} region=${row.region} hash=${row.hash}${row.location ? ` → ${row.location}` : ""}`,
   );
   return row;
+}
+
+/** When the response was rendered: Date − Age (UTC time), or Date itself when nothing cached it. */
+function builtAt(date, age) {
+  const at = Date.parse(date ?? "");
+  if (Number.isNaN(at)) return "-";
+  return (
+    new Date(at - (Number(age) || 0) * 1000).toISOString().slice(11, 19) + "Z"
+  );
+}
+
+const CDN_HITS = new Set(["HIT", "STALE", "PRERENDER", "REVALIDATED"]);
+/** Which network answered a response, from its headers (keys are lowercase in Playwright). */
+function servedBy(h) {
+  const [via, cache, pop] = h["x-vercel-cache"]
+    ? ["vercel", h["x-vercel-cache"], h["x-vercel-id"]?.split("::")[0]]
+    : h["cf-cache-status"]
+      ? ["cloudflare", h["cf-cache-status"], h["cf-ray"]?.split("-").pop()]
+      : h["x-cache"]
+        ? ["cdn", h["x-cache"].split(" ")[0], h["x-amz-cf-pop"]]
+        : ["unknown", "-", "-"];
+  const from = CDN_HITS.has(cache.toUpperCase())
+    ? "CDN cache"
+    : via === "unknown"
+      ? "?"
+      : "server";
+  return { via, cache, pop: pop ?? "-", from };
+}
+
+/** Loads the page like a visitor and reports where each response came from. */
+async function browserLoad(path) {
+  const { chromium } = await import("@playwright/test");
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  const rows = [];
+  page.on("response", (r) => {
+    if (!r.url().startsWith("http")) return;
+    const h = r.headers();
+    const u = new URL(r.url());
+    rows.push({
+      url: u.host + u.pathname,
+      status: r.status(),
+      type: r.request().resourceType(),
+      age: h.age ?? "-",
+      built: builtAt(h.date, h.age),
+      ...servedBy(h),
+    });
+  });
+  const started = performance.now();
+  await page.goto(new URL(path, baseUrl).href, { waitUntil: "networkidle" });
+  const ms = Math.round(performance.now() - started);
+  await browser.close();
+
+  console.log(`\nheadless load of ${path}: ${rows.length} responses, ${ms}ms`);
+  for (const r of rows)
+    console.log(
+      `  ${r.from.padEnd(9)} ${r.via.padEnd(10)} ${r.cache.padEnd(9)} pop=${r.pop.padEnd(5)} age=${r.age.padEnd(6)} built=${r.built} ${String(r.status).padEnd(4)} ${r.type.padEnd(10)} ${r.url.slice(0, 90)}`,
+    );
+  const count = (from) => rows.filter((r) => r.from === from).length;
+  console.log(
+    `  total: CDN cache ${count("CDN cache")}, server ${count("server")}, unknown ${count("?")}`,
+  );
+  results.push({ label: "headless load", path, ms, responses: rows });
 }
 
 /** Polls until check(row) is true or the timeout passes; records the seconds it took. */
@@ -107,6 +176,8 @@ await probe(
   pagePath,
   (r) => r.status === 200 && r.hash === cold.hash,
 );
+
+if (useBrowser) await browserLoad(pagePath);
 
 let current = cold.hash;
 if (steps.includes("publish")) {

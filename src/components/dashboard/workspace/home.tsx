@@ -2,7 +2,14 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowRight, Eye, MousePointer2, Percent, ShoppingBag, ChartNoAxesColumn } from "lucide-react";
+import {
+  ArrowRight,
+  Eye,
+  MousePointer2,
+  Percent,
+  ShoppingBag,
+  ChartNoAxesColumn,
+} from "lucide-react";
 import type { PageView } from "@/lib/schemas/to-v2";
 import { catalogFor } from "./categories";
 import { Button } from "@/components/ui/button";
@@ -23,7 +30,15 @@ const periods = [
 ];
 const dayLabel = (day: string) => day.slice(8) + "/" + day.slice(5, 7);
 
-export function MetricCards({ views, clicks, count }: { views: number | null; clicks: number | null; count: number }) {
+export function MetricCards({
+  views,
+  clicks,
+  count,
+}: {
+  views: number | null;
+  clicks: number | null;
+  count: number;
+}) {
   const metrics = [
     {
       title: "Lượt xem",
@@ -37,16 +52,30 @@ export function MetricCards({ views, clicks, count }: { views: number | null; cl
     },
     {
       title: "Tỷ lệ nhấp",
-      value: clicks !== null && views ? number.format((clicks / views) * 100) + "%" : "—",
+      value:
+        clicks !== null && views
+          ? number.format((clicks / views) * 100) + "%"
+          : "—",
       Icon: Percent,
     },
     { title: "Sản phẩm", value: number.format(count), Icon: ShoppingBag },
   ];
-  const tones = ["bg-olive text-ink", "bg-ink text-white", "bg-hazel text-ink", "bg-card"];
+  const tones = [
+    "bg-olive text-ink",
+    "bg-ink text-white",
+    "bg-hazel text-ink",
+    "bg-card",
+  ];
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {metrics.map(({ title, value, Icon }, i) => (
-        <Card key={title} className={"min-h-28 justify-between gap-4 rounded-[24px] p-4 sm:p-5 " + tones[i]}>
+        <Card
+          key={title}
+          className={
+            "min-h-28 justify-between gap-4 rounded-[24px] p-4 sm:p-5 " +
+            tones[i]
+          }
+        >
           <div className="flex items-center justify-between gap-1">
             <span className="text-sm font-medium">{title}</span>
             <Icon size={17} strokeWidth={1.6} />
@@ -86,7 +115,11 @@ export function HomeOverview({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="workspace-title">Tổng quan</h1>
         <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 sm:ml-auto sm:justify-end">
-          <SharePage site={live ?? site} landingUrl={landingUrl} published={!!live} />
+          <SharePage
+            site={live ?? site}
+            landingUrl={landingUrl}
+            published={!!live}
+          />
           <StatusPill dirty={!live} className="min-h-10">
             {live ? "Đã xuất bản" : "Chưa xuất bản"}
           </StatusPill>
@@ -94,9 +127,18 @@ export function HomeOverview({
       </div>
       <div className="grid gap-3">
         <div className="flex justify-end">
-          <Segmented options={periods} value={period} onValueChange={setPeriod} aria-label="Kỳ thống kê" />
+          <Segmented
+            options={periods}
+            value={period}
+            onValueChange={setPeriod}
+            aria-label="Kỳ thống kê"
+          />
         </div>
-        <MetricCards views={rows ? views : null} clicks={rows ? clicks : null} count={products.length} />
+        <MetricCards
+          views={rows ? views : null}
+          clicks={rows ? clicks : null}
+          count={products.length}
+        />
       </div>
       <div className="grid min-w-0 items-stretch gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(280px,1fr)]">
         <Card className="gap-4 border p-5 shadow-none sm:p-6">
@@ -104,7 +146,11 @@ export function HomeOverview({
             <div>
               <h2 className="text-xl font-semibold">Lưu lượng truy cập</h2>
               <p className="mt-1 font-mono text-xs text-muted-foreground">
-                {days.length ? dayLabel(days[0].day) + " – " + dayLabel(days[days.length - 1].day) : period + " ngày"}
+                {days.length
+                  ? dayLabel(days[0].day) +
+                    " – " +
+                    dayLabel(days[days.length - 1].day)
+                  : period + " ngày"}
               </p>
             </div>
             <div className="flex gap-3 text-xs">
@@ -120,9 +166,12 @@ export function HomeOverview({
           </div>
           {traffic && !traffic.synced && (
             // V2-24c: the GA4 tracker and daily sync come later (V2-25d/g); until then every day is zero.
-            <p role="note" className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
-              Chưa kết nối dữ liệu Google Analytics 4, nên lượt xem và lượt nhấp đang là 0. Số liệu sẽ hiện ở đây khi
-              GA4 được kết nối.
+            <p
+              role="note"
+              className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground"
+            >
+              Chưa kết nối dữ liệu Google Analytics 4, nên lượt xem và lượt nhấp
+              đang là 0. Số liệu sẽ hiện ở đây khi GA4 được kết nối.
             </p>
           )}
           {!rows ? (
@@ -152,10 +201,18 @@ export function HomeOverview({
                     <li
                       key={d.day}
                       className="flex h-full min-w-0 flex-1 items-end justify-center gap-px"
-                      title={dayLabel(d.day) + " · " + d.views + " lượt xem · " + d.clicks + " lượt nhấp"}
+                      title={
+                        dayLabel(d.day) +
+                        " · " +
+                        d.views +
+                        " lượt xem · " +
+                        d.clicks +
+                        " lượt nhấp"
+                      }
                     >
                       <span className="sr-only">
-                        {dayLabel(d.day)}, {d.views} lượt xem, {d.clicks} lượt nhấp
+                        {dayLabel(d.day)}, {d.views} lượt xem, {d.clicks} lượt
+                        nhấp
                       </span>
                       <i
                         className="w-1/3 max-w-5 rounded-t-sm bg-brand"
@@ -173,12 +230,18 @@ export function HomeOverview({
                     <span className="rounded-full bg-muted p-2">
                       <ChartNoAxesColumn size={18} />
                     </span>
-                    <span className="rounded-full bg-card px-2 text-xs">Chưa có lượt truy cập trong kỳ này</span>
+                    <span className="rounded-full bg-card px-2 text-xs">
+                      Chưa có lượt truy cập trong kỳ này
+                    </span>
                   </div>
                 )}
               </div>
               <div className="mt-2 ml-6 flex justify-between font-mono text-2xs text-muted-foreground">
-                {[days[0], days[Math.floor(days.length / 2)], days[days.length - 1]].map((d) => (
+                {[
+                  days[0],
+                  days[Math.floor(days.length / 2)],
+                  days[days.length - 1],
+                ].map((d) => (
                   <span key={d.day}>{dayLabel(d.day)}</span>
                 ))}
               </div>
@@ -207,12 +270,16 @@ export function HomeOverview({
               {products.slice(0, 3).map((p) => (
                 <li key={p.id} className="flex items-center gap-3 py-2">
                   <ProductThumb product={p} landingUrl={landingUrl} />
-                  <span className="min-w-0 flex-1 truncate font-medium">{p.title}</span>
+                  <span className="min-w-0 flex-1 truncate font-medium">
+                    {p.title}
+                  </span>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="py-3 text-sm text-muted-foreground">Chưa có sản phẩm affiliate trên trang này.</p>
+            <p className="py-3 text-sm text-muted-foreground">
+              Chưa có sản phẩm affiliate trên trang này.
+            </p>
           )}
         </Card>
       </div>

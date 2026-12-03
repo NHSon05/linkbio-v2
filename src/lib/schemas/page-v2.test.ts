@@ -541,8 +541,8 @@ describe("profile headerLayout (Thiết kế header)", () => {
     return el.type === "profile" ? el.props.headerLayout : "not a profile";
   };
 
-  it("accepts classic, hero and burst", () => {
-    for (const l of ["classic", "hero", "burst"] as const)
+  it("accepts classic, hero, burst and cover", () => {
+    for (const l of ["classic", "hero", "burst", "cover"] as const)
       expect(layoutOf({ headerLayout: l })).toBe(l);
   });
 
@@ -607,13 +607,18 @@ describe("Linktree-style style fields", () => {
       expect(parse(style), JSON.stringify(style)).toBe(false);
   });
 
-  it("gives every style the look it rendered before: solid, bento with the soft shadow", () => {
-    expect(
-      Object.values(STYLES).map((s) => [s.buttonStyle, s.buttonShadow]),
-    ).toEqual([
-      ["solid", "none"],
-      ["solid", "none"],
-      ["solid", "soft"],
-    ]);
-  });
+  it.each([
+    ["light", "none"],
+    ["dark", "none"],
+    ["bento", "soft"],
+    ["sage", "none"],
+  ] as const)(
+    "gives the %s style a solid button with %s shadow",
+    (id, shadow) => {
+      expect(STYLES[id]).toMatchObject({
+        buttonStyle: "solid",
+        buttonShadow: shadow,
+      });
+    },
+  );
 });

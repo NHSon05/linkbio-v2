@@ -20,11 +20,12 @@ import {
   type Theme,
 } from "@/lib/schemas/site";
 import {
+  defaultHeaderLayout,
   flatElements,
   resolveStyle,
   type Element,
   type Font,
-  type HEADER_LAYOUTS,
+  type HeaderLayout,
   type ResolvedStyle,
   type StyleOverrides,
 } from "@/lib/schemas/page-v2";
@@ -102,7 +103,7 @@ export const fontStack = (font: Font) =>
   `"${font}", var(${fontVar(font)}), system-ui, sans-serif`;
 
 /** Extra classes for button-like links: the button style's fill and the page's shadow choice. */
-type Btn = { fill: string; shadow?: string };
+type Btn = { fill: string; shadow?: string; linkClass?: string };
 const NO_BTN: Btn = { fill: "" };
 // Fixed class lists keyed by the schema enums: no user value reaches a class name.
 const BUTTON_FILL = {
@@ -140,8 +141,9 @@ export type WrapPreviewBlock = (
   content: ReactNode,
   style?: CSSProperties,
 ) => ReactNode;
-type HeaderLayout = (typeof HEADER_LAYOUTS)[number];
 type Layout = NonNullable<Drawn["styles"]["layout"]>;
+
+export const SAGE_COVER = "/img/sage-cover.webp";
 
 /** Elements that place page-level content; they never join a layout group. */
 const STANDALONE = new Set<string>([
@@ -196,8 +198,14 @@ export function BioPage({
   const dark = luminance(theme.bg) < 0.5;
   const cards = look === "cards";
   const bento = look === "bento";
+  const sage = page.styleId === "sage";
   const { accent, radius } = theme;
-  const btn = buttonLook(theme, page.style);
+  const btn = {
+    ...buttonLook(theme, page.style),
+    linkClass: sage
+      ? "px-6 py-4 text-lg font-bold wrap-anywhere hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2"
+      : undefined,
+  };
   const style = {
     "--bio-accent": accent,
     "--bio-radius": `${radius}px`,
@@ -254,7 +262,8 @@ export function BioPage({
             site={site}
             look={look}
             socials={socials}
-            layout={el.props.headerLayout}
+            layout={el.props.headerLayout ?? defaultHeaderLayout(page.styleId)}
+            sage={sage}
             top={el === shown[0]}
           />,
         );
@@ -262,7 +271,7 @@ export function BioPage({
       } else if (el.type === "social-links") {
         out.push(
           <div key={el.id} className="grid justify-items-center">
-            <SocialList site={site} look={look} />
+            <SocialList site={site} look={look} bare={sage} />
           </div>,
         );
         i++;
@@ -325,10 +334,9 @@ export function BioPage({
   const { mode } = page.desktop;
   let side = 0;
   while (side < shown.length && SIDE.has(shown[side].type)) side++;
-  // Desktop: the side run stays on the left while the rest scrolls on the right ("split" also keeps the next
-  // element there). No side run, or "grid": one column. Phones: one column, same order.
+  // Sage centers the leading profile in center mode. Split keeps its sticky side column.
   const left =
-    mode === "grid" || !side
+    mode === "grid" || !side || (sage && mode === "center")
       ? []
       : shown.slice(0, mode === "split" ? side + 1 : side);
   const column = cn(
@@ -940,29 +948,36 @@ function ProfileHeader({
   look,
   socials,
   layout,
+  sage,
   top,
 }: {
   site: Site;
   look: Template["look"];
   /** The social-links element directly follows the profile element. */
   socials: boolean;
-  /** The profile element's `headerLayout`; missing = classic, drawn exactly as before. */
-  layout?: HeaderLayout;
+  layout: HeaderLayout;
+  sage: boolean;
   /** The header is the page's first element, so the hero image may bleed to the top edge. */
   top: boolean;
 }) {
   const cards = look === "cards";
   const bento = look === "bento";
   const { profile } = site;
-  const cover = safeUrl(profile.cover);
   const avatar = safeUrl(profile.avatar);
   const hero = layout === "hero";
   const burst = layout === "burst";
+  const coverLayout = layout === "cover";
+  const cover =
+    safeUrl(profile.cover) ?? (sage && coverLayout ? SAGE_COVER : undefined);
   const heroImage = cover ?? avatar;
   const initial = profile.title.trim().charAt(0).toUpperCase();
+  const coverAvatar = cn(
+    "relative grid size-24 place-items-center rounded-full bg-white text-3xl font-bold text-[#202D23] ring-4 ring-white @5xl:size-28",
+    cover && "-mt-12 @5xl:-mt-14",
+  );
   return (
     <header
-      data-header-layout={hero || burst ? layout : undefined}
+      data-header-layout={layout === "classic" ? undefined : layout}
       className="grid justify-items-center gap-2 text-center"
     >
       {hero ? (
@@ -1014,8 +1029,29 @@ function ProfileHeader({
             {initial}
           </span>
         )
+      ) : coverLayout ? (
+        <>
+          {cover && (
+            <img
+              alt=""
+              src={cover}
+              className="aspect-2/1 max-h-64 w-full rounded-3xl rounded-tr-[4rem] rounded-bl-[4rem] object-cover"
+            />
+          )}
+          {avatar ? (
+            <img
+              alt=""
+              src={avatar}
+              className={cn(coverAvatar, "object-cover")}
+            />
+          ) : (
+            <span aria-hidden className={coverAvatar}>
+              {initial}
+            </span>
+          )}
+        </>
       ) : null}
-      {!hero && !burst && cover && (
+      {layout === "classic" && cover && (
         <img
           alt=""
           src={cover}
@@ -1028,8 +1064,7 @@ function ProfileHeader({
           }
         />
       )}
-      {!hero &&
-        !burst &&
+      {layout === "classic" &&
         // Cards with a cover: the avatar overlaps the cover's faded bottom (Facebook-style); no placeholder there.
         !(cards && cover && !avatar) &&
         (avatar ? (
@@ -1061,14 +1096,16 @@ function ProfileHeader({
           className={
             burst
               ? "mt-1 text-2xl font-bold tracking-tight @5xl:text-3xl"
-              : cards
-                ? cn(
-                    "text-[2.75rem] leading-[1.05] font-bold tracking-tight",
-                    cover && !avatar && "-mt-16",
-                  )
-                : bento
-                  ? "mt-2 text-3xl font-bold tracking-tight"
-                  : "text-xl font-semibold tracking-tight @5xl:text-3xl"
+              : coverLayout
+                ? "mt-3 text-3xl leading-tight font-extrabold tracking-tight wrap-anywhere @5xl:text-4xl"
+                : cards
+                  ? cn(
+                      "text-[2.75rem] leading-[1.05] font-bold tracking-tight",
+                      cover && !avatar && "-mt-16",
+                    )
+                  : bento
+                    ? "mt-2 text-3xl font-bold tracking-tight"
+                    : "text-xl font-semibold tracking-tight @5xl:text-3xl"
           }
         >
           {profile.title}
@@ -1079,29 +1116,40 @@ function ProfileHeader({
           className={
             bento
               ? "max-w-xs text-sm text-balance text-(--bio-muted)"
-              : cn(cards ? "text-xl" : "text-sm", "text-(--bio-muted)")
+              : coverLayout
+                ? "max-w-sm text-sm font-medium text-balance wrap-anywhere"
+                : cn(cards ? "text-xl" : "text-sm", "text-(--bio-muted)")
           }
         >
           {profile.subtitle}
         </p>
       )}
-      {socials && <SocialList site={site} look={look} />}
+      {socials && <SocialList site={site} look={look} bare={sage} />}
     </header>
   );
 }
 
 /** The page's social links (the social-links element). */
-function SocialList({ site, look }: { site: Site; look: Template["look"] }) {
+function SocialList({
+  site,
+  look,
+  bare,
+}: {
+  site: Site;
+  look: Template["look"];
+  bare: boolean;
+}) {
   const cards = look === "cards";
   const bento = look === "bento";
+  const icons = bare || look !== "default";
   const { profile } = site;
   if (!profile.socials.length) return null;
   return (
     <ul
       className={
-        look === "default"
-          ? "mt-1 flex flex-wrap justify-center gap-1.5"
-          : "mt-3 flex flex-wrap justify-center gap-3"
+        icons
+          ? "mt-3 flex flex-wrap justify-center gap-3"
+          : "mt-1 flex flex-wrap justify-center gap-1.5"
       }
     >
       {profile.socials.map((social, i) => {
@@ -1119,22 +1167,24 @@ function SocialList({ site, look }: { site: Site; look: Template["look"] }) {
               data-block-id={"social-" + social.type}
               target={mailto ? undefined : "_blank"}
               rel="noopener noreferrer nofollow"
-              aria-label={look === "default" ? undefined : name}
+              aria-label={icons ? name : undefined}
               className={
-                cards
-                  ? "grid size-14 place-items-center rounded-full bg-(--bio-surface) shadow-soft"
-                  : bento
-                    ? "grid size-12 place-items-center rounded-full bg-(--bio-surface) shadow-soft"
-                    : "block rounded-full bg-(--bio-surface) px-3 py-1 text-xs font-medium"
+                bare
+                  ? "grid size-11 place-items-center rounded-full hover:bg-current/10 focus-visible:outline-2 focus-visible:outline-offset-2"
+                  : cards
+                    ? "grid size-14 place-items-center rounded-full bg-(--bio-surface) shadow-soft"
+                    : bento
+                      ? "grid size-12 place-items-center rounded-full bg-(--bio-surface) shadow-soft"
+                      : "block rounded-full bg-(--bio-surface) px-3 py-1 text-xs font-medium"
               }
             >
-              {look === "default" ? (
-                name
-              ) : (
+              {icons ? (
                 <SocialIcon
                   type={social.type}
                   className={bento ? "size-5" : "size-6"}
                 />
+              ) : (
+                name
               )}
             </a>
           </li>
@@ -1193,7 +1243,10 @@ function BlockView({
           url={block.url}
           trackId={block.id}
           className={withBtn(
-            "block rounded-(--bio-button-radius) bg-(--bio-accent) px-5 py-3.5 text-center text-sm font-semibold text-[#282828]",
+            cn(
+              "block rounded-(--bio-button-radius) bg-(--bio-accent) px-5 py-3.5 text-center text-sm font-semibold text-[#282828]",
+              btn.linkClass,
+            ),
             btn,
           )}
         >

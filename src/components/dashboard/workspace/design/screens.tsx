@@ -8,15 +8,17 @@ import {
   HEADER_LAYOUTS,
   STYLES,
   STYLE_IDS,
+  defaultHeaderLayout,
   resolveStyle,
   type Font,
+  type HeaderLayout,
   type ResolvedStyle,
   type StyleId,
   type StyleOverrides,
 } from "@/lib/schemas/page-v2";
 import { luminance } from "@/lib/schemas/site";
 import type { PageView } from "@/lib/schemas/to-v2";
-import { fontStack } from "@/lib/renderer/BioPage";
+import { SAGE_COVER, fontStack } from "@/lib/renderer/BioPage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -135,7 +137,7 @@ export function ThemeScreen({ draft, update, locked }: ScreenProps) {
       <p className="text-sm text-muted-foreground">
         Đổi chủ đề sẽ đặt lại màu, phông chữ và kiểu nút bạn đã chỉnh.
       </p>
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 gap-3">
         {STYLE_IDS.map((id) => {
           const s = STYLES[id];
           const active = id === draft.styleId && !custom;
@@ -152,25 +154,41 @@ export function ThemeScreen({ draft, update, locked }: ScreenProps) {
                 active && "bg-card ring-2 ring-primary",
               )}
             >
-              <span
-                aria-hidden
-                className="grid h-24 place-items-center content-center gap-2 rounded-md border"
-                style={{ background: s.bg, color: s.ink ?? onColor(s.bg) }}
-              >
+              {id === "sage" ? (
                 <span
-                  className="text-xl font-semibold"
-                  style={{ fontFamily: fontStack(s.font) }}
+                  aria-hidden
+                  className="grid h-24 justify-items-center overflow-hidden rounded-md border p-2"
+                  style={{ backgroundColor: s.bg }}
                 >
-                  Aa
+                  <span
+                    className="h-9 w-full rounded-md rounded-tr-2xl rounded-bl-2xl bg-cover bg-center"
+                    style={{ backgroundImage: `url(${SAGE_COVER})` }}
+                  />
+                  <span className="-mt-2 size-5 rounded-full bg-white ring-2 ring-white/40" />
+                  <span className="mt-1 h-2 w-3/4 rounded-xs bg-white" />
+                  <span className="h-2 w-3/4 rounded-xs bg-white" />
                 </span>
+              ) : (
                 <span
-                  className={cn(
-                    "h-3 w-14",
-                    s.button === "pill" ? "rounded-full" : "rounded-sm",
-                  )}
-                  style={{ background: s.accent }}
-                />
-              </span>
+                  aria-hidden
+                  className="grid h-24 place-items-center content-center gap-2 rounded-md border"
+                  style={{ background: s.bg, color: s.ink ?? onColor(s.bg) }}
+                >
+                  <span
+                    className="text-xl font-semibold"
+                    style={{ fontFamily: fontStack(s.font) }}
+                  >
+                    Aa
+                  </span>
+                  <span
+                    className={cn(
+                      "h-3 w-14",
+                      s.button === "pill" ? "rounded-full" : "rounded-sm",
+                    )}
+                    style={{ background: s.accent }}
+                  />
+                </span>
+              )}
               {s.name}
             </Button>
           );
@@ -181,11 +199,11 @@ export function ThemeScreen({ draft, update, locked }: ScreenProps) {
 }
 
 // ---------- Header ----------
-export type HeaderLayout = (typeof HEADER_LAYOUTS)[number];
 export const LAYOUT_LABELS: Record<HeaderLayout, string> = {
   classic: "Classic",
   hero: "Hero",
   burst: "Burst",
+  cover: "Ảnh bìa",
 };
 // Decorative swatch for the thumbnails (not the page's colours).
 const SWATCH = "bg-[conic-gradient(#f9a8d4,#c4b5fd,#93c5fd,#fde68a,#f9a8d4)]";
@@ -194,18 +212,20 @@ const BURST_THUMB =
 const OPTION =
   "h-auto flex-1 flex-col gap-2 rounded-lg! border bg-muted/40 px-2 py-3 text-sm font-medium hover:bg-muted data-[state=on]:bg-card data-[state=on]:ring-2 data-[state=on]:ring-primary";
 
-/** The header layout lives on the profile element (missing = classic); returns false when the page has none. */
+/** The header layout lives on the profile element. Its default follows the current theme. */
 export function setHeaderLayout(draft: PageView, layout: HeaderLayout) {
   const el = draft.elements.find((e) => e.type === "profile");
   if (el?.type !== "profile") return false;
-  if (layout === "classic") delete el.props.headerLayout;
+  if (layout === defaultHeaderLayout(draft.styleId))
+    delete el.props.headerLayout;
   else el.props.headerLayout = layout;
   return true;
 }
 
 export const headerLayoutOf = (draft: PageView): HeaderLayout => {
   const el = draft.elements.find((e) => e.type === "profile");
-  return (el?.type === "profile" && el.props.headerLayout) || "classic";
+  if (el?.type !== "profile") return "classic";
+  return el.props.headerLayout ?? defaultHeaderLayout(draft.styleId);
 };
 
 export function LayoutThumb({
@@ -215,6 +235,28 @@ export function LayoutThumb({
   layout: HeaderLayout;
   small?: boolean;
 }) {
+  if (layout === "cover")
+    return (
+      <span
+        className={cn(
+          "relative grid justify-items-center",
+          small ? "h-6 w-8" : "h-12 w-16",
+        )}
+      >
+        <span
+          className={cn(
+            "h-3/4 w-full rounded rounded-tr-xl rounded-bl-xl",
+            SWATCH,
+          )}
+        />
+        <span
+          className={cn(
+            "absolute bottom-0 rounded-full bg-white ring-1 ring-black/10",
+            small ? "size-3" : "size-5",
+          )}
+        />
+      </span>
+    );
   if (layout === "hero")
     return (
       <span
@@ -243,13 +285,13 @@ export function HeaderScreen({ draft, update, locked }: ScreenProps) {
     <div className="grid gap-3">
       {!hasProfile && (
         <p className="text-sm text-muted-foreground">
-          Trang chưa có phần Hồ sơ nên luôn dùng bố cục Classic.
+          Thêm phần Hồ sơ để chọn bố cục header.
         </p>
       )}
       <ToggleGroup
         type="single"
         aria-label="Bố cục header"
-        className="w-full"
+        className="grid w-full grid-cols-2"
         value={headerLayoutOf(draft)}
         disabled={locked || !hasProfile}
         onValueChange={(value) =>

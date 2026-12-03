@@ -5,6 +5,9 @@
 import { z } from "zod";
 import { safeMailto, safeUrl } from "@/lib/renderer/blocks";
 import { ProductDbSchema } from "./site";
+import { UrlSchema } from "./url";
+
+export { UrlSchema } from "./url";
 
 export const SCHEMA_VERSION_V2 = 2;
 
@@ -23,19 +26,11 @@ export type Font = (typeof FONTS)[number];
 export const BUTTON_STYLES = ["solid", "glass", "outline"] as const;
 export const BUTTON_SHADOWS = ["none", "soft", "strong", "hard"] as const;
 export const RadiusSchema = z.number().int().min(0).max(40);
-/** Empty, an http(s) URL or a same-site path, the same rule the renderer applies (safeUrl). */
-export const UrlSchema = z
-  .string()
-  .max(2048)
-  .refine(
-    (v) => v === "" || safeUrl(v) !== undefined,
-    "Chỉ dùng liên kết http(s)",
-  );
 const line = z.string().max(300);
 const multiline = z.string().max(2000);
 
 // ---------- Styles ----------
-export const STYLE_IDS = ["light", "dark", "bento"] as const;
+export const STYLE_IDS = ["light", "dark", "bento", "sage"] as const;
 export type StyleId = (typeof STYLE_IDS)[number];
 
 /** Page `style` overrides: v1 ThemeSchema token names plus `look`. */
@@ -76,9 +71,8 @@ type StyleTokens = Required<
     | "buttonShadow"
   >
 > &
-  Pick<StyleOverrides, "ink">;
+  Pick<StyleOverrides, "ink" | "text">;
 
-/** The 3 styles (§11a.2), copied from classic / video-first / bento themeDefaults + look. */
 export const STYLES: Record<StyleId, { name: string } & StyleTokens> = {
   light: {
     name: "Sáng",
@@ -115,6 +109,18 @@ export const STYLES: Record<StyleId, { name: string } & StyleTokens> = {
     // Bento's link rows carry the soft shadow; other looks' buttons have none.
     buttonShadow: "soft",
   },
+  sage: {
+    name: "Lá xanh",
+    bg: "#CCD8C7",
+    accent: "#FCFCF7",
+    font: "Manrope",
+    radius: 6,
+    button: "rounded",
+    look: "default",
+    buttonStyle: "solid",
+    buttonShadow: "none",
+    text: "#202D23",
+  },
 };
 
 export type ResolvedStyle = StyleTokens & StyleOverrides;
@@ -135,7 +141,12 @@ export function resolveStyle(config: {
 // ---------- Elements ----------
 export const LAYOUTS = ["stack", "list", "grid", "slide"] as const;
 /** The Design panel's "Thiết kế header" layouts. */
-export const HEADER_LAYOUTS = ["classic", "hero", "burst"] as const;
+export const HEADER_LAYOUTS = ["classic", "hero", "burst", "cover"] as const;
+export type HeaderLayout = (typeof HEADER_LAYOUTS)[number];
+
+export function defaultHeaderLayout(styleId: StyleId): HeaderLayout {
+  return styleId === "sage" ? "cover" : "classic";
+}
 
 /** Per-element styling: `layout` (missing = stack) and the element's own colours and radius. */
 export const ElementStylesSchema = z.strictObject({
@@ -175,7 +186,7 @@ const CarouselItemSchema = z.strictObject({
 });
 
 export const ELEMENT_SCHEMAS = {
-  /** Places the page-level `profile`. `headerLayout` missing = classic (the original header). */
+  /** Places the page-level `profile`. When unset, the header follows the page's style. */
   profile: element("profile", {
     headerLayout: z.enum(HEADER_LAYOUTS).optional(),
   }),
@@ -216,8 +227,10 @@ export const ELEMENT_SCHEMAS = {
     viewAll: UrlSchema.optional(),
     navLabel: line.optional(),
   }),
-  /** Category links (v1's automatic chips). */
-  catalog: element("catalog", {}),
+  /** Category links, as compact buttons by default or image cards in a carousel. */
+  catalog: element("catalog", {
+    layout: z.enum(["chips", "carousel"]).optional(),
+  }),
   divider: element("divider", {}),
   spacer: element("spacer", { size: z.enum(["sm", "md", "lg"]).optional() }),
   card: element("card", {

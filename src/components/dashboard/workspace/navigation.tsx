@@ -1,10 +1,15 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import Link from "next/link";
 import {
   ArrowUpRight,
-  ChevronsUpDown,
   Globe2,
   Home,
   LayoutList,
@@ -12,12 +17,15 @@ import {
   Link2,
   LogOut,
   Search,
-  UserRound,
 } from "lucide-react";
+import type { DashboardAccount } from "@/lib/auth";
+import { DashboardAvatar } from "@/components/dashboard/avatar";
 import { BrandMark } from "@/components/brand-mark";
+import { PageTransition } from "@/components/page-transition";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -41,9 +49,11 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { signOut } from "@/app/(auth)/login/actions";
 import {
   navigateWorkspace,
+  WORKSPACE_NAVIGATION,
   workspaceUrl,
   type Section,
 } from "@/lib/dashboard-url";
+import { WorkspacePageSwitcher } from "@/components/dashboard/workspace/page-switcher";
 
 export const sections = [
   {
@@ -73,13 +83,14 @@ export const sections = [
   },
 ] as const;
 /** The page open in the editor; absent on the picker and the create form. */
-type ShellPage = { slug: string };
+type ShellPage = { slug: string; settings: ReactNode };
 
 type Props = {
-  email: string;
+  account: DashboardAccount;
   page?: ShellPage;
   view: Section;
   saving: boolean;
+  dirty?: boolean;
   children: ReactNode;
 };
 
@@ -93,11 +104,35 @@ export function WorkspaceShell(props: Props) {
   );
 }
 
-function ShellContents({ email, page, view, saving, children }: Props) {
+function ShellContents({
+  account,
+  page,
+  view,
+  saving,
+  dirty = false,
+  children,
+}: Props) {
   // Without a page only the picker link is shown; the sections belong to one page.
   const visible = page ? sections : [];
   const activeSection = view === "products" ? "bio" : view;
   const slug = page?.slug;
+  const content = useRef<HTMLDivElement>(null);
+  const previousView = useRef(view);
+  // Browser history and browsers without native snapshots can still fade in the new view.
+  useLayoutEffect(() => {
+    if (previousView.current === view) return;
+    previousView.current = view;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (content.current?.style.viewTransitionName) return;
+    const animation = content.current?.animate(
+      [{ opacity: 0.55 }, { opacity: 1 }],
+      {
+        duration: 180,
+        easing: "ease-out",
+      },
+    );
+    return () => animation?.cancel();
+  }, [view]);
   const { setOpenMobile } = useSidebar();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -135,7 +170,7 @@ function ShellContents({ email, page, view, saving, children }: Props) {
             className="flex w-fit items-center gap-2.5 text-[26px] leading-none font-bold tracking-[-.065em]"
           >
             <BrandMark />
-            linkbio
+            Linktree
           </Link>
         </SidebarHeader>
         <SidebarContent className="px-3">
@@ -189,16 +224,18 @@ function ShellContents({ email, page, view, saving, children }: Props) {
         </SidebarContent>
         <SidebarFooter className="gap-3 border-t p-4">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent">
-              <UserRound size={16} />
-            </span>
+            <DashboardAvatar
+              name={account.name}
+              url={account.avatarUrl}
+              size={36}
+            />
             <div className="min-w-0">
               <div className="text-xs font-medium">Tài khoản của bạn</div>
               <div
                 className="truncate text-xs text-muted-foreground"
-                title={email}
+                title={account.email}
               >
-                {email}
+                {account.email}
               </div>
             </div>
           </div>
@@ -234,77 +271,80 @@ function ShellContents({ email, page, view, saving, children }: Props) {
             </kbd>
           </Button>
           {page && (
-            <Button
-              asChild
-              variant="ghost"
-              className="ml-auto max-w-[45%] gap-2 rounded-full bg-muted px-3"
-              title="Chọn trang khác"
-            >
-              <Link
-                href="/"
-                prefetch={false}
-                aria-label={`Đang sửa /${page.slug}. Chọn trang khác`}
-              >
-                <span className="size-2 shrink-0 rounded-full bg-brand" />
-                <span className="truncate">/{page.slug}</span>
-                <ChevronsUpDown />
-              </Link>
-            </Button>
+            <WorkspacePageSwitcher
+              slug={page.slug}
+              settings={page.settings}
+              view={view}
+              dirty={dirty}
+              saving={saving}
+            />
           )}
         </header>
-        <div className="mx-auto w-full max-w-[1560px] px-4 py-7 sm:px-7 lg:px-9 lg:py-9">
-          {children}
-        </div>
+        <PageTransition
+          update={{
+            [WORKSPACE_NAVIGATION]: "linktree-page-fade",
+            default: "none",
+          }}
+        >
+          <div
+            ref={content}
+            className="w-full px-4 py-7 sm:px-7 lg:px-9 lg:py-9"
+          >
+            {children}
+          </div>
+        </PageTransition>
       </SidebarInset>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Tìm kiếm</DialogTitle>
+          </DialogHeader>
+          <DialogBody>
             <DialogDescription>
               Tìm một mục trong trình chỉnh sửa trang.
             </DialogDescription>
-          </DialogHeader>
-          <Input
-            autoFocus
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            aria-label="Từ khóa"
-            placeholder="Nhập tên chức năng…"
-          />
-          <div className="max-h-[50vh] overflow-y-auto">
-            {matches.map(({ id, title, icon: Icon }) => (
-              <Button
-                key={id}
-                variant="ghost"
-                asChild
-                className="w-full justify-start"
-              >
-                <Link
-                  href={workspaceUrl(id, slug)}
-                  prefetch={false}
-                  onNavigate={(event) => {
-                    event.preventDefault();
-                    navigateWorkspace(id, slug);
-                  }}
-                  onClick={() => setOpen(false)}
+            <Input
+              autoFocus
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              aria-label="Từ khóa"
+              placeholder="Nhập tên chức năng…"
+            />
+            <div>
+              {matches.map(({ id, title, icon: Icon }) => (
+                <Button
+                  key={id}
+                  variant="ghost"
+                  asChild
+                  className="w-full justify-start"
                 >
-                  <Icon />
-                  {title}
+                  <Link
+                    href={workspaceUrl(id, slug)}
+                    prefetch={false}
+                    onNavigate={(event) => {
+                      event.preventDefault();
+                      navigateWorkspace(id, slug);
+                    }}
+                    onClick={() => setOpen(false)}
+                  >
+                    <Icon />
+                    {title}
+                    <ArrowUpRight className="ml-auto" />
+                  </Link>
+                </Button>
+              ))}
+              <Button variant="ghost" asChild className="w-full justify-start">
+                <Link href="/" prefetch={false} onClick={() => setOpen(false)}>
+                  <LayoutList />
+                  Chọn trang khác
                   <ArrowUpRight className="ml-auto" />
                 </Link>
               </Button>
-            ))}
-            <Button variant="ghost" asChild className="w-full justify-start">
-              <Link href="/" prefetch={false} onClick={() => setOpen(false)}>
-                <LayoutList />
-                Chọn trang khác
-                <ArrowUpRight className="ml-auto" />
-              </Link>
-            </Button>
-            {!matches.length && !!page && (
-              <p className="p-3 text-sm">Không tìm thấy kết quả.</p>
-            )}
-          </div>
+              {!matches.length && !!page && (
+                <p className="p-3 text-sm">Không tìm thấy kết quả.</p>
+              )}
+            </div>
+          </DialogBody>
         </DialogContent>
       </Dialog>
     </>

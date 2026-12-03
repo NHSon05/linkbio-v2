@@ -6,11 +6,12 @@ import { redirect } from "next/navigation";
 import {
   createSessionClient,
   INACTIVE_LOGIN,
+  requireActiveUser,
   requireUser,
   signOutLocal,
 } from "@/lib/auth";
 import { MAX_IMAGE_BYTES, sniffImage } from "@/lib/media";
-import { readDraft, UUID } from "@/lib/pages";
+import { listRecentWorkspaceCards, readDraft, UUID } from "@/lib/pages";
 import { pageTag, pathTag } from "@/lib/publishing/published";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { draftProblem } from "@/lib/elements/list";
@@ -53,6 +54,36 @@ async function failure(error: RpcError, status: number) {
 function logUnexpected(what: string, kind: RpcErrorKind, error: RpcError) {
   if (kind === "unknown" || kind === "forbidden")
     console.error(what + " failed", error?.code || "unknown");
+}
+
+/** List only editable addresses under the caller's session RLS. */
+export async function listWorkspaceSlugs(): Promise<string[]> {
+  await requireActiveUser();
+  const supabase = await createSessionClient();
+  const slugs: string[] = [];
+  const batchSize = 250;
+  let after = "";
+
+  for (;;) {
+    const { data, error } = await supabase
+      .from("pages")
+      .select("slug")
+      .gt("slug", after)
+      .order("slug")
+      .limit(batchSize);
+    if (error) throw new Error("Không tải được danh sách trang.");
+    for (const { slug } of data) {
+      if (typeof slug === "string" && isValidGlobalSlug(slug)) slugs.push(slug);
+    }
+    if (data.length < batchSize) return slugs;
+    after = data[data.length - 1].slug;
+  }
+}
+
+export async function listWorkspaceCards(currentSlug: string) {
+  await requireActiveUser();
+  if (!isValidGlobalSlug(currentSlug)) throw new Error(SLUG_HINT);
+  return listRecentWorkspaceCards(currentSlug);
 }
 
 export type CreatePageState = {

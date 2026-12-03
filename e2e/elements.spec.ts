@@ -1,5 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createUser, save, signUpAndCreatePage } from "./helpers";
+import {
+  createUser,
+  publish,
+  save,
+  signUp,
+  signUpAndCreatePage,
+} from "./helpers";
 
 const TEXT = "Đoạn E2E";
 const BUTTON = "Nút E2E";
@@ -34,7 +40,7 @@ const previewBefore = (page: Page, first: string, second: string) =>
     [first, second],
   );
 
-/** Adds `type` through the "+ Thêm" picker; the new card is first and its title input has focus. */
+/** Adds `type` through the "+ Thêm" picker and returns the new first card. */
 async function add(page: Page, type: string) {
   await page.getByRole("button", { name: "Thêm", exact: true }).click();
   const picker = page.getByRole("dialog", { name: "Thêm phần tử" });
@@ -54,25 +60,11 @@ test("element list: add, edit in place, reorder, hide, persist", async ({
   const owner = await createUser("el");
   await signUpAndCreatePage(page, owner);
 
-  // A link button: the picker inserts it at the top and opens its title for editing.
+  // The link opens for editing as soon as the card is added.
   const buttonId = await add(page, "Nút liên kết");
-  const title = page.getByLabel("Chữ trên nút", { exact: true });
-  await expect(title).toBeFocused();
-  await title.fill(BUTTON);
-  await title.press("Enter");
-  const titleButton = card(page, buttonId).getByRole("button", {
-    name: "Sửa Chữ trên nút",
-    exact: true,
-  });
-  await expect(titleButton).toHaveText(BUTTON);
-  await expect(titleButton).toBeFocused();
-
-  // The link, in place: an unsafe URL is refused with an inline error, then a valid one is kept.
-  await card(page, buttonId)
-    .getByRole("button", { name: "Sửa Liên kết", exact: true })
-    .click();
-  // Scoped to the card: the "Liên kết" tab panel has the same name.
-  const link = card(page, buttonId).getByLabel("Liên kết", { exact: true });
+  const buttonCard = card(page, buttonId);
+  const link = buttonCard.getByLabel("Liên kết", { exact: true });
+  await expect(link).toBeFocused();
   await link.fill("javascript:alert(1)");
   await link.press("Enter");
   await expect(
@@ -86,6 +78,16 @@ test("element list: add, edit in place, reorder, hide, persist", async ({
       exact: true,
     }),
   ).toHaveText(LINK);
+  await expect(buttonCard.getByLabel("Chữ trên nút")).toBeHidden();
+  const preview = page.getByRole("region", { name: "Xem trước trang bio" });
+  await expect(preview.getByText("example.com", { exact: true })).toBeVisible();
+
+  // A custom label is still available in the options.
+  const options = buttonCard.getByRole("button", { name: "Thêm tùy chọn" });
+  await options.click();
+  await buttonCard.getByLabel("Chữ trên nút").fill(BUTTON);
+  await options.click();
+  await expect(preview.getByText(BUTTON, { exact: true })).toBeVisible();
 
   // A text block goes on top of the button.
   const textId = await add(page, "Đoạn văn");
@@ -170,4 +172,71 @@ test("element list: add, edit in place, reorder, hide, persist", async ({
 
   await visible.click();
   await expect.poll(() => previewBefore(page, TEXT, BUTTON)).toBe(true);
+});
+
+test("Bento preview reorders cards by mouse and keyboard and saves the draft order", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 950 });
+  const owner = await createUser("preview");
+  await signUp(page, owner);
+  await page.getByRole("button", { name: "Tiếp tục", exact: true }).click();
+  const presets = page.getByRole("dialog", { name: "Chọn mẫu" });
+  await presets.getByRole("button", { name: "Bento", exact: true }).click();
+  await presets.getByRole("button", { name: "Tạo trang", exact: true }).click();
+
+  const preview = page.getByRole("region", { name: "Xem trước trang bio" });
+  const youtube = "Kênh YouTube";
+  const blog = "Blog & góc nhìn";
+  const tile = (title: string) =>
+    preview.locator("[data-preview-block]").filter({
+      has: page.getByText(title, { exact: true }),
+    });
+  await expect(tile(youtube)).toBeAttached();
+  const a = await tile(youtube).getAttribute("data-preview-block");
+  const b = await tile(blog).getAttribute("data-preview-block");
+  const before = await order(page);
+  expect(before.indexOf(a)).toBeLessThan(before.indexOf(b));
+  await tile(youtube).scrollIntoViewIfNeeded();
+  await tile(blog).scrollIntoViewIfNeeded();
+  const start = await tile(youtube).boundingBox();
+  const end = await tile(blog).boundingBox();
+  if (!start || !end) throw new Error("Bento tiles missing from preview");
+  expect(start.x).toBeLessThan(end.x);
+  expect(Math.abs(start.y - end.y)).toBeLessThan(2);
+
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, {
+    steps: 12,
+  });
+  await expect(tile(blog)).toHaveAttribute("data-preview-drop-target", "");
+  await page.mouse.up();
+  await expect.poll(() => previewBefore(page, blog, youtube)).toBe(true);
+  const moved = await order(page);
+  expect(moved.indexOf(b)).toBeLessThan(moved.indexOf(a));
+  await save(page);
+  await page.reload();
+  await expect.poll(() => order(page)).toEqual(moved);
+  await expect.poll(() => previewBefore(page, blog, youtube)).toBe(true);
+
+  await preview
+    .getByRole("button", { name: "Kéo trong xem trước: " + youtube })
+    .focus();
+  await page.keyboard.press("Space");
+  await expect(
+    page.getByText("Đã nhấc Kênh YouTube.", { exact: true }),
+  ).toBeAttached();
+  // The keyboard sensor registers its keydown listener in a timer after pickup.
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 0)));
+  await page.keyboard.press("ArrowLeft");
+  await expect(tile(blog)).toHaveAttribute("data-preview-drop-target", "");
+  await page.keyboard.press("Space");
+  await expect.poll(() => order(page)).toEqual(before);
+  await publish(page);
+  await page.getByRole("link", { name: "Website", exact: true }).click();
+  await expect(preview.getByText(youtube, { exact: true })).toBeAttached();
+  await expect(
+    preview.getByRole("button", { name: /Kéo trong xem trước/ }),
+  ).toHaveCount(0);
 });

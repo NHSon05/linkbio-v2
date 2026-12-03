@@ -11,7 +11,7 @@ const TARGET = /^\/[a-z0-9][a-z0-9-]{2,29}$/;
  * First segments of the app's own routes; exists.test.ts keeps this equal to src/app. This is routing only:
  * reserved slug names live in the database (V2-24b), which keeps pages from taking these names.
  */
-export const APP_ROOTS = ["auth", "dashboard", "login"];
+export const APP_ROOTS = ["api", "auth", "dashboard", "login"];
 
 /**
  * V2-14c / V2-31b: the address to look up for a public path, or null when it cannot be one (app routes,

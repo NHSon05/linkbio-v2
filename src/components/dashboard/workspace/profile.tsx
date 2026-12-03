@@ -1,13 +1,10 @@
 "use client";
 
-import { useState } from "react";
-import { Camera, ChevronDown, LoaderCircle, UserRound } from "lucide-react";
+import { Camera, LoaderCircle, UserRound } from "lucide-react";
 import type { Element } from "@/lib/schemas/page-v2";
 import type { PageView } from "@/lib/schemas/to-v2";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
 import { useImageUpload } from "./image-field";
 import { InlineEdit } from "./inline-edit";
 import type { UpdateDraft } from "./products";
@@ -26,7 +23,7 @@ function imageSrc(value: string | undefined) {
 /**
  * The fixed profile header of the Content page (Linktree-style): avatar, name and short description edited in place,
  * a Facebook-style cover with the avatar overlapping it, the social quick-add icons (social-links.tsx), and a switch for the page's leading
- * `social-links` element when it has one. Avatar and cover upload in place; the desktop intro sits under "Thêm tùy chọn".
+ * `social-links` element when it has one. Avatar and cover upload in place.
  */
 export function ProfileHeader({
   draft,
@@ -44,7 +41,6 @@ export function ProfileHeader({
   onToggleSocial: () => void;
   onFocus: () => void;
 }) {
-  const [more, setMore] = useState(false);
   const { profile } = draft;
   const avatar = imageSrc(profile.avatar);
   const setAvatar = (url: string) =>
@@ -165,36 +161,6 @@ export function ProfileHeader({
           </div>
         </div>
       </div>
-      <Button
-        variant="ghost"
-        size="sm"
-        className="mx-4 justify-self-start text-muted-foreground"
-        aria-expanded={more}
-        aria-controls="profile-more"
-        onClick={() => setMore(!more)}
-      >
-        <ChevronDown className={more ? "rotate-180" : undefined} />
-        Thêm tùy chọn
-      </Button>
-      {more && (
-        <div id="profile-more" className="mx-4 grid gap-3 border-t pt-3">
-          <div className="grid gap-1.5">
-            <Label htmlFor="profile-about">
-              Giới thiệu (chỉ hiện trên desktop)
-            </Label>
-            <Textarea
-              id="profile-about"
-              rows={2}
-              value={profile.about ?? ""}
-              onChange={(e) =>
-                update((d) => {
-                  d.profile.about = e.target.value;
-                })
-              }
-            />
-          </div>
-        </div>
-      )}
     </section>
   );
 }

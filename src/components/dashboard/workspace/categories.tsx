@@ -10,23 +10,27 @@ import {
   type Subcategory,
 } from "@/lib/schemas/site";
 import { randomSuffix, slugify, withSuffix } from "@/lib/slug";
+import { UrlSchema } from "@/lib/schemas/url";
 import { Panel } from "@/components/dashboard/panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
+  DialogForm,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { UpdateDraft } from "./products";
+import { ImageField } from "./image-field";
 
 // ---------- Draft edits (V2-30c): each takes the draft Site, like attachProduct() in products.tsx ----------
 
-type Fields = { name: string; slug: string };
+type Fields = { name: string; slug: string; cover?: string };
 /** The catalog part of a draft: the v2 editor draft (PageView) or a v1 Site. */
 type Site = Pick<V1Site, "catalog" | "slug">;
 
@@ -167,14 +171,22 @@ export function CategoryManager({
   const [modal, setModal] = useState<Modal | null>(null);
   const close = () => setModal(null);
   const target = modal?.category;
+  const description =
+    modal?.mode === "delete"
+      ? (modal.parent
+          ? "Danh mục con"
+          : "Danh mục và các danh mục con của nó") +
+        " sẽ bị xóa khỏi bản nháp. Sản phẩm vẫn được giữ lại."
+      : modal?.parent
+        ? `Thuộc danh mục ${modal.parent.name}.`
+        : "Danh mục cấp 1 của trang.";
   const pathOf = (...slugs: string[]) => "/" + [site.slug, ...slugs].join("/");
 
   const row = (c: Category | Subcategory, parent?: Category) => (
     <div className="flex min-w-0 items-center gap-1">
       <span className="min-w-0 flex-1 px-2">
-        <span className="block truncate text-sm font-medium">{c.name}</span>
-        <span className="block truncate text-xs text-muted-foreground">
-          {parent ? pathOf(parent.slug, c.slug) : pathOf(c.slug)} ·{" "}
+        <span className="block truncate text-lg font-medium">{c.name}</span>
+        <span className="block text-base text-muted-foreground">
           {c.items.length} sản phẩm
         </span>
       </span>
@@ -216,11 +228,16 @@ export function CategoryManager({
 
   return (
     <Panel
+      className="[&_[data-slot=card-title]]:text-xl [&_[data-slot=card-description]]:text-base"
       title="Danh mục"
       hint="Mỗi danh mục có trang riêng sau khi xuất bản. Tối đa 2 cấp: danh mục và danh mục con."
       actions={
         !locked && (
-          <Button size="sm" onClick={() => setModal({ mode: "add" })}>
+          <Button
+            size="sm"
+            className="h-8 text-base"
+            onClick={() => setModal({ mode: "add" })}
+          >
             <Plus />
             Thêm danh mục
           </Button>
@@ -271,20 +288,13 @@ export function CategoryManager({
                         ? "Thêm danh mục con"
                         : "Thêm danh mục"}
                 </DialogTitle>
-                <DialogDescription>
-                  {modal.mode === "delete"
-                    ? (modal.parent
-                        ? "Danh mục con"
-                        : "Danh mục và các danh mục con của nó") +
-                      " sẽ bị xóa khỏi bản nháp. Sản phẩm vẫn được giữ lại."
-                    : modal.parent
-                      ? `Thuộc danh mục ${modal.parent.name}.`
-                      : "Danh mục cấp 1 của trang."}
-                </DialogDescription>
               </DialogHeader>
               {modal.mode === "delete" && target ? (
                 <>
-                  <p>{target.name}</p>
+                  <DialogBody>
+                    <DialogDescription>{description}</DialogDescription>
+                    <p>{target.name}</p>
+                  </DialogBody>
                   <DialogFooter>
                     <Button variant="outline" onClick={close}>
                       Hủy
@@ -302,6 +312,7 @@ export function CategoryManager({
                 </>
               ) : (
                 <CategoryForm
+                  description={description}
                   initial={target}
                   taken={siblingSlugs(site, modal.parent?.id, target?.id)}
                   prefix={pathOf(...(modal.parent ? [modal.parent.slug] : []))}
@@ -327,12 +338,14 @@ export function CategoryManager({
 
 /** Name and slug fields. For a new category the slug follows the name until the user edits it. */
 function CategoryForm({
+  description,
   initial,
   taken,
   prefix,
   cancel,
   save,
 }: {
+  description: string;
   initial?: Fields;
   taken: string[];
   prefix: string;
@@ -340,61 +353,87 @@ function CategoryForm({
   save: (fields: Fields) => void;
 }) {
   const [name, setName] = useState(initial?.name ?? "");
+  const [cover, setCover] = useState(initial?.cover ?? "");
   const [typed, setTyped] = useState(initial?.slug);
   const [suffix] = useState(randomSuffix);
   const slug = typed ?? (name.trim() ? categorySlug(name, taken, suffix) : "");
   const problem = typed !== undefined || slug ? slugProblem(slug, taken) : "";
+  const coverProblem = !UrlSchema.safeParse(cover.trim()).success;
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!problem && name.trim()) save({ name: name.trim(), slug });
+    if (!problem && !coverProblem && name.trim()) {
+      save({ name: name.trim(), slug, cover: cover.trim() || undefined });
+    }
   }
   return (
-    <form onSubmit={submit} className="grid gap-4">
-      <div className="grid gap-1.5">
-        <Label htmlFor="category-name">Tên danh mục</Label>
-        <Input
-          id="category-name"
-          value={name}
-          maxLength={80}
-          required
-          onChange={(e) => setName(e.target.value)}
-        />
-      </div>
-      <div className="grid gap-1.5">
-        <Label htmlFor="category-slug">Slug danh mục</Label>
-        <Input
-          id="category-slug"
-          value={slug}
-          maxLength={40}
-          aria-invalid={!!problem}
-          aria-describedby={
-            problem ? "category-path category-slug-error" : "category-path"
-          }
-          onChange={(e) => setTyped(e.target.value)}
-        />
-        <p id="category-path" className="text-xs text-muted-foreground">
-          Địa chỉ: {prefix}/{slug}
-          {initial &&
-            " · Đổi slug sẽ đổi địa chỉ công khai từ lần xuất bản sau."}
-        </p>
-        {problem && (
-          <p
-            id="category-slug-error"
-            role="alert"
-            className="text-xs text-destructive"
-          >
-            {problem}
+    <DialogForm onSubmit={submit}>
+      <DialogBody>
+        <DialogDescription>{description}</DialogDescription>
+        <div className="grid gap-1.5">
+          <Label htmlFor="category-name">Tên danh mục</Label>
+          <Input
+            id="category-name"
+            value={name}
+            maxLength={80}
+            required
+            onChange={(e) => setName(e.target.value)}
+          />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="category-slug">Slug danh mục</Label>
+          <Input
+            id="category-slug"
+            value={slug}
+            maxLength={40}
+            aria-invalid={!!problem}
+            aria-describedby={
+              problem ? "category-path category-slug-error" : "category-path"
+            }
+            onChange={(e) => setTyped(e.target.value)}
+          />
+          <p id="category-path" className="text-xs text-muted-foreground">
+            Địa chỉ: {prefix}/{slug}
+            {initial &&
+              " · Đổi slug sẽ đổi địa chỉ công khai từ lần xuất bản sau."}
           </p>
-        )}
-      </div>
+          {problem && (
+            <p
+              id="category-slug-error"
+              role="alert"
+              className="text-xs text-destructive"
+            >
+              {problem}
+            </p>
+          )}
+        </div>
+        <div className="grid gap-1.5">
+          <ImageField
+            id="category-cover"
+            label="Ảnh bìa danh mục"
+            value={cover}
+            onChange={setCover}
+          />
+          <p
+            className={
+              coverProblem
+                ? "text-xs text-destructive"
+                : "text-xs text-muted-foreground"
+            }
+          >
+            {coverProblem
+              ? "Nhập liên kết ảnh hợp lệ."
+              : "Để trống để lấy ảnh từ sản phẩm đang hiển thị trong danh mục."}
+          </p>
+        </div>
+      </DialogBody>
       <DialogFooter>
         <Button variant="outline" type="button" onClick={cancel}>
           Hủy
         </Button>
-        <Button type="submit" disabled={!!problem}>
+        <Button type="submit" disabled={!!problem || coverProblem}>
           {initial ? "Cập nhật bản nháp" : "Thêm vào bản nháp"}
         </Button>
       </DialogFooter>
-    </form>
+    </DialogForm>
   );
 }

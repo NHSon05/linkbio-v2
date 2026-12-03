@@ -1,6 +1,14 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type FocusEvent,
+  type FormEvent,
+} from "react";
 import {
   Copy,
   Link2,
@@ -12,6 +20,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { ProductSchema, type Product } from "@/lib/schemas/site";
+import type { ProductMetadata } from "@/lib/product-metadata";
 import { addElement } from "@/lib/elements/list";
 import { flatElements } from "@/lib/schemas/page-v2";
 import type { PageView } from "@/lib/schemas/to-v2";
@@ -28,13 +37,15 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Panel } from "@/components/dashboard/panel";
 import { Button } from "@/components/ui/button";
+import { BrandLoading } from "@/components/brand-loading";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
-  DialogDescription,
   DialogFooter,
+  DialogForm,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -48,6 +59,14 @@ import {
 
 /** Applies an edit to a copy of the current v2 draft (editor.tsx). */
 export type UpdateDraft = (change: (draft: PageView) => void) => void;
+type ProductLinkField = "url" | "affiliateUrl";
+
+function pastedProductUrl(event: ClipboardEvent<HTMLInputElement>) {
+  const url = event.clipboardData.getData("text").trim();
+  if (!ProductSchema.shape.url.safeParse(url).success) return;
+  event.preventDefault();
+  return url;
+}
 
 export function ProductThumb({
   product,
@@ -66,7 +85,7 @@ export function ProductThumb({
     <span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-md bg-muted">
       {image && ["http:", "https:"].includes(image.protocol) ? (
         /* eslint-disable-next-line @next/next/no-img-element -- Ảnh sản phẩm từ nhiều nhà bán hàng. */
-        <img alt="" className="size-full object-contain p-1" src={image.href} />
+        <img alt="" className="size-full object-cover" src={image.href} />
       ) : (
         <ShoppingBag size={18} />
       )}
@@ -129,8 +148,29 @@ export function ProductManager({
   const [modal, setModal] = useState<{
     mode: "add" | "detail" | "edit" | "delete";
     product: Product;
+    metadata?: {
+      field: ProductLinkField;
+      pending: boolean;
+    };
+    suggestions?: Partial<Record<ProductLinkField, ProductMetadata>>;
+    title?: string;
   } | null>(null);
   const [error, setError] = useState("");
+  const lookup = useRef<AbortController>(null);
+  const preferredField = modal?.metadata?.field ?? "url";
+  const preferred = modal?.suggestions?.[preferredField];
+  const fallback =
+    modal?.suggestions?.[preferredField === "url" ? "affiliateUrl" : "url"];
+  const suggestedTitle = preferred?.title ?? fallback?.title;
+  const suggestedImage = preferred?.image ?? fallback?.image;
+  const title = modal?.title ?? suggestedTitle ?? modal?.product.title ?? "";
+  const loadingMetadata = modal?.metadata?.pending ?? false;
+  const waitingForTitle = loadingMetadata && !title.trim();
+  const cancelLookup = useCallback(() => {
+    lookup.current?.abort();
+    lookup.current = null;
+  }, []);
+  useEffect(() => cancelLookup, [cancelLookup]);
   const visible = catalog.products.filter(
     (p) =>
       (!collection || collection.items.includes(p.id)) &&
@@ -139,19 +179,115 @@ export function ProductManager({
         .includes(filter.trim().toLocaleLowerCase("vi")),
   );
   const close = () => {
+    cancelLookup();
     setModal(null);
     setError("");
   };
+  function changeProductLink(field: ProductLinkField, url: string) {
+    if (modal?.metadata?.field === field) cancelLookup();
+    setModal(
+      (current) =>
+        current && {
+          ...current,
+          product: { ...current.product, [field]: url },
+          suggestions: { ...current.suggestions, [field]: undefined },
+          metadata:
+            current.metadata?.field === field ? undefined : current.metadata,
+        },
+    );
+  }
+  async function autofill(
+    id: string,
+    url: string,
+    field: ProductLinkField = "url",
+  ) {
+    cancelLookup();
+    const controller = new AbortController();
+    lookup.current = controller;
+    setModal((current) =>
+      current?.mode === "add" && current.product.id === id
+        ? {
+            ...current,
+            product: { ...current.product, [field]: url },
+            metadata: { field, pending: true },
+            suggestions:
+              current.product[field]?.trim() === url
+                ? current.suggestions
+                : { ...current.suggestions, [field]: undefined },
+          }
+        : current,
+    );
+    let result: ProductMetadata = {};
+    const timeout = setTimeout(() => controller.abort(), 12_000);
+    try {
+      const response = await fetch("/api/v1/products/metadata", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+        signal: controller.signal,
+      });
+      if (response.ok) result = (await response.json()).data ?? {};
+    } catch {
+      // The title and image can still be entered manually.
+    } finally {
+      clearTimeout(timeout);
+    }
+    if (lookup.current === controller) {
+      lookup.current = null;
+      setModal((current) =>
+        current?.mode === "add" &&
+        current.product.id === id &&
+        current.product[field] === url
+          ? {
+              ...current,
+              metadata: { field, pending: false },
+              suggestions: {
+                ...current.suggestions,
+                [field]: {
+                  title: result.title ?? current.suggestions?.[field]?.title,
+                  image: result.image ?? current.suggestions?.[field]?.image,
+                },
+              },
+            }
+          : current,
+      );
+    }
+  }
+  function lookupOnBlur(event: FocusEvent<HTMLInputElement>) {
+    if (modal?.mode !== "add" || loadingMetadata || modal.suggestions?.url)
+      return;
+    const { currentTarget, relatedTarget } = event;
+    // Inserting the loader during blur can move the button before its click.
+    if (
+      title.trim() &&
+      relatedTarget instanceof HTMLButtonElement &&
+      relatedTarget.type === "submit" &&
+      relatedTarget.form === currentTarget.form
+    )
+      return;
+    const url = currentTarget.value.trim();
+    if (ProductSchema.shape.url.safeParse(url).success)
+      void autofill(modal.product.id, url);
+  }
+  function lookupOnPaste(
+    field: ProductLinkField,
+    event: ClipboardEvent<HTMLInputElement>,
+  ) {
+    if (modal?.mode !== "add") return;
+    const url = pastedProductUrl(event);
+    if (url) void autofill(modal.product.id, url, field);
+  }
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!modal || locked) return;
+    if (!modal || locked || waitingForTitle) return;
     const form = new FormData(e.currentTarget);
     const field = (k: string) => String(form.get(k) || "").trim();
+    const affiliateUrl = field("affiliateUrl");
     const parsed = ProductSchema.safeParse({
       ...modal.product,
       title: field("title"),
-      url: field("url"),
-      affiliateUrl: field("affiliateUrl") || undefined,
+      url: field("url") || (modal.mode === "add" ? affiliateUrl : ""),
+      affiliateUrl: affiliateUrl || undefined,
       image: field("image") || undefined,
       visible: field("visible") === "yes",
     });
@@ -173,13 +309,14 @@ export function ProductManager({
     update((d) => removeProduct(d, id));
     close();
   }
-  function startAdd(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  function startAdd(url: string) {
     if (locked) return;
+    const id = crypto.randomUUID();
     setModal({
       mode: "add",
-      product: { id: crypto.randomUUID(), url: link.trim(), title: "" },
+      product: { id, url, title: "" },
     });
+    if (url) void autofill(id, url);
   }
   return (
     <div className="grid min-w-0 gap-4">
@@ -207,7 +344,10 @@ export function ProductManager({
       {!locked && (
         <Panel title="Thêm từ liên kết">
           <form
-            onSubmit={startAdd}
+            onSubmit={(event) => {
+              event.preventDefault();
+              startAdd(link.trim());
+            }}
             className="flex flex-wrap items-center gap-2 rounded-lg bg-muted p-2 sm:rounded-full"
           >
             <span className="grid size-9 shrink-0 place-items-center rounded-full bg-card">
@@ -220,6 +360,12 @@ export function ProductManager({
               placeholder="Dán liên kết sản phẩm…"
               value={link}
               onChange={(e) => setLink(e.target.value)}
+              onPaste={(event) => {
+                const url = pastedProductUrl(event);
+                if (!url) return;
+                setLink(url);
+                startAdd(url);
+              }}
               className="min-w-24 flex-1 rounded-full border-0 bg-transparent px-1"
             />
             <Button type="submit">
@@ -343,7 +489,7 @@ export function ProductManager({
           if (!v) close();
         }}
       >
-        <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
+        <DialogContent className="sm:max-w-lg">
           {modal && (
             <>
               <DialogHeader>
@@ -356,50 +502,47 @@ export function ProductManager({
                         ? "Sửa sản phẩm"
                         : "Xóa sản phẩm?"}
                 </DialogTitle>
-                <DialogDescription>
-                  {modal.mode === "delete"
-                    ? "Sản phẩm sẽ được gỡ khỏi các bộ sưu tập và danh mục trong bản nháp."
-                    : modal.mode === "detail"
-                      ? "Chi tiết sản phẩm affiliate"
-                      : "Thông tin hiển thị trên trang bio của bạn."}
-                </DialogDescription>
               </DialogHeader>
               {modal.mode === "detail" ? (
                 <>
-                  <div className="flex items-center gap-3">
-                    <ProductThumb
-                      product={modal.product}
-                      landingUrl={landingUrl}
-                    />
-                    <div>
-                      <p className="text-xs text-muted-foreground">
-                        {modal.product.visible === false ? "Đã ẩn" : "Hiển thị"}
-                      </p>
+                  <DialogBody>
+                    <div className="flex items-center gap-3">
+                      <ProductThumb
+                        product={modal.product}
+                        landingUrl={landingUrl}
+                      />
+                      <div>
+                        <p className="text-xs text-muted-foreground">
+                          {modal.product.visible === false
+                            ? "Đã ẩn"
+                            : "Hiển thị"}
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                  <dl className="grid gap-2 text-sm">
-                    {[
-                      ["Liên kết sản phẩm", modal.product.url],
-                      ["Liên kết affiliate", modal.product.affiliateUrl],
-                    ].map(
-                      ([label, url]) =>
-                        url && (
-                          <div key={label}>
-                            <dt className="text-muted-foreground">{label}</dt>
-                            <dd>
-                              <a
-                                className="break-all underline"
-                                href={url}
-                                target="_blank"
-                                rel="noreferrer"
-                              >
-                                {url}
-                              </a>
-                            </dd>
-                          </div>
-                        ),
-                    )}
-                  </dl>
+                    <dl className="grid gap-2 text-sm">
+                      {[
+                        ["Liên kết sản phẩm", modal.product.url],
+                        ["Liên kết affiliate", modal.product.affiliateUrl],
+                      ].map(
+                        ([label, url]) =>
+                          url && (
+                            <div key={label}>
+                              <dt className="text-muted-foreground">{label}</dt>
+                              <dd>
+                                <a
+                                  className="break-all underline"
+                                  href={url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                >
+                                  {url}
+                                </a>
+                              </dd>
+                            </div>
+                          ),
+                      )}
+                    </dl>
+                  </DialogBody>
                   {!locked && (
                     <DialogFooter>
                       <Button
@@ -420,7 +563,9 @@ export function ProductManager({
                 </>
               ) : modal.mode === "delete" ? (
                 <>
-                  <p>{modal.product.title}</p>
+                  <DialogBody>
+                    <p>{modal.product.title}</p>
+                  </DialogBody>
                   <DialogFooter>
                     <Button variant="outline" onClick={close}>
                       Hủy
@@ -431,85 +576,135 @@ export function ProductManager({
                   </DialogFooter>
                 </>
               ) : (
-                <form onSubmit={submit} className="grid gap-4">
-                  {(
-                    [
-                      { key: "title", label: "Tên sản phẩm" },
-                      { key: "url", label: "Liên kết sản phẩm" },
-                      { key: "affiliateUrl", label: "Liên kết affiliate" },
-                    ] as const
-                  ).map(({ key, label }) => (
-                    <div key={key} className="grid gap-1.5">
-                      <Label htmlFor={"product-" + key}>{label}</Label>
+                <DialogForm onSubmit={submit}>
+                  <DialogBody>
+                    {loadingMetadata && (
+                      <BrandLoading
+                        label="Đang lấy tên và ảnh sản phẩm…"
+                        className="rounded-md bg-muted px-3 py-2"
+                      />
+                    )}
+                    {modal.metadata &&
+                      !loadingMetadata &&
+                      !(suggestedTitle && suggestedImage) && (
+                        <p
+                          role="status"
+                          className="text-sm text-muted-foreground"
+                        >
+                          Bạn có thể nhập thủ công thông tin còn thiếu.
+                        </p>
+                      )}
+                    <div className="grid gap-1.5">
+                      <Label htmlFor="product-title">Tên sản phẩm</Label>
                       <Input
-                        id={"product-" + key}
-                        name={key}
-                        type={
-                          key === "url" || key === "affiliateUrl"
-                            ? "url"
-                            : "text"
-                        }
-                        defaultValue={modal.product[key]}
-                        required={key === "url" || key === "title"}
+                        id="product-title"
+                        name="title"
+                        value={title}
+                        onChange={(event) => {
+                          const title = event.target.value;
+                          setModal(
+                            (current) => current && { ...current, title },
+                          );
+                        }}
+                        required
                       />
                     </div>
-                  ))}
-                  <ProductImage defaultValue={modal.product.image ?? ""} />
-                  <div className="flex flex-wrap gap-3">
-                    <Select
-                      name="visible"
-                      defaultValue={
-                        modal.product.visible === false ? "no" : "yes"
-                      }
-                    >
-                      <SelectTrigger aria-label="Hiển thị sản phẩm">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="yes">Hiển thị</SelectItem>
-                        <SelectItem value="no">Ẩn sản phẩm</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    {modal.mode === "add" && !!catalog.collections.length && (
+                    <div className="grid gap-1.5">
+                      <Label htmlFor="product-url">Liên kết sản phẩm</Label>
+                      <Input
+                        id="product-url"
+                        name="url"
+                        type="url"
+                        value={modal.product.url}
+                        onChange={(event) =>
+                          changeProductLink("url", event.target.value)
+                        }
+                        onBlur={lookupOnBlur}
+                        onPaste={(event) => lookupOnPaste("url", event)}
+                        required={
+                          modal.mode !== "add" ||
+                          !modal.product.affiliateUrl?.trim()
+                        }
+                      />
+                    </div>
+                    <div className="grid gap-1.5">
+                      <Label htmlFor="product-affiliateUrl">
+                        Liên kết affiliate
+                      </Label>
+                      <Input
+                        id="product-affiliateUrl"
+                        name="affiliateUrl"
+                        type="url"
+                        value={modal.product.affiliateUrl ?? ""}
+                        onChange={(event) =>
+                          changeProductLink("affiliateUrl", event.target.value)
+                        }
+                        onPaste={(event) =>
+                          lookupOnPaste("affiliateUrl", event)
+                        }
+                      />
+                    </div>
+                    <ProductImage
+                      product={modal.product}
+                      landingUrl={landingUrl}
+                      suggestion={suggestedImage}
+                    />
+                    <div className="flex flex-wrap gap-3">
                       <Select
-                        name="collection"
+                        name="visible"
                         defaultValue={
-                          collection?.id ?? catalog.collections[0].id
+                          modal.product.visible === false ? "no" : "yes"
                         }
                       >
-                        <SelectTrigger aria-label="Bộ sưu tập">
+                        <SelectTrigger aria-label="Hiển thị sản phẩm">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          {catalog.collections.map((c) => (
-                            <SelectItem value={c.id} key={c.id}>
-                              {c.name}
-                            </SelectItem>
-                          ))}
+                          <SelectItem value="yes">Hiển thị</SelectItem>
+                          <SelectItem value="no">Ẩn sản phẩm</SelectItem>
                         </SelectContent>
                       </Select>
+                      {modal.mode === "add" && !!catalog.collections.length && (
+                        <Select
+                          name="collection"
+                          defaultValue={
+                            collection?.id ?? catalog.collections[0].id
+                          }
+                        >
+                          <SelectTrigger aria-label="Bộ sưu tập">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {catalog.collections.map((c) => (
+                              <SelectItem value={c.id} key={c.id}>
+                                {c.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      )}
+                    </div>
+                    <CategoryChecks
+                      categories={catalog.categories}
+                      productId={modal.product.id}
+                    />
+                    {error && (
+                      <p role="alert" className="text-sm text-destructive">
+                        {error}
+                      </p>
                     )}
-                  </div>
-                  <CategoryChecks
-                    categories={catalog.categories}
-                    productId={modal.product.id}
-                  />
-                  {error && (
-                    <p role="alert" className="text-sm text-destructive">
-                      {error}
-                    </p>
-                  )}
+                  </DialogBody>
                   <DialogFooter>
                     <Button variant="outline" type="button" onClick={close}>
                       Hủy
                     </Button>
-                    <Button type="submit">
+                    <Button type="submit" disabled={locked || waitingForTitle}>
                       {modal.mode === "add"
                         ? "Thêm vào bản nháp"
                         : "Cập nhật bản nháp"}
                     </Button>
                   </DialogFooter>
-                </form>
+                </DialogForm>
               )}
             </>
           )}
@@ -519,18 +714,30 @@ export function ProductManager({
   );
 }
 
-/** Upload field for the product image; the hidden input carries the URL into the form's FormData. */
-function ProductImage({ defaultValue }: { defaultValue: string }) {
-  const [image, setImage] = useState(defaultValue);
+/** Use the suggestion until the user types or uploads their own image. */
+function ProductImage({
+  product,
+  landingUrl,
+  suggestion,
+}: {
+  product: Product;
+  landingUrl: string;
+  suggestion?: string;
+}) {
+  const [edited, setEdited] = useState<string>();
+  const image = edited ?? suggestion ?? product.image ?? "";
   return (
     <>
       <ImageField
         id="product-image"
         label="Ảnh sản phẩm"
         value={image}
-        onChange={setImage}
+        onChange={setEdited}
       />
       <input type="hidden" name="image" value={image} />
+      {ProductSchema.shape.url.safeParse(image).success && (
+        <ProductThumb product={{ ...product, image }} landingUrl={landingUrl} />
+      )}
     </>
   );
 }

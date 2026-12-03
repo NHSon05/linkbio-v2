@@ -27,8 +27,15 @@ const beVietnamPro = Be_Vietnam_Pro({
 const fonts = [geistMono, sora, manrope, inter, dmSans, beVietnamPro].map((f) => f.variable).join(" ");
 
 export const metadata: Metadata = {
-  title: "bio-link dashboard",
+  title: "Linktree",
   description: "Quản trị landing page link-in-bio: template, layout, theme, preview.",
+  icons: {
+    icon: {
+      url: "/logo/linktree.png?v=brandmark",
+      type: "image/png",
+      sizes: "204x204",
+    },
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

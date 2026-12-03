@@ -1,4 +1,7 @@
+import { addTransitionType, startTransition } from "react";
 import { isValidGlobalSlug } from "./slug";
+
+export const WORKSPACE_NAVIGATION = "workspace-navigation";
 
 const viewPaths = {
   home: undefined,
@@ -30,7 +33,11 @@ export function workspaceUrl(view: Section, slug?: string) {
 /** A view change keeps the current editor mounted, including its unsaved draft. */
 export function navigateWorkspace(view: Section, slug?: string) {
   const path = workspaceUrl(view, slug);
-  if (window.location.pathname !== path) window.history.pushState(null, "", path);
+  if (window.location.pathname === path) return;
+  startTransition(() => {
+    addTransitionType(WORKSPACE_NAVIGATION);
+    window.history.pushState(null, "", path);
+  });
 }
 
 export function parseWorkspacePath(

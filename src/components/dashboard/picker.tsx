@@ -7,6 +7,7 @@ import type { AnyLinktree, Holder, MySocialPage } from "@/lib/pages";
 import { Panel, StatusPill } from "@/components/dashboard/panel";
 import { Segmented } from "@/components/dashboard/segmented";
 import { Badge } from "@/components/ui/badge";
+import { DashboardAvatar } from "@/components/dashboard/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -23,6 +24,8 @@ import {
   type NicheStyle,
 } from "@/lib/niche";
 import { cn } from "@/lib/utils";
+import { workspaceUrl } from "@/lib/dashboard-url";
+import { isValidGlobalSlug } from "@/lib/slug";
 
 const normalize = (s: string) =>
   s
@@ -247,64 +250,6 @@ export function paginate<T>(rows: T[], page: number, size = PAGE_SIZE) {
   };
 }
 
-/** An avatar URL safe to put in <img src>: absolute http(s) only, anything else (javascript:, data:, relative) is null. */
-export function safeAvatarUrl(url: string | null | undefined): string | null {
-  if (!url) return null;
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === "https:" || parsed.protocol === "http:"
-      ? parsed.href
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-/** One or two letters for an avatar fallback: the first letters of the first and last words. */
-export function initials(name: string | null | undefined) {
-  const words = (name ?? "").trim().split(/\s+/).filter(Boolean);
-  if (!words.length) return "?";
-  const first = (w: string) => Array.from(w)[0] ?? "";
-  return (
-    first(words[0]) + (words.length > 1 ? first(words[words.length - 1]) : "")
-  ).toLocaleUpperCase("vi");
-}
-
-/** A holder's avatar (external, e.g. Google): initials in a circle when there is no usable URL or it fails to load. */
-export function HolderAvatar({
-  name,
-  url,
-}: {
-  name: string;
-  url: string | null;
-}) {
-  const [failed, setFailed] = useState(false);
-  const src = safeAvatarUrl(url);
-  if (!src || failed) {
-    return (
-      <span
-        aria-hidden="true"
-        className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-[9px] font-semibold text-muted-foreground"
-      >
-        {initials(name)}
-      </span>
-    );
-  }
-  return (
-    /* eslint-disable-next-line @next/next/no-img-element -- Ảnh đại diện từ nhà cung cấp đăng nhập (Google). */
-    <img
-      src={src}
-      alt=""
-      width={20}
-      height={20}
-      loading="lazy"
-      referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
-      className="size-5 shrink-0 rounded-full object-cover"
-    />
-  );
-}
-
 function Pager({
   label,
   page,
@@ -396,15 +341,24 @@ function EmptyRow({
 
 const CreateOrOpen = ({
   pageId,
+  slug,
   socialPageId,
 }: {
   pageId: string | null;
+  slug: string | null;
   socialPageId: string;
 }) =>
   pageId ? (
     <Button asChild variant="secondary">
-      <Link href={"/?" + new URLSearchParams({ page: pageId })} prefetch={false}>
-        Mở trình chỉnh sửa
+      <Link
+        href={
+          slug && isValidGlobalSlug(slug)
+            ? workspaceUrl("home", slug)
+            : "/?" + new URLSearchParams({ page: pageId })
+        }
+        prefetch={false}
+      >
+        Chỉnh sửa
         <ArrowRight />
       </Link>
     </Button>
@@ -430,19 +384,21 @@ export function SocialPagePicker({
   mine,
   all,
   initialStatus = "active",
+  creating = false,
 }: {
   mine: MySocialPage[];
   all: AnyLinktree[];
   /** The status filter "Tất cả Linktree" opens on: active social pages by default. */
   initialStatus?: StatusFilter;
+  creating?: boolean;
 }) {
   const [tab, setTab] = useState<"mine" | "all">(
-    mine.length || !all.length ? "mine" : "all",
+    all.length && (creating || !mine.length) ? "all" : "mine",
   );
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<LinktreeFilter>("any");
   const [holder, setHolder] = useState<string>(ALL);
-  const [platform, setPlatform] = useState<string>(DEFAULT_PLATFORM);
+  const [platform, setPlatform] = useState<string>(creating ? ALL : DEFAULT_PLATFORM);
   const [niche, setNiche] = useState<string>(ALL);
   const [status, setStatus] = useState<StatusFilter>(initialStatus);
   const [page, setPage] = useState(1);
@@ -495,14 +451,9 @@ export function SocialPagePicker({
           );
 
   return (
-    <div className="grid max-w-5xl gap-5">
+    <div className="grid grid-cols-1 gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="workspace-title">Chọn trang</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Mỗi trang mạng xã hội có một Linktree riêng tại địa chỉ /{"{slug}"}.
-          </p>
-        </div>
+        <h1 className="workspace-title">{creating ? "Tạo Linktree" : "Chọn trang"}</h1>
         {all.length > 0 && (
           <Segmented
             aria-label="Danh sách"
@@ -521,7 +472,7 @@ export function SocialPagePicker({
             <Input
               type="search"
               aria-label="Lọc theo tên, nền tảng hoặc slug"
-              placeholder="Lọc theo tên, nền tảng hoặc slug…"
+              placeholder="Tìm trang…"
               value={query}
               onChange={(e) => reset(setQuery)(e.target.value)}
               className="max-w-sm"
@@ -571,14 +522,14 @@ export function SocialPagePicker({
                 <SelectItem value={NO_HOLDER}>Chưa có người giữ</SelectItem>
                 {holders.map((h) => (
                   <SelectItem key={h.user_id} value={h.user_id}>
-                    <HolderAvatar name={holderName(h)} url={h.avatar_url} />
+                    <DashboardAvatar name={holderName(h)} url={h.avatar_url} />
                     {holderName(h)}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           )}
-          {tab === "all" && (
+          {tab === "all" && !creating && (
             <Select
               value={status}
               onValueChange={(value) => reset(setStatus)(value as StatusFilter)}
@@ -598,9 +549,10 @@ export function SocialPagePicker({
               </SelectContent>
             </Select>
           )}
-          {tab === "all" && (
+          {tab === "all" && !creating && (
             <Segmented
               aria-label="Lọc theo Linktree"
+              className="ml-auto"
               value={filter}
               onValueChange={reset(setFilter)}
               options={[
@@ -615,15 +567,15 @@ export function SocialPagePicker({
       {tab === "mine" ? (
         mine.length === 0 ? (
           <Panel
-            title="Bạn chưa được giao trang mạng xã hội nào"
-            hint="Khi quản trị viên giao cho bạn một trang mạng xã hội đang hoạt động, trang đó sẽ hiện ở đây."
+            title={creating ? "Chưa có trang để tạo Linktree" : "Bạn chưa được giao trang mạng xã hội nào"}
+            hint={creating ? "Chọn một trang mạng xã hội đang hoạt động và chưa có Linktree trong EOS-SOFT." : "Khi quản trị viên giao cho bạn một trang mạng xã hội đang hoạt động, trang đó sẽ hiện ở đây."}
           />
         ) : (
           <ul className="grid gap-2.5" aria-label="Trang mạng xã hội của bạn">
             {minePage.items.map((row) => (
               <li
                 key={row.social_page_id}
-                className="flex flex-wrap items-center gap-3 rounded-lg border bg-card px-4 py-3"
+                className="flex flex-wrap items-center gap-3 rounded-lg border bg-card p-4 sm:px-6 sm:py-5"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -644,6 +596,7 @@ export function SocialPagePicker({
                 {row.page_id && pageStatus(row.is_live)}
                 <CreateOrOpen
                   pageId={row.page_id}
+                  slug={row.slug}
                   socialPageId={row.social_page_id}
                 />
               </li>
@@ -658,7 +611,7 @@ export function SocialPagePicker({
           {allPage.items.map((row) => (
             <li
               key={row.social_page_id}
-              className="flex flex-wrap items-center gap-3 rounded-lg border bg-card px-4 py-3"
+              className="flex flex-wrap items-center gap-3 rounded-lg border bg-card p-4 sm:px-6 sm:py-5"
             >
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -689,7 +642,6 @@ export function SocialPagePicker({
                     {row.page_id ? "/" + row.slug : "Chưa có Linktree"}
                   </span>
                   <span aria-hidden="true">·</span>
-                  <span>Người giữ:</span>
                   {row.holders.length ? (
                     row.holders.map((h, i) => (
                       <span
@@ -704,20 +656,20 @@ export function SocialPagePicker({
                             : undefined
                         }
                       >
-                        <HolderAvatar name={holderName(h)} url={h.avatar_url} />
+                        <DashboardAvatar name={holderName(h)} url={h.avatar_url} />
                         {holderName(h)}
                         {i < row.holders.length - 1 && ","}
                       </span>
                     ))
                   ) : (
-                    <span>không có</span>
+                    <span>Chưa giao</span>
                   )}
                   {row.updated_at && (
                     <>
                       <span aria-hidden="true">·</span>
-                      <span>
-                        Cập nhật {date.format(new Date(row.updated_at))}
-                      </span>
+                      <time dateTime={row.updated_at} title="Cập nhật">
+                        {date.format(new Date(row.updated_at))}
+                      </time>
                     </>
                   )}
                 </div>
@@ -725,6 +677,7 @@ export function SocialPagePicker({
               {row.page_id && pageStatus(row.is_live)}
               <CreateOrOpen
                 pageId={row.page_id}
+                slug={row.slug}
                 socialPageId={row.social_page_id}
               />
             </li>

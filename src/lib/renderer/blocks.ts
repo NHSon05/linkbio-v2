@@ -96,7 +96,7 @@ export const BLOCK_SPECS: Record<string, BlockSpec> = {
   },
   subscribe: {
     label: "Đăng ký nhận tin",
-    hint: "Nút mở biểu mẫu của bạn (Google Form, Mailchimp…) ở tab mới. LinkBio không lưu email nào.",
+    hint: "Nút mở biểu mẫu của bạn (Google Form, Mailchimp…) ở tab mới. Linktree không lưu email nào.",
     fields: [
       { key: "title", label: "Tiêu đề", kind: "text" },
       { key: "subtext", label: "Mô tả", kind: "textarea" },

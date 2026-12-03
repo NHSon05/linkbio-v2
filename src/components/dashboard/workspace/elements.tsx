@@ -48,6 +48,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -125,7 +126,7 @@ const COLLECTION_LAYOUT_OPTIONS: Record<
   showcase: { label: "Nổi bật", icon: Maximize },
 };
 const OPTION =
-  "h-auto flex-1 flex-col gap-1.5 rounded-lg! border bg-muted/40 px-2 py-2.5 text-xs font-medium hover:bg-muted data-[state=on]:bg-card data-[state=on]:ring-2 data-[state=on]:ring-primary";
+  "h-auto flex-1 flex-col gap-1.5 rounded-lg! border bg-muted/40 px-2 py-2.5 text-center text-base font-medium whitespace-normal hover:bg-muted data-[state=on]:bg-card data-[state=on]:ring-2 data-[state=on]:ring-primary";
 const URL_ERROR = "Chỉ dùng liên kết http(s) hoặc đường dẫn bắt đầu bằng /.";
 const urlProblem = (value: string) =>
   UrlSchema.safeParse(value).success ? null : URL_ERROR;
@@ -600,7 +601,7 @@ function CollectionCard({
         transition,
       }}
       className={cn(
-        "grid gap-3 rounded-lg border bg-card p-2 pb-3 text-sm shadow-soft",
+        "grid gap-3 rounded-lg border bg-card p-2 pb-3 text-base shadow-soft",
         selected && "ring-2 ring-primary",
         isDragging && "relative z-10 shadow-float",
       )}
@@ -627,17 +628,13 @@ function CollectionCard({
             !el.visible && "opacity-60",
           )}
         >
-          <span className="text-2xs tracking-wide text-muted-foreground uppercase">
-            Bộ sưu tập · {el.children.length} phần tử
-            {!el.visible && " · đang ẩn"}
-          </span>
           <InlineEdit
             id={`el-${el.id}-title`}
             label="Tiêu đề bộ sưu tập"
             value={el.props.title ?? ""}
             placeholder="Thêm tiêu đề bộ sưu tập"
             startEditing={fresh}
-            className="text-sm font-medium"
+            className="text-lg font-medium"
             onCommit={(value) =>
               edit((c) => {
                 c.props.title = value;
@@ -702,7 +699,7 @@ function CollectionCard({
           <ToggleGroup
             type="single"
             aria-label={`Bố cục ${name}`}
-            className="grid w-full grid-cols-4"
+            className="grid w-full grid-cols-2 sm:grid-cols-4"
             value={el.props.layout}
             disabled={locked}
             onValueChange={(value) =>
@@ -733,7 +730,7 @@ function CollectionCard({
           <div
             ref={setZoneRef}
             className={cn(
-              "rounded-lg border-thick border-dashed px-3 text-center text-xs text-muted-foreground",
+              "rounded-lg border-thick border-dashed px-3 text-center text-base text-muted-foreground",
               el.children.length ? "py-2" : "py-6",
               isOver && "border-primary bg-primary/5 text-foreground",
             )}
@@ -743,7 +740,7 @@ function CollectionCard({
           {picker(
             <Button
               variant="secondary"
-              className="w-full"
+              className="w-full text-base"
               aria-label={`Thêm vào ${name}`}
               disabled={locked}
             >
@@ -757,7 +754,7 @@ function CollectionCard({
   );
 }
 
-/** Focuses a just-added card's title input (its starter text selected, so typing replaces it), or its drag handle. */
+/** Focuses a just-added card's first input and selects its text, or focuses the drag handle. */
 function focusCard(id: string) {
   const card = document.querySelector(`[data-element-id="${CSS.escape(id)}"]`);
   const input = card?.querySelector<HTMLInputElement>("input, textarea");
@@ -832,65 +829,67 @@ function AddPicker({
       >
         <DialogHeader>
           <DialogTitle>Thêm phần tử</DialogTitle>
+        </DialogHeader>
+        <DialogBody>
           <DialogDescription>
             {parent
               ? `Phần tử mới được thêm lên đầu ${collectionName(parent)}.`
               : "Phần tử mới được thêm lên đầu danh sách."}
           </DialogDescription>
-        </DialogHeader>
-        <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            type="search"
-            aria-label="Tìm loại phần tử"
-            placeholder="Tìm loại phần tử"
-            className="pl-8"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </div>
-        <ul className="-mx-1 grid max-h-[60vh] gap-1 overflow-y-auto px-1 sm:grid-cols-2">
-          {types.map((type) => {
-            const reason = canAdd(list, type, parent?.id)
-              ? null
-              : full
-                ? `Trang đã có tối đa ${MAX_ELEMENTS} phần tử.`
-                : "Trang đã có phần tử này.";
-            return (
-              <li key={type}>
-                {/* aria-disabled, not disabled: keyboard and screen-reader users can still reach the reason. */}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  aria-label={ELEMENTS[type].label}
-                  aria-describedby={`pick-${type}`}
-                  aria-disabled={reason ? true : undefined}
-                  onClick={() => {
-                    if (reason) return;
-                    picked.current = onPick(type);
-                    setOpen(false);
-                  }}
-                  className="grid h-auto w-full justify-normal justify-items-start gap-0.5 rounded-lg p-2.5 text-left font-normal whitespace-normal aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-transparent"
-                >
-                  <span className="text-sm font-medium">
-                    {ELEMENTS[type].label}
-                  </span>
-                  <span
-                    id={`pick-${type}`}
-                    className="text-xs text-muted-foreground"
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              type="search"
+              aria-label="Tìm loại phần tử"
+              placeholder="Tìm loại phần tử"
+              className="pl-8"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
+          <ul className="grid gap-1 sm:grid-cols-2">
+            {types.map((type) => {
+              const reason = canAdd(list, type, parent?.id)
+                ? null
+                : full
+                  ? `Trang đã có tối đa ${MAX_ELEMENTS} phần tử.`
+                  : "Trang đã có phần tử này.";
+              return (
+                <li key={type}>
+                  {/* aria-disabled, not disabled: keyboard and screen-reader users can still reach the reason. */}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    aria-label={ELEMENTS[type].label}
+                    aria-describedby={`pick-${type}`}
+                    aria-disabled={reason ? true : undefined}
+                    onClick={() => {
+                      if (reason) return;
+                      picked.current = onPick(type);
+                      setOpen(false);
+                    }}
+                    className="grid h-auto w-full justify-normal justify-items-start gap-0.5 rounded-lg p-2.5 text-left font-normal whitespace-normal aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-transparent"
                   >
-                    {reason ?? ELEMENTS[type].summary}
-                  </span>
-                </Button>
+                    <span className="text-sm font-medium">
+                      {ELEMENTS[type].label}
+                    </span>
+                    <span
+                      id={`pick-${type}`}
+                      className="text-xs text-muted-foreground"
+                    >
+                      {reason ?? ELEMENTS[type].summary}
+                    </span>
+                  </Button>
+                </li>
+              );
+            })}
+            {!types.length && (
+              <li className="p-2.5 text-sm text-muted-foreground">
+                Không có loại phần tử nào khớp.
               </li>
-            );
-          })}
-          {!types.length && (
-            <li className="p-2.5 text-sm text-muted-foreground">
-              Không có loại phần tử nào khớp.
-            </li>
-          )}
-        </ul>
+            )}
+          </ul>
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );
@@ -947,7 +946,8 @@ function ElementCard({
   } = useSortable({ id: el.id, disabled: locked });
   const label = elementLabel(el);
   const legacy = el.type === "legacy";
-  const title = legacy ? undefined : titleField(el.type);
+  const linkOnly = el.type === "button";
+  const title = legacy || linkOnly ? undefined : titleField(el.type);
   const url = legacy ? undefined : urlField(el.type);
   const props = el.props as Record<string, unknown>;
   const text = (key: string) =>
@@ -965,7 +965,7 @@ function ElementCard({
         transition,
       }}
       className={cn(
-        "rounded-lg bg-card text-sm shadow-soft",
+        "rounded-lg bg-card text-base shadow-soft",
         selected && "ring-2 ring-primary",
         isDragging && "relative z-10 shadow-float",
       )}
@@ -988,7 +988,7 @@ function ElementCard({
             !el.visible && !legacy && "opacity-60",
           )}
         >
-          {title ? (
+          {title && (
             <InlineEdit
               id={`el-${el.id}-${title.key}`}
               label={title.label}
@@ -996,11 +996,12 @@ function ElementCard({
               placeholder={`Thêm ${title.label.toLocaleLowerCase("vi")}`}
               multiline={title.kind === "textarea"}
               startEditing={fresh}
-              className="text-sm font-medium"
+              className="text-lg font-medium"
               onCommit={(value) => setProp(update, el.id, title.key, value)}
             />
-          ) : (
-            <span className="truncate text-sm font-medium">{label}</span>
+          )}
+          {!title && !linkOnly && (
+            <span className="truncate text-lg font-medium">{label}</span>
           )}
           {url && (
             <InlineEdit
@@ -1008,13 +1009,16 @@ function ElementCard({
               label={url.label}
               value={text(url.key)}
               placeholder="Thêm liên kết"
+              startEditing={linkOnly && fresh}
               validate={urlProblem}
-              className="text-xs text-muted-foreground"
+              className={
+                linkOnly ? "text-lg font-medium" : "text-base text-muted-foreground"
+              }
               onCommit={(value) => setProp(update, el.id, url.key, value)}
             />
           )}
           {legacy && (
-            <p className="text-xs text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               Khối này thuộc mẫu cũ và không còn được hỗ trợ, nên không hiện
               trên trang. Nội dung được giữ lại để không mất dữ liệu; bạn có thể
               xóa nếu không cần.
@@ -1034,8 +1038,8 @@ function ElementCard({
         {!legacy && (
           <Button
             variant="ghost"
-            size="xs"
-            className="text-muted-foreground"
+            size="sm"
+            className="text-base text-muted-foreground"
             aria-expanded={expanded}
             aria-controls={`el-${el.id}-more`}
             onClick={onExpand}
@@ -1049,8 +1053,8 @@ function ElementCard({
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
-                size="xs"
-                className="text-muted-foreground"
+                size="sm"
+                className="text-base text-muted-foreground"
                 aria-label={`Chuyển ${label} vào bộ sưu tập…`}
               >
                 <FolderInput />
@@ -1071,8 +1075,8 @@ function ElementCard({
         {onTakeOut && (
           <Button
             variant="ghost"
-            size="xs"
-            className="text-muted-foreground"
+            size="sm"
+            className="text-base text-muted-foreground"
             onClick={onTakeOut}
             aria-label={`Đưa ${label} ra ngoài ${parent ? collectionName(parent) : "bộ sưu tập"}`}
           >
@@ -1082,12 +1086,12 @@ function ElementCard({
         )}
         <Button
           variant="ghost"
-          size="icon-xs"
-          className="ml-auto text-muted-foreground hover:text-destructive"
+          size="icon-sm"
+          className="ml-auto size-9 text-muted-foreground hover:text-destructive"
           onClick={onRemove}
           aria-label={`Xóa ${label}`}
         >
-          <Trash2 />
+          <Trash2 className="size-4.5" />
         </Button>
       </div>
       {expanded && !legacy && (
@@ -1218,7 +1222,7 @@ function Field({
         <Label htmlFor={id}>{field.label}</Label>
         <Select value={text || undefined} onValueChange={onChange}>
           <SelectTrigger id={id} className="w-full">
-            <SelectValue placeholder="Chọn" />
+            <SelectValue placeholder={field.placeholder ?? "Chọn"} />
           </SelectTrigger>
           <SelectContent>
             {field.options?.map((o) => (

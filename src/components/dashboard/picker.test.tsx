@@ -3,14 +3,13 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/app/(auth)/login/actions", () => ({ signOut: vi.fn() }));
 
+import { DashboardAvatar, initials, safeAvatarUrl } from "./avatar";
 import type { AnyLinktree, MySocialPage } from "@/lib/pages";
 import {
   ALL,
   filterAllRows,
   filterMineRows,
-  HolderAvatar,
   holderOptions,
-  initials,
   NicheTag,
   nicheOptions,
   NO_HOLDER,
@@ -18,7 +17,6 @@ import {
   PAGE_SIZE,
   platformLabel,
   platformOptions,
-  safeAvatarUrl,
   SocialPagePicker,
 } from "./picker";
 
@@ -364,7 +362,7 @@ describe("avatars", () => {
 
   it("renders the image without a referrer, or initials when the URL is missing or unsafe", () => {
     const img = renderToStaticMarkup(
-      <HolderAvatar name="An Lê" url={AVATAR} />,
+      <DashboardAvatar name="An Lê" url={AVATAR} />,
     );
     expect(img).toContain(`src="${AVATAR}"`);
     expect(img).toContain('alt=""');
@@ -376,7 +374,7 @@ describe("avatars", () => {
       "javascript:alert(1)",
       "data:image/png;base64,AAAA",
     ]) {
-      const out = renderToStaticMarkup(<HolderAvatar name="An Lê" url={url} />);
+      const out = renderToStaticMarkup(<DashboardAvatar name="An Lê" url={url} />);
       expect(out).not.toContain("<img");
       expect(out).toContain(">AL<");
     }
@@ -394,8 +392,9 @@ describe("SocialPagePicker, Tất cả Linktree", () => {
   );
 
   it("links a Linktree to its editor and a social page without one to the create form", () => {
-    expect(html).toContain("/shop");
-    expect(html).toContain("Mở trình chỉnh sửa");
+    expect(html).toContain('href="/dashboard/shop"');
+    expect(html).toContain("Chỉnh sửa");
+    expect(html).not.toContain('href="/?page=');
     expect(html).toContain("Chưa có Linktree");
     expect(html).toContain(
       'href="/?social=00000000-0000-4000-8000-000000000012"',

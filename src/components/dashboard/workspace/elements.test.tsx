@@ -71,10 +71,10 @@ describe("Content page: ElementList (V2-57/58, Linktree-style)", () => {
     expect(html).toMatch(/<button[^>]*>.*?Thêm bộ sưu tập<\/button>/);
   });
 
-  it("shows a card with drag handle, in-place title and link, switch and delete action", () => {
+  it("shows the link in place and keeps its custom label in the card options", () => {
     const html = render();
     expect(html).toContain('aria-label="Kéo để sắp xếp Mua ngay"');
-    expect(html).toContain('aria-label="Sửa Chữ trên nút"');
+    expect(html).not.toContain('aria-label="Sửa Chữ trên nút"');
     expect(html).toContain('aria-label="Sửa Liên kết"');
     expect(html).toContain("https://x.vn");
     expect(html).toContain('aria-label="Hiện/Ẩn Mua ngay"');

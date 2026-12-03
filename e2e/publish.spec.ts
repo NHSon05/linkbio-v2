@@ -24,9 +24,7 @@ test("owner creates, saves and publishes a page at /{slug}", async ({
   const page = await ctx.newPage();
   await signUp(page, son);
   // The create form is pre-filled with a free slug suggested from the Social Page name.
-  await expect(page.getByLabel("Slug", { exact: true })).toHaveValue(
-    son.name,
-  );
+  await expect(page.getByLabel("Slug", { exact: true })).toHaveValue(son.name);
   const slug = await createPage(page);
   const path = `/${slug}`;
 
@@ -86,7 +84,7 @@ test("a page name suggests a slug until the user edits it", async ({
 
   await createPage(page);
   await expect(
-    page.getByRole("link", { name: `Đang sửa /${custom}. Chọn trang khác` }),
+    page.getByRole("button", { name: `Đổi trang. Đang sửa /${custom}` }),
   ).toBeVisible();
 });
 

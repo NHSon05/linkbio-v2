@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { cn } from "@/lib/utils";
 
 /** 320 × 650 phone with a notch; the content scrolls inside the screen. */
@@ -15,7 +22,10 @@ export function PhoneFrame({ className, children, ...props }: ComponentProps<"di
       {...props}
     >
       <span className="absolute top-2 left-1/2 z-[2] h-[26px] w-24 -translate-x-1/2 rounded-full bg-[#141414]" />
-      <div className="size-full [scrollbar-width:none] overflow-y-auto rounded-[35px] bg-white [&::-webkit-scrollbar]:hidden">
+      <div
+        data-slot="preview-viewport"
+        className="size-full [scrollbar-width:none] overflow-y-auto rounded-[35px] bg-white [&::-webkit-scrollbar]:hidden"
+      >
         {children}
       </div>
     </div>
@@ -57,8 +67,14 @@ export function BrowserFrame({ url, viewport = { width: 1280, height: 800 }, cla
       </div>
       <div ref={box} className="relative overflow-hidden" style={{ height: viewport.height * scale }}>
         <div
+          data-slot="preview-viewport"
           className="absolute top-0 left-0 origin-top-left overflow-y-auto bg-white"
-          style={{ width: viewport.width, height: viewport.height, transform: `scale(${scale})` }}
+          style={{
+            width: viewport.width,
+            height: viewport.height,
+            transform: `scale(${scale})`,
+            "--preview-control-scale": scale ? 1 / scale : 1,
+          } as CSSProperties}
         >
           {children}
         </div>

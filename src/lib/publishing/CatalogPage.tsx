@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
+import { PageTransition } from "@/components/page-transition";
 import { BioPage } from "@/lib/renderer/BioPage";
 import { getPublishedPage } from "@/lib/publishing/published";
 import { catalogSite } from "@/lib/schemas/to-v2";
@@ -28,9 +29,11 @@ export async function CatalogContent({
   const match = findCategory(catalogSite(page.site), category, subcategory);
   if (!match) notFound();
   return (
-    <main className="min-h-dvh">
-      <BioPage site={page.site} view={match} />
-    </main>
+    <PageTransition>
+      <main className="grid min-h-dvh">
+        <BioPage site={page.site} view={match} />
+      </main>
+    </PageTransition>
   );
 }
 

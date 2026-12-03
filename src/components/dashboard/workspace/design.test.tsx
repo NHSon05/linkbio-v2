@@ -9,6 +9,7 @@ import {
   HeaderScreen,
   ROUNDNESS,
   TextScreen,
+  ThemeScreen,
   effectiveColors,
   isCustom,
   roundnessOf,
@@ -97,6 +98,26 @@ describe("Design: menu rows", () => {
     });
     expect(JSON.stringify(d.elements)).toBe(elements);
     expect(designRows(d).theme.value).toBe("Bento");
+  });
+
+  it("offers Lá xanh and resolves its cover header without rewriting the profile", () => {
+    const d = draft();
+    const elements = structuredClone(d.elements);
+    pickStyle(d, "sage");
+    expect(d.elements).toEqual(elements);
+    expect(values(d)).toMatchObject({ theme: "Lá xanh", header: "Ảnh bìa" });
+    expect(
+      renderToStaticMarkup(
+        <ThemeScreen draft={d} update={() => {}} locked={false} />,
+      ),
+    ).toMatch(/<button[^>]*aria-pressed="true"[^>]*>.*?Lá xanh<\/button>/);
+
+    setHeaderLayout(d, "classic");
+    expect(profileProps(d)).toEqual({ headerLayout: "classic" });
+    expect(values(d).header).toBe("Classic");
+    setHeaderLayout(d, "cover");
+    expect(profileProps(d)).toEqual({});
+    expect(values(d).header).toBe("Ảnh bìa");
   });
 });
 

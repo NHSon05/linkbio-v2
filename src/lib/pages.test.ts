@@ -45,6 +45,7 @@ describe("brokenDraft", () => {
     ["classic", "classic", "light"],
     ["shop-grid", "shop-grid", "light"],
     ["bento", "bento", "bento"],
+    ["sage", "sage", "sage"],
     ["video-first", "video-led", "dark"],
     ["video-led", "video-led", "dark"],
     ["blank", "blank", "light"],

@@ -92,7 +92,7 @@ async function Dashboard({
   ]);
   const creating = first(params.create) === "1";
   return (
-    <WorkspaceShell account={account} view="home" saving={false} fullWidth>
+    <WorkspaceShell account={account} view="home" saving={false}>
       <SocialPagePicker
         key={creating ? "create" : "browse"}
         mine={creating ? mine.filter((row) => !row.page_id) : mine}

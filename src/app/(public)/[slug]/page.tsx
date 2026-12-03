@@ -20,7 +20,7 @@ async function PublishedContent({ params }: { params: Params }) {
   if ("redirectTo" in page) permanentRedirect(page.redirectTo);
   return (
     <PageTransition>
-      <main className="min-h-dvh">
+      <main className="grid min-h-dvh">
         <BioPage site={page.site} />
       </main>
     </PageTransition>

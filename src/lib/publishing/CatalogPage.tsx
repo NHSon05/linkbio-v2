@@ -30,7 +30,7 @@ export async function CatalogContent({
   if (!match) notFound();
   return (
     <PageTransition>
-      <main className="min-h-dvh">
+      <main className="grid min-h-dvh">
         <BioPage site={page.site} view={match} />
       </main>
     </PageTransition>

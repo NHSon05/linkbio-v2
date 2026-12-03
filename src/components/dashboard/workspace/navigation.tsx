@@ -53,7 +53,6 @@ import {
   workspaceUrl,
   type Section,
 } from "@/lib/dashboard-url";
-import { cn } from "@/lib/utils";
 import { WorkspacePageSwitcher } from "@/components/dashboard/workspace/page-switcher";
 
 export const sections = [
@@ -92,7 +91,6 @@ type Props = {
   view: Section;
   saving: boolean;
   dirty?: boolean;
-  fullWidth?: boolean;
   children: ReactNode;
 };
 
@@ -112,7 +110,6 @@ function ShellContents({
   view,
   saving,
   dirty = false,
-  fullWidth,
   children,
 }: Props) {
   // Without a page only the picker link is shown; the sections belong to one page.
@@ -291,10 +288,7 @@ function ShellContents({
         >
           <div
             ref={content}
-            className={cn(
-              "mx-auto w-full px-4 py-7 sm:px-7 lg:px-9 lg:py-9",
-              !fullWidth && "max-w-[1560px]",
-            )}
+            className="w-full px-4 py-7 sm:px-7 lg:px-9 lg:py-9"
           >
             {children}
           </div>

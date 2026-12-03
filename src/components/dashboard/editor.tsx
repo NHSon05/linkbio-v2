@@ -237,7 +237,7 @@ export default function Editor({
                   </div>
                 </div>
               </div>
-              <footer className="sticky bottom-0 z-[5] flex flex-wrap items-center gap-2 rounded-lg border bg-card/95 px-3 py-2 shadow-soft backdrop-blur-sm">
+              <footer className="sticky bottom-0 z-5 flex flex-wrap items-center gap-2 rounded-lg border bg-card/95 px-3 py-2 shadow-soft backdrop-blur-sm">
                 <StatusPill dirty={!upToDate}>
                   {invalid
                     ? "Bản nháp đã lưu bị lỗi · lưu lại để sửa"

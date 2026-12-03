@@ -711,6 +711,44 @@ describe("BioPage collections and the email social", () => {
   });
 });
 
+describe("BioPage Lá xanh style", () => {
+  const links = [
+    ...PROFILE,
+    el("portfolio", "button", { text: "Portfolio", url: "/portfolio" }),
+  ];
+  const page = () => v2(links, { styleId: "sage" });
+
+  it("renders the cover, initials, social links and buttons from a saved config", () => {
+    const { slug, ...config } = page();
+    const out = html(
+      pageViewFromConfig(JSON.parse(JSON.stringify(config)), slug),
+    );
+    expect(out).toContain('data-style="sage"');
+    expect(out).toContain('data-header-layout="cover"');
+    expect(out).toContain('src="/img/sage-cover.webp"');
+    expect(out).toContain(">S</span>");
+    expect(out).toContain("--bio-accent:#FCFCF7");
+    expect(out).toContain('aria-label="Instagram"');
+    expect(ids(out)).toEqual(["social-instagram", "portfolio"]);
+  });
+
+  it("uses the profile's own cover and avatar, and honors an explicit classic layout", () => {
+    const d = page();
+    d.profile.cover = "https://example.com/cover.jpg";
+    d.profile.avatar = "https://example.com/avatar.jpg";
+    const out = html(d);
+    expect(out).toContain(`src="${d.profile.cover}"`);
+    expect(out).toContain(`src="${d.profile.avatar}"`);
+    expect(out).not.toContain("sage-cover.webp");
+
+    const profile = d.elements[0];
+    if (profile.type !== "profile")
+      throw new Error("Expected a profile element");
+    profile.props.headerLayout = "classic";
+    expect(html(d)).not.toContain('data-header-layout="cover"');
+  });
+});
+
 describe("BioPage button, text and colour settings (Linktree-style)", () => {
   const LINK = el("a", "button", { text: "a", url: "https://example.com/a" });
   const page = (style: object, styleId = "dark", elements = [LINK]) =>

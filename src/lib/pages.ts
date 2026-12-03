@@ -302,6 +302,7 @@ const PRESET_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const PRESET_STYLES: Record<string, StyleId> = {
   "video-led": "dark",
   bento: "bento",
+  sage: "sage",
 };
 
 /**

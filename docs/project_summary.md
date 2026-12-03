@@ -34,6 +34,8 @@ Update this file after each completed task: date, task ID, changed files, verifi
 
 ## Change log
 
+- 2026-12-03: V2-04a `scripts/cache-check.mjs` gains `--browser` (headless load, per-response source: Vercel CDN, Supabase/Cloudflare CDN or server) and a `built` time (Date − Age). Verified on Staging `/12b3-le-the-hieu`: HTML HIT hkg1; 23 of 24 responses from CDN cache. ESLint clean. Still open: purge timing (`--steps publish,rename`) and a run from a US server.
+
 - 2026-12-01 V2-22a, editor integration stage 4: Added `/dashboard/{slug}` and its Content, Shop, Design and Website views. EOS-SOFT ID links still resolve through the active user's RLS. Browser history keeps unsaved edits while changing views. Missing and inaccessible canonical editor URLs return HTTP 404. A slug change replaces the editor address, keeps the page ID and preserves permanent public redirects.
 
 - 2026-12-01 V2-26b, editor integration stage 5: Playwright now creates test employees and Social Pages and signs in through a disposable local Supabase stack. Migrations stay in EOS-SOFT. LinkBio GitHub CI keeps lint, typecheck, Vitest and build. Local lint, typecheck, production build, 407 Vitest tests and 12 Playwright tests passed. The screenshots reported zero horizontal overflow at the tested widths. Local verification used all seven official Linktree migrations from EOS-SOFT `81454ac` and fixture EOS tables. The upstream SQL suite passed 128 of 129 checks. `09_lease_takeover_after_expiry` still fails when the claim and holder read are combined. Both the claim and the new holder passed when checked in separate statements. Google OAuth and deployed verification remain pending.

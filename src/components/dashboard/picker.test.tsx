@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/app/(auth)/login/actions", () => ({ signOut: vi.fn() }));
+vi.mock("@/app/(dashboard)/actions", () => ({ createPage: vi.fn() }));
 
 import { DashboardAvatar, initials, safeAvatarUrl } from "./avatar";
 import type { AnyLinktree, MySocialPage } from "@/lib/pages";

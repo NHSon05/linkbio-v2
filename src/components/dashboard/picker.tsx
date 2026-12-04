@@ -3,7 +3,12 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, ChevronLeft, ChevronRight, Plus } from "lucide-react";
-import type { AnyLinktree, Holder, MySocialPage } from "@/lib/pages";
+import type {
+  AnyLinktree,
+  Holder,
+  LinktreePreset,
+  MySocialPage,
+} from "@/lib/pages";
 import { Panel, StatusPill } from "@/components/dashboard/panel";
 import { Segmented } from "@/components/dashboard/segmented";
 import { Badge } from "@/components/ui/badge";
@@ -25,7 +30,8 @@ import {
 } from "@/lib/niche";
 import { cn } from "@/lib/utils";
 import { workspaceUrl } from "@/lib/dashboard-url";
-import { isValidGlobalSlug } from "@/lib/slug";
+import { isValidGlobalSlug, suggestSlug } from "@/lib/slug";
+import { CreatePageDialog } from "@/components/dashboard/workspace/create-page";
 
 const normalize = (s: string) =>
   s
@@ -343,10 +349,13 @@ const CreateOrOpen = ({
   pageId,
   slug,
   socialPageId,
+  onCreate,
 }: {
   pageId: string | null;
   slug: string | null;
   socialPageId: string;
+  /** Opens the create dialog in place; the link stays as the fallback (new tab, no JS, no presets). */
+  onCreate?: () => void;
 }) =>
   pageId ? (
     <Button asChild variant="secondary">
@@ -367,6 +376,17 @@ const CreateOrOpen = ({
       <Link
         href={"/?" + new URLSearchParams({ social: socialPageId })}
         prefetch={false}
+        onClick={(event) => {
+          const plain =
+            event.button === 0 &&
+            !event.metaKey &&
+            !event.ctrlKey &&
+            !event.shiftKey &&
+            !event.altKey;
+          if (!onCreate || !plain) return;
+          event.preventDefault();
+          onCreate();
+        }}
       >
         <Plus />
         Tạo Linktree
@@ -385,9 +405,12 @@ export function SocialPagePicker({
   all,
   initialStatus = "active",
   creating = false,
+  presets = [],
 }: {
   mine: MySocialPage[];
   all: AnyLinktree[];
+  /** Linktree presets for the in-place create dialog; empty falls back to the `/?social=…` page. */
+  presets?: LinktreePreset[];
   /** The status filter "Tất cả Linktree" opens on: active social pages by default. */
   initialStatus?: StatusFilter;
   creating?: boolean;
@@ -402,6 +425,19 @@ export function SocialPagePicker({
   const [niche, setNiche] = useState<string>(ALL);
   const [status, setStatus] = useState<StatusFilter>(initialStatus);
   const [page, setPage] = useState(1);
+  const [createFor, setCreateFor] = useState<{ id: string; name: string }>();
+  // Same fallback name as the `/?social=…` page; no presets = keep the link.
+  const openCreate = (row: {
+    social_page_id: string;
+    fullname: string | null;
+  }) =>
+    presets.length
+      ? () =>
+          setCreateFor({
+            id: row.social_page_id,
+            name: row.fullname || "Trang mạng xã hội",
+          })
+      : undefined;
   // Any change to what is listed starts again at page 1.
   const reset =
     <T,>(set: (value: T) => void) =>
@@ -452,6 +488,16 @@ export function SocialPagePicker({
 
   return (
     <div className="grid grid-cols-1 gap-5">
+      {createFor && (
+        <CreatePageDialog
+          key={createFor.id}
+          socialPageId={createFor.id}
+          socialPageName={createFor.name}
+          suggestedSlug={suggestSlug(createFor.name)}
+          presets={presets}
+          onClose={() => setCreateFor(undefined)}
+        />
+      )}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h1 className="workspace-title">{creating ? "Tạo Linktree" : "Chọn trang"}</h1>
         {all.length > 0 && (
@@ -598,6 +644,7 @@ export function SocialPagePicker({
                   pageId={row.page_id}
                   slug={row.slug}
                   socialPageId={row.social_page_id}
+                  onCreate={openCreate(row)}
                 />
               </li>
             ))}
@@ -679,6 +726,7 @@ export function SocialPagePicker({
                 pageId={row.page_id}
                 slug={row.slug}
                 socialPageId={row.social_page_id}
+                onCreate={openCreate(row)}
               />
             </li>
           ))}

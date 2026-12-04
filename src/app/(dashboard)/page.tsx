@@ -86,9 +86,11 @@ async function Dashboard({
     redirect(workspaceUrl(view, legacySlug));
   }
 
-  const [mine, all] = await Promise.all([
+  // Presets load with the lists so "Tạo Linktree" opens its dialog without another request.
+  const [mine, all, presets] = await Promise.all([
     listMySocialPages(),
     listAllLinktrees(),
+    listLinktreePresets(),
   ]);
   const creating = first(params.create) === "1";
   return (
@@ -104,6 +106,7 @@ async function Dashboard({
             : all
         }
         creating={creating}
+        presets={presets}
       />
     </WorkspaceShell>
   );

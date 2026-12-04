@@ -32,6 +32,8 @@ export type MySocialPage = {
   slug: string | null;
   status: string | null;
   is_live: boolean | null;
+  /** Last activity: the Linktree's updated_at, else the social page's updated_at, else its created_at. */
+  activity_at?: string | null;
 } & NicheFields;
 
 /**
@@ -50,6 +52,8 @@ export type AnyLinktree = {
   /** Not 'active' = hidden from the public (404); elevated users keep access. */
   social_page_status: string | null;
   holders: Holder[];
+  /** As MySocialPage.activity_at; absent from an older database, which falls back to updated_at. */
+  activity_at?: string | null;
 } & NicheFields;
 
 /**
@@ -87,16 +91,38 @@ export function parseHolders(value: unknown): Holder[] {
   });
 }
 
+/**
+ * The picker's order: most recent activity first, then the Linktree id (the social page id without one) so equal
+ * times stay stable; rows without a time last. Sorts in place before the picker filters and paginates.
+ */
+export function byActivity<
+  T extends {
+    activity_at?: string | null;
+    updated_at?: string | null;
+    page_id: string | null;
+    social_page_id: string;
+  },
+>(rows: T[]): T[] {
+  const time = (row: T) =>
+    Date.parse(row.activity_at ?? row.updated_at ?? "") || -Infinity;
+  const id = (row: T) => row.page_id ?? row.social_page_id;
+  return rows.sort(
+    (a, b) => time(b) - time(a) || (id(a) < id(b) ? -1 : id(a) > id(b) ? 1 : 0),
+  );
+}
+
 /** V2-24c: the picker's rows for a holder. Throws on a database error. */
 export async function listMySocialPages(): Promise<MySocialPage[]> {
   const supabase = await createSessionClient();
   const { data, error } = await supabase.rpc("linktree_my_social_pages");
   if (error) throw new Error("Không đọc được danh sách trang mạng xã hội.");
   // niche fields: an older database without them reads as Unknown.
-  return ((data ?? []) as MySocialPage[]).map((row) => ({
-    ...row,
-    ...parseNiche(row),
-  }));
+  return byActivity(
+    ((data ?? []) as MySocialPage[]).map((row) => ({
+      ...row,
+      ...parseNiche(row),
+    })),
+  );
 }
 
 /**
@@ -107,7 +133,7 @@ export async function listAllLinktrees(): Promise<AnyLinktree[]> {
   const supabase = await createSessionClient();
   const { data, error } = await supabase.rpc("linktree_all_linktrees");
   if (error) throw new Error("Không đọc được danh sách Linktree.");
-  return ((data ?? []) as AnyLinktree[]).map((row) => {
+  const rows = ((data ?? []) as AnyLinktree[]).map((row) => {
     const hasPage = typeof row.page_id === "string" && row.page_id !== "";
     return {
       ...row,
@@ -120,6 +146,7 @@ export async function listAllLinktrees(): Promise<AnyLinktree[]> {
       ...parseNiche(row),
     };
   });
+  return byActivity(rows);
 }
 
 export type LinktreePreset = { key: string; name: string; preview: PageView };
@@ -215,7 +242,9 @@ async function isElevated(userId: string) {
 }
 
 /** Resolves an EOS-SOFT ID link to the current slug visible to this user. */
-export async function getVisiblePageSlug(pageId: string): Promise<string | null> {
+export async function getVisiblePageSlug(
+  pageId: string,
+): Promise<string | null> {
   if (!UUID.test(pageId)) return null;
   const supabase = await createSessionClient();
   const { data, error } = await supabase
@@ -228,11 +257,15 @@ export async function getVisiblePageSlug(pageId: string): Promise<string | null>
 }
 
 /** Recent editable Linktrees, using the same session RLS as the editor. */
-export async function listRecentWorkspaceCards(currentSlug: string): Promise<WorkspaceCard[]> {
+export async function listRecentWorkspaceCards(
+  currentSlug: string,
+): Promise<WorkspaceCard[]> {
   const supabase = await createSessionClient();
   const { data, error } = await supabase
     .from("pages")
-    .select("slug, live_version_id, draft:page_versions!pages_draft_version_fk(config)")
+    .select(
+      "slug, live_version_id, draft:page_versions!pages_draft_version_fk(config)",
+    )
     .neq("slug", currentSlug)
     .order("updated_at", { ascending: false })
     .order("slug")
@@ -247,8 +280,12 @@ export async function listRecentWorkspaceCards(currentSlug: string): Promise<Wor
 }
 
 /** FE-02/V2-24c: one visible page with its latest draft and live version. */
-export async function loadPageDraft(address: string, by: "id" | "slug" = "id"): Promise<PageDraft | null> {
-  if (by === "id" ? !UUID.test(address) : !isValidGlobalSlug(address)) return null;
+export async function loadPageDraft(
+  address: string,
+  by: "id" | "slug" = "id",
+): Promise<PageDraft | null> {
+  if (by === "id" ? !UUID.test(address) : !isValidGlobalSlug(address))
+    return null;
   const supabase = await createSessionClient();
   const { data: page, error } = await supabase
     .from("pages")

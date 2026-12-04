@@ -34,6 +34,8 @@ Update this file after each completed task: date, task ID, changed files, verifi
 
 ## Change log
 
+- 2026-12-04 PICK-01: “Chọn trang” lists both tabs by last activity, newest first (Linktree `updated_at`, else social page `updated_at`/`created_at`; tie by id). EOS-SOFT branch `feat/linktree-picker-activity` adds migration `20261130210000_linktree_picker_activity.sql` (`activity_at` on both picker RPCs); app sorts in `src/lib/pages.ts` and falls back to `updated_at` on an older database. Vitest, tsc, ESLint pass. Pending: apply the migration and run the edit-save-reload check.
+
 - 2026-12-03: V2-04a `scripts/cache-check.mjs` gains `--browser` (headless load, per-response source: Vercel CDN, Supabase/Cloudflare CDN or server) and a `built` time (Date − Age). Verified on Staging `/12b3-le-the-hieu`: HTML HIT hkg1; 23 of 24 responses from CDN cache. ESLint clean. Still open: purge timing (`--steps publish,rename`) and a run from a US server.
 
 - 2026-12-01 V2-22a, editor integration stage 4: Added `/dashboard/{slug}` and its Content, Shop, Design and Website views. EOS-SOFT ID links still resolve through the active user's RLS. Browser history keeps unsaved edits while changing views. Missing and inaccessible canonical editor URLs return HTTP 404. A slug change replaces the editor address, keeps the page ID and preserves permanent public redirects.

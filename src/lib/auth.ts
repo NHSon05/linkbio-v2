@@ -140,10 +140,12 @@ export const AUTH_LINK_HEADERS = {
 };
 
 export function dashboardOrigin() {
+  // DASHBOARD_URL wins; without it only a Production deploy may fall back to the live site, so local logins stay local.
   return new URL(
     process.env.DASHBOARD_URL ||
-      "https://eos-linktree.vercel.app" ||
-      "http://localhost:3000",
+      (process.env.VERCEL_ENV === "production"
+        ? "https://eos-linktree.vercel.app"
+        : "http://localhost:3000"),
   ).origin;
 }
 

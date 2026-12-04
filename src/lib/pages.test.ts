@@ -24,6 +24,7 @@ vi.mock("@/lib/auth", () => ({
 import { PageConfigV2Schema } from "@/lib/schemas/page-v2";
 import {
   brokenDraft,
+  byActivity,
   getPageTraffic,
   listAllLinktrees,
   listLinktreePresets,
@@ -64,7 +65,10 @@ describe("listLinktreePresets", () => {
       {
         key: "video-first",
         name: "Video-first",
-        default_config: { template: "video-first", profile: { title: "Video mẫu" } },
+        default_config: {
+          template: "video-first",
+          profile: { title: "Video mẫu" },
+        },
       },
       {
         key: "blank",
@@ -95,7 +99,11 @@ describe("listLinktreePresets", () => {
   it("skips a preset whose default config cannot be rendered", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     tables.templates = [
-      { key: "classic", name: "Classic", default_config: { schemaVersion: 25 } },
+      {
+        key: "classic",
+        name: "Classic",
+        default_config: { schemaVersion: 25 },
+      },
     ];
     try {
       expect(await listLinktreePresets()).toEqual([]);
@@ -328,5 +336,77 @@ describe("listAllLinktrees", () => {
     });
     tables.social_pages = [{ id: SOCIAL, status: "inactive" }];
     expect(await resolveSocialPage(SOCIAL, "u1")).toEqual({ kind: "missing" });
+  });
+});
+
+describe("byActivity", () => {
+  const row = (
+    id: string,
+    activity_at: string | null,
+    page_id: string | null = id,
+  ) => ({ page_id, social_page_id: "sp-" + id, activity_at });
+
+  it("puts the most recent activity first and breaks ties by page id, rows without a time last", () => {
+    const rows = [
+      row("a", "2026-11-01T00:00:00Z"),
+      row("x", null),
+      row("c", "2026-12-03T08:00:00.123456+00:00"),
+      row("b", "2026-12-03T08:00:00.123456+00:00"),
+      row("d", "2026-11-20T00:00:00Z", null),
+    ];
+    expect(byActivity(rows).map((r) => r.page_id ?? r.social_page_id)).toEqual([
+      "b",
+      "c",
+      "sp-d",
+      "a",
+      "x",
+    ]);
+  });
+
+  it("falls back to updated_at when the database has no activity_at (older RPC)", () => {
+    const rows = [
+      {
+        page_id: "a",
+        social_page_id: "s1",
+        updated_at: "2026-11-01T00:00:00Z",
+      },
+      {
+        page_id: "b",
+        social_page_id: "s2",
+        updated_at: "2026-12-01T00:00:00Z",
+      },
+    ];
+    expect(byActivity(rows).map((r) => r.page_id)).toEqual(["b", "a"]);
+  });
+
+  it("sorts both picker lists by activity before the client filters and paginates", async () => {
+    const mine = (id: string, activity_at: string) => ({
+      social_page_id: id,
+      fullname: id,
+      platform_type: "facebook",
+      page_id: null,
+      activity_at,
+    });
+    rpc.mockImplementation(async (name: string) => ({
+      data:
+        name === "linktree_my_social_pages"
+          ? [
+              mine("old", "2026-01-01T00:00:00Z"),
+              mine("new", "2026-12-01T00:00:00Z"),
+            ]
+          : [
+              { ...mine("old", "2026-01-01T00:00:00Z"), holders: [] },
+              { ...mine("new", "2026-12-01T00:00:00Z"), holders: [] },
+            ],
+      error: null,
+    }));
+    expect((await listMySocialPages()).map((r) => r.social_page_id)).toEqual([
+      "new",
+      "old",
+    ]);
+    expect((await listAllLinktrees()).map((r) => r.social_page_id)).toEqual([
+      "new",
+      "old",
+    ]);
   });
 });

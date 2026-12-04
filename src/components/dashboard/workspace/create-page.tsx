@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Plus } from "lucide-react";
+import { ArrowLeft, Loader2, Plus } from "lucide-react";
 import { createPage, type CreatePageState } from "@/app/(dashboard)/actions";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -29,11 +29,14 @@ export function CreatePageDialog({
   socialPageName,
   suggestedSlug,
   presets,
+  onClose,
 }: {
   socialPageId: string;
   socialPageName: string;
   suggestedSlug: string;
   presets: LinktreePreset[];
+  /** Opened in place from the picker: closing hands control back instead of leaving `/?social=…`. */
+  onClose?: () => void;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(true);
@@ -70,7 +73,8 @@ export function CreatePageDialog({
       onOpenChange={(next) => {
         if (!next && !pending) {
           setOpen(false);
-          router.replace("/");
+          if (onClose) onClose();
+          else router.replace("/");
         }
       }}
     >
@@ -185,8 +189,12 @@ export function CreatePageDialog({
                 <ArrowLeft />
                 Quay lại
               </Button>
-              <Button type="submit" disabled={pending || !template}>
-                <Plus />
+              <Button
+                type="submit"
+                disabled={pending || !template}
+                aria-busy={pending || undefined}
+              >
+                {pending ? <Loader2 className="animate-spin" /> : <Plus />}
                 {pending ? "Đang tạo…" : "Tạo trang"}
               </Button>
             </DialogFooter>

@@ -34,7 +34,7 @@ Update this file after each completed task: date, task ID, changed files, verifi
 
 ## Change log
 
-- 2026-12-04 PICK-01: “Chọn trang” lists both tabs by last activity, newest first (Linktree `updated_at`, else social page `updated_at`/`created_at`; tie by id). EOS-SOFT branch `feat/linktree-picker-activity` adds migration `20261130210000_linktree_picker_activity.sql` (`activity_at` on both picker RPCs); app sorts in `src/lib/pages.ts` and falls back to `updated_at` on an older database. Vitest, tsc, ESLint pass. Pending: apply the migration and run the edit-save-reload check.
+- 2026-12-04 PICK-01: “Chọn trang” lists both tabs by last activity, newest first (Linktree `updated_at`, else social page `updated_at`/`created_at`; tie by id). EOS-SOFT branch `feat/linktree-picker-activity-2` adds migration `20261204100000_linktree_picker_activity.sql` (`activity_at` on both picker RPCs); app sorts in `src/lib/pages.ts` and falls back to `updated_at` on an older database. Vitest (incl. order after filter + pagination), tsc, ESLint, build pass. Pending: apply the migration to Staging (approval) and run the edit-save-reload check.
 
 - 2026-12-03: V2-04a `scripts/cache-check.mjs` gains `--browser` (headless load, per-response source: Vercel CDN, Supabase/Cloudflare CDN or server) and a `built` time (Date − Age). Verified on Staging `/12b3-le-the-hieu`: HTML HIT hkg1; 23 of 24 responses from CDN cache. ESLint clean. Still open: purge timing (`--steps publish,rename`) and a run from a US server.
 

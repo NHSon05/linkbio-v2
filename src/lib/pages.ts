@@ -103,8 +103,11 @@ export function byActivity<
     social_page_id: string;
   },
 >(rows: T[]): T[] {
+  // First usable time wins: an older database (or a "my" row) may lack activity_at.
   const time = (row: T) =>
-    Date.parse(row.activity_at ?? row.updated_at ?? "") || -Infinity;
+    Date.parse(row.activity_at ?? "") ||
+    Date.parse(row.updated_at ?? "") ||
+    -Infinity;
   const id = (row: T) => row.page_id ?? row.social_page_id;
   return rows.sort(
     (a, b) => time(b) - time(a) || (id(a) < id(b) ? -1 : id(a) > id(b) ? 1 : 0),

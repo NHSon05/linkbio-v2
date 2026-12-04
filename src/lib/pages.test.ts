@@ -21,6 +21,12 @@ vi.mock("@/lib/auth", () => ({
   }),
 }));
 
+import {
+  filterAllRows,
+  filterMineRows,
+  PAGE_SIZE,
+  paginate,
+} from "@/components/dashboard/picker";
 import { PageConfigV2Schema } from "@/lib/schemas/page-v2";
 import {
   brokenDraft,
@@ -377,6 +383,69 @@ describe("byActivity", () => {
       },
     ];
     expect(byActivity(rows).map((r) => r.page_id)).toEqual(["b", "a"]);
+  });
+
+  it("skips an unusable activity_at for updated_at", () => {
+    const rows = [
+      {
+        page_id: "a",
+        social_page_id: "s1",
+        activity_at: "not a time",
+        updated_at: "2026-12-02T00:00:00Z",
+      },
+      {
+        page_id: "b",
+        social_page_id: "s2",
+        activity_at: "2026-12-01T00:00:00Z",
+      },
+    ];
+    expect(byActivity(rows).map((r) => r.page_id)).toEqual(["a", "b"]);
+  });
+
+  it("keeps the activity order after the picker's filters and pagination", () => {
+    const day = (d: number) =>
+      `2026-11-${String(d).padStart(2, "0")}T00:00:00Z`;
+    // 25 rows, odd days on tiktok; ids reversed against time so an id sort would show.
+    const rows = Array.from({ length: 25 }, (_, i) => ({
+      social_page_id: `sp-${String(25 - i).padStart(2, "0")}`,
+      fullname: `Page ${i}`,
+      platform_type: i % 2 ? "tiktok" : "facebook",
+      page_id: null,
+      slug: null,
+      status: null,
+      is_live: false,
+      niche: "Unknown",
+      niche_label: null,
+      niche_color: null,
+      activity_at: day(i + 1),
+    }));
+    const sorted = byActivity([...rows]);
+    const times = (list: { activity_at?: string | null }[]) =>
+      list.map((r) => r.activity_at);
+    const desc = (list: { activity_at?: string | null }[]) =>
+      expect(times(list)).toEqual(times(list).toSorted().reverse());
+
+    const all = [paginate(sorted, 1).items, paginate(sorted, 2).items];
+    expect(all.map((p) => p.length)).toEqual([PAGE_SIZE, 5]);
+    expect(all[0][0].activity_at).toBe(day(25));
+    desc(all.flat());
+
+    const tiktok = filterMineRows(sorted, "", { platform: "tiktok" });
+    expect(tiktok).toHaveLength(12);
+    desc(tiktok);
+    expect(paginate(tiktok, 1).items[0].activity_at).toBe(day(24));
+
+    const allTiktok = filterAllRows(
+      sorted.map((r) => ({
+        ...r,
+        updated_at: null,
+        social_page_status: "active",
+        holders: [],
+      })),
+      "",
+      { platform: "tiktok" },
+    );
+    desc(allTiktok);
   });
 
   it("sorts both picker lists by activity before the client filters and paginates", async () => {

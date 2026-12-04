@@ -140,7 +140,11 @@ export const AUTH_LINK_HEADERS = {
 };
 
 export function dashboardOrigin() {
-  return new URL(process.env.DASHBOARD_URL || "http://localhost:3000").origin;
+  return new URL(
+    process.env.DASHBOARD_URL ||
+      "https://eos-linktree.vercel.app" ||
+      "http://localhost:3000",
+  ).origin;
 }
 
 export function authRedirect(path: string, status: 303 | 307) {

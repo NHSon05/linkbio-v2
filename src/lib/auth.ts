@@ -141,11 +141,13 @@ export const AUTH_LINK_HEADERS = {
 
 export function dashboardOrigin() {
   // DASHBOARD_URL wins; without it only a Production deploy may fall back to the live site, so local logins stay local.
+  // Locally, `next dev` stores the port it actually listens on in PORT (also when 3000 is busy), so each worktree's
+  // dev server gets its own callback.
   return new URL(
     process.env.DASHBOARD_URL ||
       (process.env.VERCEL_ENV === "production"
         ? "https://eos-linktree.vercel.app"
-        : "http://localhost:3000"),
+        : `http://localhost:${process.env.PORT || 3000}`),
   ).origin;
 }
 

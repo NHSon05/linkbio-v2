@@ -22,9 +22,17 @@ describe("dashboardOrigin", () => {
 
   it("stays on localhost elsewhere", () => {
     vi.stubEnv("DASHBOARD_URL", "");
+    vi.stubEnv("PORT", "");
     vi.stubEnv("VERCEL_ENV", "preview");
     expect(dashboardOrigin()).toBe("http://localhost:3000");
     vi.stubEnv("VERCEL_ENV", "");
     expect(dashboardOrigin()).toBe("http://localhost:3000");
+  });
+
+  it("follows the dev server's port, so each worktree signs in on its own port", () => {
+    vi.stubEnv("DASHBOARD_URL", "");
+    vi.stubEnv("VERCEL_ENV", "");
+    vi.stubEnv("PORT", "3002");
+    expect(dashboardOrigin()).toBe("http://localhost:3002");
   });
 });

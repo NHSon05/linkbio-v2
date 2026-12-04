@@ -76,7 +76,11 @@ export function CreatePageDialog({
     >
       <DialogContent
         showCloseButton={!pending}
-        className={step === "preset" ? "sm:max-w-2xl" : undefined}
+        className={
+          step === "preset"
+            ? "max-w-[calc(100%-1rem)] max-sm:h-[calc(100dvh-1rem)] max-sm:max-h-[calc(100dvh-1rem)] sm:max-w-[min(1080px,calc(100%-2rem))]"
+            : undefined
+        }
       >
         <DialogHeader>
           <DialogTitle>
@@ -159,8 +163,8 @@ export function CreatePageDialog({
             </DialogFooter>
           </DialogForm>
         ) : (
-          <DialogForm key="preset" action={action}>
-            <DialogBody>
+          <DialogForm key="preset" action={action} className="flex-1">
+            <DialogBody className="flex-1">
               <DialogDescription>
                 Chọn mẫu khởi đầu cho /{normalizedSlug}. Bạn có thể chỉnh giao
                 diện sau khi tạo.

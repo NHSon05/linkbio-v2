@@ -39,6 +39,14 @@
 
 The Claude Code project settings load `orchestrator` as the main agent. Use `/plan`, `/implement`, `/review`, and `/test` to run individual stages. Use `/commit` to create a local commit and `/push` to publish commits. Use `/orchestrate <task ID or goal>` to coordinate a specific task or `/orchestrate` to start the next unblocked implementation task.
 
+## Git workflow (two remotes)
+
+- `origin` = `chuonghd/eos-linktree`, the source of truth. Pull only from `origin/main`. PRs are merged here.
+- `son` = `NHSon05/linkbio-v2`, deploy and test only (Vercel). Never open or merge PRs there and never pull from it; only push to it. Its `main` mirrors local code: `git push --force-with-lease son feat/review:main`.
+- Agent worktrees (e.g. Orca): start each branch from the latest `origin/main` (`git fetch origin && git switch -c feat/<name> origin/main`), never from an old or already squash-merged branch. Commit your work before reporting done; merges only take commits.
+- Integration: on `feat/review`, run `scripts/integrate.sh --push <branch>...` (merges `origin/main` and the branches, runs typecheck, lint and tests, pushes to `son` for a Preview). Then push `feat/review` to `origin` and open the PR there.
+- After `origin` squash-merges a PR, continue on a new branch from `origin/main`.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

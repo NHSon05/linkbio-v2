@@ -76,7 +76,12 @@ export function CreatePageDialog({
     >
       <DialogContent
         showCloseButton={!pending}
-        className={step === "preset" ? "sm:max-w-2xl" : undefined}
+        className={
+          step === "preset"
+            ? // Phones: nearly full screen; desktop: ~1,040 px for a four-column grid.
+              "max-h-[calc(100dvh-1rem)] max-w-[calc(100%-1rem)] sm:max-h-[calc(100dvh-2rem)] sm:max-w-[min(1040px,calc(100%-2rem))]"
+            : undefined
+        }
       >
         <DialogHeader>
           <DialogTitle>

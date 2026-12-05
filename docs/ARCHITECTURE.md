@@ -58,7 +58,7 @@ flowchart TD
 
 1. Login; select template.
 2. Create owned page and deep-copy default config into a draft version.
-3. Update draft using validated server-side writes; optimistic concurrency via revision/version.
+3. Update draft using validated server-side writes; optimistic concurrency via revision/version. The editor autosaves 1 s after the last edit (`src/lib/draft-saver.ts`: one save at a time, publish waits for a running autosave). On `revision_conflict` autosave stops with one error; the editor keeps the edits and offers “Lưu đè bằng bản của tôi” (save over the latest revision, returned by `saveDraft`) or “Tải bản mới”.
 4. Preview draft with same renderer as public page.
 5. Publish (`publish_page(page_id, expected_revision)`) checks that the draft revision is the one the owner reviewed, then points `desired_version_id` and `live_version_id` at that immutable version. It is idempotent, and the page row lock serializes concurrent publishes.
 6. The server action refreshes the page's cache tag (`updateTag`). The next visitor gets the new snapshot, rendered by the same `BioPage` as the preview.
@@ -83,6 +83,8 @@ flowchart TD
 
 ## 9. Deployment strategy and tradeoffs
 
+**Deployment order for database-dependent features.** Database changes live in EOS-SOFT and must reach a database before the LinkBio code that needs them is deployed against it. Wallpaper videos: apply `20261205090000_linktree_media_video.sql` (bucket `linktree-media` accepts mp4/webm up to 20 MB; `media_assets_mime_type_bytes_check`) first. Deployed without it, every video upload fails with “Không tải được video” and the uploaded object is removed; images and existing pages are unaffected. Picker order needs `20261205090100_linktree_picker_activity.sql`; without it LinkBio falls back to `updated_at`. Production migrations are applied by Eosoft's database owner, never from LinkBio. Migration timestamps must sort after EOS-SOFT main's newest file: Supabase tracks migrations by version only, so a duplicate version is silently skipped.
+
 Code deploys rebuild the app; publishing does not. Public pages are cached per path (`cacheLife('max')`) and refreshed by tag on publish, rename and delete. A database outage throws instead of caching a 404. Risk: a deploy starts with an empty cache, so the first visit to each page after a deploy reads Supabase. Unknown paths also cache their 404 per path; add rate limiting at the edge if this is abused.
 
 ## 10. Explicit non-goals (MVP)
@@ -95,6 +97,12 @@ Arbitrary user HTML/JS, custom domains, multi-region workers, free-form (Element
 - Our tables must not collide with Eosoft's `public` tables (`profiles`, `sites`, `site_members`, …). Approved: ours live in schema `linktree` (helpers in `linktree_private`); see `data-model.md`.
 - Tenancy: the 2026-11-26 company model (one company per user, roles `super_admin`/`owner`/`admin`/`editor`/`viewer`) was built and put on Staging, then superseded on 2026-11-30 by social-page ownership (below).
 - Writers: this app only (confirmed 2026-11-30); external invalidation (V2-23) deferred.
+
+### Product decisions 2026-12-05 (approved by the user; intentional, not regressions)
+
+- Lá xanh: no stock cover photo. A Lá xanh cover header shows only the page's own uploaded cover (`profile.cover`); `public/img/sage-cover.webp` is deleted. Published pages lose the stock photo when they are next rendered (a deploy empties the page cache). No template or stored page version referenced the file (checked on staging 2026-12-05).
+- Editor: no “Bỏ thay đổi” (revert to last save) button. Autosave plus undo/redo replace it.
+- Bento: the featured row follows the page's button style like every other tile. “Đặc” keeps the accent gradient; “Kính”/“Viền” replace it.
 
 ### Decisions 2026-11-30 (approved by the user on 2026-11-30)
 

@@ -137,6 +137,40 @@ describe("saveDraft validation (V2-57)", () => {
   });
 });
 
+describe("saveDraft revision conflict", () => {
+  beforeEach(() => {
+    rpc.mockReset();
+    readDraft.mockReset();
+    rpc.mockResolvedValue({
+      data: null,
+      error: { message: "REVISION_CONFLICT" },
+      status: 409,
+    });
+  });
+
+  it("returns the newer draft's revision so the editor can save over it", async () => {
+    readDraft.mockResolvedValue({ revision: 7, config: config([]) });
+    expect(await saveDraft(PAGE, 2, config([]))).toEqual({
+      conflict: true,
+      error: expect.stringMatching(/đã được lưu ở nơi khác/),
+      latestRevision: 7,
+    });
+    expect(readDraft).toHaveBeenCalledWith(PAGE);
+  });
+
+  it("is still a conflict, without a revision, when the newer draft can't be read", async () => {
+    readDraft.mockRejectedValue(new Error("db down"));
+    const result = await saveDraft(PAGE, 2, config([]));
+    expect(result).toMatchObject({ conflict: true });
+    expect(result).not.toHaveProperty("latestRevision", expect.anything());
+    readDraft.mockResolvedValue(null);
+    expect(await saveDraft(PAGE, 2, config([]))).toMatchObject({
+      conflict: true,
+      latestRevision: undefined,
+    });
+  });
+});
+
 // Review M3: linktree_publish_page() doesn't validate, so a draft saved past the app's checks must not go live.
 describe("publishPage validation", () => {
   beforeEach(() => {

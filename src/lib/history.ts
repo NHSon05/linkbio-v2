@@ -42,3 +42,23 @@ export function redo<T>(h: History<T>): History<T> {
     at: 0,
   };
 }
+
+/** The editor shortcut for a keydown: ⌘/Ctrl+Z undoes, ⇧⌘/Ctrl+Shift+Z or Ctrl+Y redoes. Text fields keep their own undo. */
+export function historyShortcut(e: {
+  key?: string;
+  metaKey: boolean;
+  ctrlKey: boolean;
+  shiftKey: boolean;
+  altKey: boolean;
+  target: EventTarget | null;
+}): "undo" | "redo" | null {
+  if (!(e.metaKey || e.ctrlKey) || e.altKey) return null;
+  const target = e.target as Partial<Element> | null;
+  if (target?.closest?.("input, textarea, select, [contenteditable]"))
+    return null;
+  // Chrome's autofill fires keydown events without a key.
+  const key = e.key?.toLowerCase();
+  if (key === "z") return e.shiftKey ? "redo" : "undo";
+  if (key === "y" && e.ctrlKey && !e.shiftKey) return "redo";
+  return null;
+}

@@ -24,17 +24,30 @@ export function sniffImage(
 
 /** Wallpaper videos: the `linktree-media` bucket accepts MP4 and WebM up to this size. */
 export const MAX_VIDEO_BYTES = 20 * 1024 * 1024;
-// ISO-BMFF image brands share MP4's "ftyp" box.
-const IMAGE_BRANDS = ["avif", "avis", "heic", "heix", "mif1", "msf1"];
+// MP4 major brands. Other ISO-BMFF files share the "ftyp" box: QuickTime MOV ("qt  "), 3GP, HEIC/AVIF images.
+const MP4_BRANDS = [
+  "isom",
+  "iso2",
+  "iso3",
+  "iso4",
+  "iso5",
+  "iso6",
+  "iso7",
+  "iso8",
+  "iso9",
+  "mp41",
+  "mp42",
+  "mp71",
+  "avc1",
+  "M4V ",
+  "dash",
+];
 
-/** Detects MP4 ("ftyp" at offset 4) or WebM (EBML header) from the first bytes; file.type is not trusted. */
+/** Detects MP4 (an MP4 brand in "ftyp") or WebM (EBML header) from the first bytes; file.type is not trusted. */
 export function sniffVideo(
   bytes: Uint8Array,
 ): { mime: "video/mp4" | "video/webm"; ext: "mp4" | "webm" } | undefined {
-  if (
-    ascii(bytes, 4, 8) === "ftyp" &&
-    !IMAGE_BRANDS.includes(ascii(bytes, 8, 12))
-  )
+  if (ascii(bytes, 4, 8) === "ftyp" && MP4_BRANDS.includes(ascii(bytes, 8, 12)))
     return { mime: "video/mp4", ext: "mp4" };
   if (
     bytes[0] === 0x1a &&
@@ -46,10 +59,23 @@ export function sniffVideo(
   return undefined;
 }
 
+// Types browsers report for MP4/WebM files (.m4v is "video/x-m4v"); the bytes still decide.
+const DECLARED_VIDEO_TYPES = ["video/mp4", "video/x-m4v", "video/webm"];
+
 /** Client-side check before a wallpaper video upload: the type by content, then the size. */
-export function checkVideo(bytes: Uint8Array, size: number) {
-  const type = sniffVideo(bytes);
-  if (!type) return { error: "Chỉ nhận video MP4 hoặc WebM." } as const;
+export function checkVideo(bytes: Uint8Array, size: number, declared = "") {
+  // A file the browser itself labels as another type (video/quicktime for .mov) is refused even if its bytes pass.
+  const type =
+    !declared || DECLARED_VIDEO_TYPES.includes(declared)
+      ? sniffVideo(bytes)
+      : undefined;
+  if (!type)
+    return {
+      error:
+        ascii(bytes, 8, 12) === "qt  " || declared === "video/quicktime"
+          ? "Video MOV chưa được hỗ trợ. Hãy xuất sang MP4 hoặc WebM."
+          : "Chỉ nhận video MP4 hoặc WebM.",
+    } as const;
   if (size > MAX_VIDEO_BYTES) return { error: "Video tối đa 20 MB." } as const;
   return type;
 }

@@ -156,7 +156,9 @@ export async function createPage(
 }
 
 export type SaveDraftResult =
-  { revision: number } | { error: string; conflict?: boolean };
+  | { revision: number }
+  /** On a conflict, `latestRevision` is the newer draft's revision, so the editor can save over it on request. */
+  | { error: string; conflict?: boolean; latestRevision?: number };
 
 /** FE-04/V2-57: append a v2 draft version if nobody saved since `expectedRevision`. */
 export async function saveDraft(
@@ -179,8 +181,14 @@ export async function saveDraft(
   });
   if (error) {
     const kind = await failure(error, status);
-    if (kind === "revision_conflict")
-      return { conflict: true, error: RPC_MESSAGES.revision_conflict };
+    if (kind === "revision_conflict") {
+      const latest = await readDraft(pageId).catch(() => null);
+      return {
+        conflict: true,
+        error: RPC_MESSAGES.revision_conflict,
+        latestRevision: latest?.revision,
+      };
+    }
     if (
       kind === "page_not_found" ||
       kind === "invalid_config" ||

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ArrowUpRight, Redo2, Undo2 } from "lucide-react";
@@ -21,7 +21,18 @@ import type { UpdateDraft } from "@/components/dashboard/workspace/products";
 import { PageSettings } from "@/components/dashboard/workspace/page-settings";
 import { UploadPage } from "@/components/dashboard/workspace/image-field";
 import { locate, moveTo } from "@/lib/elements/list";
-import { record, redo, startHistory, undo } from "@/lib/history";
+import {
+  historyShortcut,
+  record,
+  redo,
+  startHistory,
+  undo,
+} from "@/lib/history";
+import {
+  createDraftSaver,
+  NETWORK_ERROR,
+  type SaverState,
+} from "@/lib/draft-saver";
 
 const headings = {
   home: "Tổng quan",
@@ -53,30 +64,46 @@ export default function Editor({
 }) {
   const view = parseWorkspacePath(usePathname())?.view ?? "home";
   const slug = page.site.slug;
-  const [saved, setSaved] = useState<PageView>(page.site);
   // The draft with its undo/redo steps.
   const [history, setHistory] = useState(() => startHistory(page.site));
   const draft = history.present;
-  const [revision, setRevision] = useState(page.revision);
-  // A draft that didn't parse on load (pages.ts shows a stand-in): unsaved until the stand-in is saved.
-  const [invalid, setInvalid] = useState(page.invalid);
   const [live, setLive] = useState(page.live);
+  // Explicit save/publish; autosave runs in the background and never locks the editor.
   const [saving, setSaving] = useState(false);
-  // Autosave runs in the background and never locks the editor.
-  const [autosaving, setAutosaving] = useState(false);
-  // Latest saved revision/snapshot for saves that start after an earlier one finished.
-  const revisionRef = useRef(page.revision);
-  const savedRef = useRef<PageView>(page.site);
-  const pendingSave = useRef<Promise<unknown> | null>(null);
-  // The draft whose autosave failed: not retried until the next edit, so a conflict can't loop.
-  const failedDraft = useRef<PageView | null>(null);
+  const [saverState, setSaverState] = useState<SaverState<PageView>>({
+    saved: page.site,
+    revision: page.revision,
+    saving: false,
+    conflict: null,
+  });
+  const [saver] = useState(() =>
+    createDraftSaver<PageView>({
+      saved: page.site,
+      revision: page.revision,
+      delay: AUTOSAVE_MS,
+      // The slug is the page's address, not part of its config.
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      save: (revision, { slug: _, ...config }) =>
+        saveDraft(page.id, revision, config),
+      onChange: setSaverState,
+      onError: (message) => toast.error(message),
+    }),
+  );
+  const { saved, revision, conflict } = saverState;
+  const autosaving = saverState.saving && !saving;
   // V2-57: the element open in the list, outlined in the preview.
   const [selected, setSelected] = useState<string | null>(null);
   const locked = saving;
-  // An invalid stored draft counts as unsaved, so "Xuất bản" saves the stand-in first and never ships it.
+  // A draft that didn't parse on load (pages.ts shows a stand-in) counts as unsaved until something is saved, so
+  // "Xuất bản" saves the stand-in first and never ships it.
+  const invalid = page.invalid && revision === page.revision;
   const edited = JSON.stringify(saved) !== JSON.stringify(draft);
   const dirty = invalid || edited;
   const upToDate = !dirty && live?.revision === revision;
+
+  // Autosave a moment after each edit (and undo/redo step); a pending one still runs when the editor closes.
+  useEffect(() => saver.schedule(draft), [saver, draft]);
+  useEffect(() => () => saver.dispose(), [saver]);
 
   const update: UpdateDraft = (fn) => {
     if (locked) return;
@@ -90,18 +117,12 @@ export default function Editor({
   const canRedo = history.future.length > 0 && !locked;
   const stepBack = () => canUndo && setHistory(undo);
   const stepForward = () => canRedo && setHistory(redo);
-  // ⌘/Ctrl+Z undoes, ⇧⌘/Ctrl+Shift+Z or Ctrl+Y redoes; text fields keep their own undo.
   useEffect(() => {
     function keydown(e: KeyboardEvent) {
-      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
-      const target = e.target as HTMLElement | null;
-      if (target?.closest("input, textarea, select, [contenteditable]")) return;
-      const key = e.key?.toLowerCase();
-      const back = key === "z" && !e.shiftKey;
-      const forward = (key === "z" && e.shiftKey) || key === "y";
-      if (!back && !forward) return;
+      const action = historyShortcut(e);
+      if (!action) return;
       e.preventDefault();
-      if (back) stepBack();
+      if (action === "undo") stepBack();
       else stepForward();
     }
     window.addEventListener("keydown", keydown);
@@ -116,45 +137,27 @@ export default function Editor({
     });
     setSelected(id);
   }
-  /** Saves the current draft; returns its revision, or undefined after showing the error. */
-  async function persist(current: PageView) {
-    // The slug is the page's address, not part of its config.
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { slug: _, ...config } = current;
-    const result = await saveDraft(page.id, revisionRef.current, config);
-    if ("error" in result) {
-      toast.error(result.error);
-      return undefined;
-    }
-    revisionRef.current = result.revision;
-    savedRef.current = current;
-    setRevision(result.revision);
-    setSaved(current);
-    setInvalid(false);
-    return result.revision;
-  }
   async function run(task: (current: PageView) => Promise<void>) {
     if (saving) return;
     setSaving(true);
     try {
-      await pendingSave.current;
       await task(draft);
     } catch {
-      toast.error("Không kết nối được máy chủ. Vui lòng thử lại.");
+      toast.error(NETWORK_ERROR);
     } finally {
       setSaving(false);
     }
   }
   const save = () =>
     run(async (current) => {
-      if (await persist(current)) toast.success("Đã lưu bản nháp.");
+      // Forced only for the stand-in of a broken stored draft; a draft an autosave just sent is not resent.
+      if (await saver.saveNow(current, invalid))
+        toast.success("Đã lưu bản nháp.");
     });
-  // PUB-01: unsaved edits are saved first, so visitors see exactly what the preview shows.
+  // PUB-01: unsaved edits are saved first (after any running autosave), so visitors see what the preview shows.
   const publish = () =>
     run(async (current) => {
-      const changed =
-        invalid || JSON.stringify(savedRef.current) !== JSON.stringify(current);
-      const published = changed ? await persist(current) : revisionRef.current;
+      const published = await saver.saveNow(current, invalid);
       if (!published) return;
       const result = await publishPage(page.id, published);
       if ("error" in result) {
@@ -164,36 +167,19 @@ export default function Editor({
       setLive({ revision: published, site: current });
       toast.success("Đã xuất bản /" + slug);
     });
+  // Conflict recovery: keep this tab's edits by saving them over the newer draft.
+  const keepMine = () =>
+    run(async (current) => {
+      if (await saver.overwrite(current)) toast.success("Đã lưu bản của bạn.");
+    });
 
-  // Autosave: a moment after the last edit. A stored draft that failed to parse is left for an explicit save.
+  // Closing the tab before the autosave would drop the last edit: ask first.
   useEffect(() => {
-    if (!edited || saving || autosaving || failedDraft.current === draft)
-      return;
-    const timer = setTimeout(() => {
-      setAutosaving(true);
-      const task = persist(draft)
-        .then((ok) => {
-          if (!ok) failedDraft.current = draft;
-        })
-        .catch(() => {
-          failedDraft.current = draft;
-          toast.error("Không kết nối được máy chủ. Vui lòng thử lại.");
-        })
-        .finally(() => {
-          pendingSave.current = null;
-          setAutosaving(false);
-        });
-      pendingSave.current = task;
-    }, AUTOSAVE_MS);
-    return () => clearTimeout(timer);
-  });
-  // Closing the tab inside the autosave delay would drop the last edit: ask first.
-  useEffect(() => {
-    if (!dirty && !autosaving) return;
+    if (!dirty && !saverState.saving) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty, autosaving]);
+  }, [dirty, saverState.saving]);
 
   const designView = view === "slug";
   const heading = (
@@ -309,6 +295,36 @@ export default function Editor({
                 </div>
               </div>
               <footer className="sticky bottom-0 z-5 flex flex-wrap items-center gap-2 rounded-lg border bg-card/95 px-3 py-2 shadow-soft backdrop-blur-sm">
+                {conflict && (
+                  <div
+                    role="alert"
+                    className="flex w-full flex-wrap items-center gap-2 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive"
+                  >
+                    <span className="mr-auto">
+                      Trang có bản mới hơn (lưu ở nơi khác hoặc trước đó). Tự
+                      lưu đã dừng, thay đổi của bạn vẫn còn ở đây. Lưu đè sẽ
+                      thay thế bản mới hơn.
+                    </span>
+                    {/* Reloading is the safe default: this tab may be a stale copy (browser Back). */}
+                    <Button
+                      size="sm"
+                      disabled={saving}
+                      onClick={() => window.location.reload()}
+                    >
+                      Tải bản mới
+                    </Button>
+                    {conflict.latestRevision !== undefined && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={saving}
+                        onClick={keepMine}
+                      >
+                        Lưu đè bằng bản của tôi
+                      </Button>
+                    )}
+                  </div>
+                )}
                 <StatusPill dirty={!upToDate}>
                   {invalid
                     ? "Bản nháp đã lưu bị lỗi · lưu lại để sửa"
@@ -345,12 +361,15 @@ export default function Editor({
                   </Button>
                   <Button
                     variant="outline"
-                    disabled={!dirty || saving}
+                    disabled={!dirty || saving || !!conflict}
                     onClick={save}
                   >
                     {saving ? "Đang lưu…" : "Lưu nháp"}
                   </Button>
-                  <Button disabled={upToDate || saving} onClick={publish}>
+                  <Button
+                    disabled={upToDate || saving || !!conflict}
+                    onClick={publish}
+                  >
                     {saving ? "Đang xử lý…" : "Xuất bản"}
                   </Button>
                 </div>

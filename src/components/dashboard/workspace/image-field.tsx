@@ -66,6 +66,7 @@ async function uploadVideo(
   const type = checkVideo(
     new Uint8Array(await file.slice(0, 16).arrayBuffer()),
     file.size,
+    file.type,
   );
   if ("error" in type) return type;
   const supabase = createBrowserSupabase();

@@ -34,7 +34,7 @@ Update this file after each completed task: date, task ID, changed files, verifi
 
 ## Change log
 
-- 2026-12-04 PICK-01: “Chọn trang” lists both tabs by last activity, newest first (Linktree `updated_at`, else social page `updated_at`/`created_at`; tie by id). EOS-SOFT branch `feat/linktree-picker-activity-2` adds migration `20261204100000_linktree_picker_activity.sql` (`activity_at` on both picker RPCs); app sorts in `src/lib/pages.ts` and falls back to `updated_at` on an older database. Vitest (incl. order after filter + pagination), tsc, ESLint, build pass. Applied to EOS-SOFT staging `xturimvkmdklvlgrnwbu`; database-level save/create reorder verified (rolled back). Pending: in-browser UI check and run the edit-save-reload check.
+- 2026-12-04 PICK-01: “Chọn trang” lists both tabs by last activity, newest first (Linktree `updated_at`, else social page `updated_at`/`created_at`; tie by id). EOS-SOFT branch `feat/linktree-picker-activity-2` adds migration `20261205090100_linktree_picker_activity.sql` (`activity_at` on both picker RPCs); app sorts in `src/lib/pages.ts` and falls back to `updated_at` on an older database. Vitest (incl. order after filter + pagination), tsc, ESLint, build pass. Applied to EOS-SOFT staging `xturimvkmdklvlgrnwbu`; database-level save/create reorder verified (rolled back). Pending: in-browser UI check and run the edit-save-reload check.
 
 - 2026-12-03: V2-04a `scripts/cache-check.mjs` gains `--browser` (headless load, per-response source: Vercel CDN, Supabase/Cloudflare CDN or server) and a `built` time (Date − Age). Verified on Staging `/12b3-le-the-hieu`: HTML HIT hkg1; 23 of 24 responses from CDN cache. ESLint clean. Still open: purge timing (`--steps publish,rename`) and a run from a US server.
 
@@ -61,6 +61,7 @@ Update this file after each completed task: date, task ID, changed files, verifi
 - 2026-12-04 WALLPAPER: Linktree-style wallpaper (fill, gradient presets/custom + animate, blur, pattern, image, video, noise) as optional `style.wallpaper`; video ≤20 MB via browser upload. EOS-SOFT media-video migration applied to staging only. Lint, typecheck, Vitest, build pass.
 - 2026-12-05 AUTOSAVE: drafts save themselves 1 s after the last edit, without locking the editor; publish waits for it. Lint, typecheck, Vitest, build pass; e2e not run.
 - 2026-12-05 UNDO-REDO: undo/redo buttons and shortcuts for editor steps (quick edits merge, 100 steps). Lint, typecheck, Vitest, build pass.
+- 2026-12-05 REVIEW-6bc111b: autosave stops on revision conflict with recovery banner; saver/shortcut/MOV tests; EOS-SOFT migrations re-timestamped after a version clash (staging history renamed with approval). Browser check on staging passed (autosave, undo/redo, shortcuts, publish during autosave, conflict and recovery, MOV refused, MP4 upload and playback). Lint, typecheck, 496 Vitest, build pass.
 
 - 2026-11-30 V2-24c and V2-24d implemented (commit `87f7c16`, branch `feat/v2-24cd-social-pages`, not pushed).
   - `/` is now a social-page picker. Elevated users also get "Tất cả Linktree". `?page=` opens one editor and `?social=` is the deep link.

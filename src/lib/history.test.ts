@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { record, redo, startHistory, undo } from "./history";
+import { historyShortcut, record, redo, startHistory, undo } from "./history";
 
 describe("editor history", () => {
   it("undoes and redoes separate steps in order", () => {
@@ -35,5 +35,41 @@ describe("editor history", () => {
     let h = startHistory(0);
     for (let i = 1; i <= 150; i++) h = record(h, i, i * 1000);
     expect(h.past).toHaveLength(100);
+  });
+});
+
+describe("editor history shortcuts", () => {
+  const key = (
+    k: string | undefined,
+    mods: Partial<KeyboardEvent> = {},
+    target: unknown = null,
+  ) =>
+    historyShortcut({
+      key: k,
+      metaKey: false,
+      ctrlKey: false,
+      shiftKey: false,
+      altKey: false,
+      ...mods,
+      target: target as EventTarget | null,
+    });
+  const field = (inText: boolean) => ({ closest: () => (inText ? {} : null) });
+
+  it("maps ⌘Z / Ctrl+Z to undo and ⇧⌘Z / Ctrl+Shift+Z / Ctrl+Y to redo", () => {
+    expect(key("z", { metaKey: true })).toBe("undo");
+    expect(key("z", { ctrlKey: true })).toBe("undo");
+    expect(key("Z", { metaKey: true, shiftKey: true })).toBe("redo");
+    expect(key("z", { ctrlKey: true, shiftKey: true })).toBe("redo");
+    expect(key("y", { ctrlKey: true })).toBe("redo");
+  });
+
+  it("ignores plain keys, Alt combinations, keyless autofill events and text fields", () => {
+    expect(key("z")).toBeNull();
+    expect(key("z", { metaKey: true, altKey: true })).toBeNull();
+    expect(key(undefined, { metaKey: true })).toBeNull();
+    expect(key("k", { metaKey: true })).toBeNull();
+    expect(key("y", { metaKey: true })).toBeNull();
+    expect(key("z", { metaKey: true }, field(true))).toBeNull();
+    expect(key("z", { metaKey: true }, field(false))).toBe("undo");
   });
 });

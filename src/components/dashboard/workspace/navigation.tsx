@@ -173,7 +173,7 @@ function ShellContents({
           <Link
             href="/"
             prefetch={false}
-            className="flex w-fit items-center gap-2.5 text-[26px] leading-none font-bold tracking-[-.065em]"
+            className="flex w-fit items-center gap-2.5 font-(family-name:--font-family-brand) text-[26px] leading-none font-bold tracking-[-.065em]"
           >
             <BrandMark />
             Linktree

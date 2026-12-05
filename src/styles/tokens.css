@@ -43,8 +43,12 @@
   --palette-green: #7fb33a;
   --palette-amber: #e6a23c;
 
-  /* Font — next/font gán --font-sora, --font-geist-mono trên <html> (app/layout.tsx) */
-  --font-family-sans: var(--font-sora, "Sora"), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  /* Font — next/font gán --font-poppins, --font-sora, --font-geist-mono trên <html> (app/layout.tsx) */
+  /* "Poppins" by name, not var(--font-poppins): that adds next/font's Arial "Poppins Fallback", which would draw the
+     Vietnamese letters Poppins lacks (U+1EA0-1EF1: ạ ấ ề ộ ữ…). Be Vietnam Pro draws them instead. */
+  --font-family-sans: "Poppins", var(--font-be-vietnam-pro, "Be Vietnam Pro"), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  /* The logo wordmark keeps Sora. */
+  --font-family-brand: var(--font-sora, "Sora"), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-family-mono: var(--font-geist-mono, ui-monospace), SFMono-Regular, Menlo, monospace;
 
   /* Cỡ chữ */

@@ -21,6 +21,8 @@ export const FONTS = [
   "Inter",
   "DM Sans",
   "Be Vietnam Pro",
+  "Poppins",
+  "Plus Jakarta Sans",
 ] as const;
 export type Font = (typeof FONTS)[number];
 export const BUTTON_STYLES = ["solid", "glass", "outline"] as const;

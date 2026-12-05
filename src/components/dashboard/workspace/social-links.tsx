@@ -22,13 +22,8 @@ import {
   DialogForm,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { UpdateDraft } from "./products";
@@ -255,7 +250,8 @@ export function SocialRows({
   const socials = draft.profile.socials;
   const [added, setAdded] = useState<string[]>([]);
   const [removed, setRemoved] = useState<string[]>([]);
-  // The platform just picked: its input gets focus once the menu has closed.
+  const [picking, setPicking] = useState(false);
+  // The platform just picked: its input gets focus once the dialog has closed.
   const [focus, setFocus] = useState<string | null>(null);
   const rows = socialRowTypes(socials, added, removed);
   const choices = PLATFORMS.filter((p) => !rows.includes(p.type));
@@ -289,8 +285,9 @@ export function SocialRows({
         })}
       </ul>
       {!locked && socials.length < MAX_SOCIALS && choices.length > 0 && (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
+        <Dialog open={picking} onOpenChange={setPicking}>
+          {/* The trigger gets focus back when the dialog closes without a pick. */}
+          <DialogTrigger asChild>
             <Button
               type="button"
               variant="outline"
@@ -300,11 +297,10 @@ export function SocialRows({
               <Plus />
               Thêm mạng xã hội
             </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="start"
-            className="max-h-72"
-            // Focus goes to the new row's input, not back to this button.
+          </DialogTrigger>
+          <DialogContent
+            className="sm:max-w-md"
+            // Focus goes to the new row's input, not back to the add button.
             onCloseAutoFocus={(e) => {
               if (!focus) return;
               e.preventDefault();
@@ -312,21 +308,36 @@ export function SocialRows({
               setFocus(null);
             }}
           >
-            {choices.map((p) => (
-              <DropdownMenuItem
-                key={p.type}
-                onSelect={() => {
-                  setAdded((list) => [...list, p.type]);
-                  setRemoved((list) => list.filter((t) => t !== p.type));
-                  setFocus(p.type);
-                }}
-              >
-                <SocialIcon type={p.type} className="size-4" />
-                {p.name}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+            <DialogHeader>
+              <DialogTitle>Thêm mạng xã hội</DialogTitle>
+              <DialogDescription>
+                Chọn nền tảng để thêm một dòng nhập liên kết.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogBody>
+              <ul className="grid gap-1">
+                {choices.map((p) => (
+                  <li key={p.type}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => {
+                        setAdded((list) => [...list, p.type]);
+                        setRemoved((list) => list.filter((t) => t !== p.type));
+                        setFocus(p.type);
+                        setPicking(false);
+                      }}
+                      className="h-auto w-full justify-start gap-3 rounded-lg p-2.5 text-left font-normal"
+                    >
+                      <SocialIcon type={p.type} className="size-5" />
+                      <span className="text-sm font-medium">{p.name}</span>
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </DialogBody>
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   );
@@ -397,7 +408,7 @@ function SocialRow({
             variant="ghost"
             size="icon-xs"
             aria-label={`Xóa ${p.name}`}
-            className="text-muted-foreground"
+            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
             onClick={onRemove}
           >
             <X />

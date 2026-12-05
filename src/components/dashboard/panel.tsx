@@ -57,7 +57,7 @@ export function Panel({
       {(title || actions || hint) && (
         <CardHeader>
           {title && (
-            <CardTitle className="text-base font-semibold tracking-tight">
+            <CardTitle className="text-xl font-semibold tracking-tight">
               {title}
             </CardTitle>
           )}

@@ -210,7 +210,11 @@ export function Design({
         <div
           className="grid gap-4"
           onKeyDown={(e) => {
-            if (e.key === "Escape") {
+            // React bubbles keys from portals (dialogs, selects) here too: their Escape only closes them.
+            if (
+              e.key === "Escape" &&
+              e.currentTarget.contains(e.target as Node)
+            ) {
               e.preventDefault();
               back();
             }

@@ -358,7 +358,7 @@ export function HeaderScreen({ draft, update, locked }: ScreenProps) {
 }
 
 // Header screen section titles: one step above the row labels (text-sm).
-const SECTION_LABEL = "text-base font-semibold";
+const SECTION_LABEL = "text-lg font-semibold";
 
 /** The profile picture: preview, upload or replace (Storage, same checks as the Content tab), remove. */
 function AvatarField({ draft, update, locked }: ScreenProps) {
@@ -1062,7 +1062,8 @@ function Scale({
 }: Omit<ScreenProps, "locked"> & { k: ScaleKey }) {
   const { label, options } = SCALES[k];
   return (
-    <div className="grid gap-1.5">
+    // Label left, control right, like the other sub-screen rows (wraps when the panel is narrow).
+    <div className="flex flex-wrap items-center justify-between gap-3">
       <Label id={`theme-${k}`}>{label}</Label>
       <Segmented
         aria-labelledby={`theme-${k}`}
@@ -1122,18 +1123,7 @@ function TitleStyleFields(props: ScreenProps) {
   const altTitle = draft.style.titleFont !== undefined;
   return (
     <>
-      <Field
-        label="Phông chữ tiêu đề riêng"
-        htmlFor="theme-alt-title"
-        hint={
-          <p
-            id="theme-alt-title-hint"
-            className="text-xs text-muted-foreground"
-          >
-            Mặc định giống phông chữ trang
-          </p>
-        }
-      >
+      <Field label="Phông chữ tiêu đề riêng" htmlFor="theme-alt-title">
         <Switch
           id="theme-alt-title"
           aria-describedby="theme-alt-title-hint"

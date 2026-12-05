@@ -1114,21 +1114,22 @@ function ProfileHeader({
           </span>
         ))}
       {!hero && (
+        // Classic, Hero and Burst draw the name at one size (text-3xl, @5xl:text-4xl): picking a layout never resizes it.
         <h1
           className={cn(
             "max-w-full wrap-anywhere",
             burst
-              ? "mt-1 text-2xl font-bold tracking-tight @5xl:text-3xl"
+              ? "mt-1 text-3xl leading-[1.1] font-bold tracking-tight @5xl:text-4xl"
               : coverLayout
                 ? "mt-3 text-3xl leading-tight font-extrabold tracking-tight wrap-anywhere @5xl:text-4xl"
                 : cards
                   ? cn(
-                      "text-[2.75rem] leading-[1.05] font-bold tracking-tight",
+                      "text-3xl leading-[1.1] font-bold tracking-tight @5xl:text-4xl",
                       cover && !avatar && "-mt-16",
                     )
                   : bento
                     ? "mt-2 text-3xl font-bold tracking-tight"
-                    : "text-xl font-semibold tracking-tight @5xl:text-3xl",
+                    : "text-3xl leading-[1.1] font-semibold tracking-tight @5xl:text-4xl",
           )}
         >
           {profile.title}

@@ -1,6 +1,7 @@
 "use client";
 
-import { Camera, LoaderCircle, UserRound } from "lucide-react";
+import { Camera, LoaderCircle, Pencil, UserRound } from "lucide-react";
+import { navigateWorkspace, parseWorkspacePath } from "@/lib/dashboard-url";
 import type { Element } from "@/lib/schemas/page-v2";
 import type { PageView } from "@/lib/schemas/to-v2";
 import { Button } from "@/components/ui/button";
@@ -8,10 +9,11 @@ import { Switch } from "@/components/ui/switch";
 import { useImageUpload } from "./image-field";
 import { InlineEdit } from "./inline-edit";
 import type { UpdateDraft } from "./products";
+import { openDesignScreen } from "./design-screen";
 import { SocialQuickAdd } from "./social-links";
 
 /** An http(s) image URL safe for <img src>, else undefined. */
-function imageSrc(value: string | undefined) {
+export function imageSrc(value: string | undefined) {
   try {
     const url = new URL(value ?? "");
     return ["http:", "https:"].includes(url.protocol) ? url.href : undefined;
@@ -124,18 +126,40 @@ export function ProfileHeader({
         </button>
         {upload.picker}
         <div className="grid min-w-0 flex-1 gap-2 sm:pt-2">
-          <InlineEdit
-            id="profile-title"
-            label="Tên"
-            value={profile.title}
-            placeholder="Thêm tên"
-            className="text-2xl font-semibold tracking-tight"
-            onCommit={(value) =>
-              update((d) => {
-                d.profile.title = value;
-              })
-            }
-          />
+          <div className="flex items-start gap-2">
+            <div className="min-w-0 flex-1">
+              <InlineEdit
+                id="profile-title"
+                label="Tên"
+                value={profile.title}
+                placeholder="Thêm tên"
+                className="text-2xl font-semibold tracking-tight"
+                onCommit={(value) =>
+                  update((d) => {
+                    d.profile.title = value;
+                  })
+                }
+              />
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Chỉnh sửa header"
+              className="shrink-0 text-muted-foreground"
+              // Same editor, another section: the draft and its autosave stay as they are.
+              onClick={() => {
+                openDesignScreen("header");
+                navigateWorkspace(
+                  "slug",
+                  parseWorkspacePath(window.location.pathname)?.slug ??
+                    draft.slug,
+                );
+              }}
+            >
+              <Pencil />
+            </Button>
+          </div>
           <InlineEdit
             id="profile-subtitle"
             label="Mô tả ngắn"

@@ -246,7 +246,7 @@ test("catalog categories persist in the editor and serve public routes", async (
     await setProfileName(page, TITLE);
     // The Shop tab preserves the unsaved title and the current Linktree ID.
     await page.getByRole("tab", { name: "Cửa hàng", exact: true }).click();
-    await expect(page).toHaveURL(/\/shop$/);
+    await expect(page).toHaveURL(/\/content$/);
     await expect(
       page.getByRole("tab", { name: "Cửa hàng", exact: true }),
     ).toHaveAttribute("aria-selected", "true");
@@ -328,6 +328,8 @@ test("catalog categories persist in the editor and serve public routes", async (
 
   await test.step("the saved tree and assignment survive a reload", async () => {
     await page.reload();
+    // The tab is not in the URL, so the reload opens on Liên kết.
+    await page.getByRole("tab", { name: "Cửa hàng", exact: true }).click();
     const laptop = page
       .getByRole("list", { name: "Danh sách danh mục" })
       .getByRole("listitem", { name: "Laptop", exact: true });

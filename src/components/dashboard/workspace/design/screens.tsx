@@ -25,8 +25,16 @@ import {
   type WallpaperType,
 } from "@/lib/schemas/page-v2";
 import { gradientStops, wallpaperCss } from "@/lib/renderer/wallpaper";
-import { Clapperboard, Image as ImageIcon } from "lucide-react";
-import { ImageField } from "../image-field";
+import {
+  Clapperboard,
+  Image as ImageIcon,
+  LoaderCircle,
+  Upload,
+  UserRound,
+} from "lucide-react";
+import { ImageField, useImageUpload } from "../image-field";
+import { imageSrc } from "../profile";
+import { SocialRows } from "../social-links";
 import { luminance } from "@/lib/schemas/site";
 import type { PageView } from "@/lib/schemas/to-v2";
 import { BioPage, fontStack } from "@/lib/renderer/BioPage";
@@ -43,6 +51,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 import type { UpdateDraft } from "../products";
@@ -176,7 +185,7 @@ export function ThemeScreen({ draft, update, locked }: ScreenProps) {
             >
               {/* The user's own page in this theme, as pickStyle would leave it. */}
               <Thumbnail className="aspect-[3/4] rounded-md">
-                <BioPage site={withStyle(draft, id)} />
+                <BioPage site={withStyle(draft, id)} preview />
               </Thumbnail>
               {s.name}
             </Button>
@@ -296,6 +305,112 @@ export function HeaderScreen({ draft, update, locked }: ScreenProps) {
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
+      <div className="mt-3 grid gap-4 border-t pt-4">
+        <AvatarField draft={draft} update={update} locked={locked} />
+        <div className="grid gap-1.5">
+          <Label htmlFor="header-title" className={SECTION_LABEL}>
+            Tên
+          </Label>
+          <Input
+            id="header-title"
+            value={draft.profile.title}
+            maxLength={300}
+            disabled={locked}
+            onChange={(e) =>
+              update((d) => {
+                d.profile.title = e.target.value;
+              })
+            }
+          />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="header-bio" className={SECTION_LABEL}>
+            Bio
+          </Label>
+          <Textarea
+            id="header-bio"
+            value={draft.profile.subtitle ?? ""}
+            maxLength={300}
+            rows={3}
+            disabled={locked}
+            onChange={(e) =>
+              update((d) => {
+                // profile.subtitle is one line on the page: line breaks become spaces.
+                d.profile.subtitle = e.target.value.replace(/\r?\n/g, " ");
+              })
+            }
+          />
+        </div>
+        <div
+          role="group"
+          aria-labelledby="header-socials"
+          className="grid gap-1.5"
+        >
+          <Label id="header-socials" className={SECTION_LABEL}>
+            Mạng xã hội
+          </Label>
+          <SocialRows draft={draft} update={update} locked={locked} />
+        </div>
+        <TitleStyleFields draft={draft} update={update} locked={locked} />
+      </div>
+    </div>
+  );
+}
+
+// Header screen section titles: one step above the row labels (text-sm).
+const SECTION_LABEL = "text-base font-semibold";
+
+/** The profile picture: preview, upload or replace (Storage, same checks as the Content tab), remove. */
+function AvatarField({ draft, update, locked }: ScreenProps) {
+  const set = (url: string) =>
+    update((d) => {
+      d.profile.avatar = url || undefined;
+    });
+  const upload = useImageUpload(set, "Ảnh đại diện");
+  const src = imageSrc(draft.profile.avatar);
+  return (
+    <div role="group" aria-labelledby="header-avatar" className="grid gap-1.5">
+      <Label id="header-avatar" className={SECTION_LABEL}>
+        Ảnh đại diện
+      </Label>
+      <div className="flex items-center gap-3">
+        <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-full bg-muted text-muted-foreground">
+          {src ? (
+            /* eslint-disable-next-line @next/next/no-img-element -- user images come from many hosts. */
+            <img alt="" src={src} className="size-full object-cover" />
+          ) : (
+            <UserRound className="size-7" />
+          )}
+        </span>
+        {upload.canUpload && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={locked || upload.uploading}
+            onClick={() => upload.file.current?.click()}
+          >
+            {upload.uploading ? (
+              <LoaderCircle className="animate-spin" />
+            ) : (
+              <Upload />
+            )}
+            {upload.uploading ? "Đang tải…" : src ? "Đổi ảnh" : "Tải ảnh"}
+          </Button>
+        )}
+        {draft.profile.avatar && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={locked}
+            onClick={() => set("")}
+          >
+            Xóa ảnh
+          </Button>
+        )}
+        {upload.picker}
+      </div>
     </div>
   );
 }
@@ -965,16 +1080,18 @@ function Scale({
   );
 }
 
-export function TextScreen(props: ScreenProps) {
-  const { draft, update, locked } = props;
-  const theme = resolveStyle(draft);
-  const base = STYLES[draft.styleId];
-  const altTitle = draft.style.titleFont !== undefined;
-  const fontSelect = (
-    id: string,
-    value: Font,
-    onChange: (font: Font) => void,
-  ) => (
+function FontSelect({
+  id,
+  value,
+  locked,
+  onChange,
+}: {
+  id: string;
+  value: Font;
+  locked: boolean;
+  onChange: (font: Font) => void;
+}) {
+  return (
     <Select
       value={value}
       disabled={locked}
@@ -996,17 +1113,15 @@ export function TextScreen(props: ScreenProps) {
       </SelectContent>
     </Select>
   );
+}
+
+/** Title font (own font switch + select) and title colour: the Text and Header screens both edit style.titleFont/title. */
+function TitleStyleFields(props: ScreenProps) {
+  const { draft, update, locked } = props;
+  const theme = resolveStyle(draft);
+  const altTitle = draft.style.titleFont !== undefined;
   return (
-    <div className="grid gap-4">
-      <Field label="Phông chữ trang" htmlFor="theme-font">
-        {fontSelect("theme-font", theme.font, (font) =>
-          update((d) => {
-            if (font === base.font) delete d.style.font;
-            else d.style.font = font;
-          }),
-        )}
-      </Field>
-      <ColorRow {...props} k="text" label="Màu chữ trang" />
+    <>
       <Field
         label="Phông chữ tiêu đề riêng"
         htmlFor="theme-alt-title"
@@ -1034,14 +1149,44 @@ export function TextScreen(props: ScreenProps) {
       </Field>
       {altTitle && (
         <Field label="Phông chữ tiêu đề" htmlFor="theme-title-font">
-          {fontSelect("theme-title-font", theme.titleFont ?? theme.font, (f) =>
-            update((d) => {
-              d.style.titleFont = f;
-            }),
-          )}
+          <FontSelect
+            id="theme-title-font"
+            value={theme.titleFont ?? theme.font}
+            locked={locked}
+            onChange={(f) =>
+              update((d) => {
+                d.style.titleFont = f;
+              })
+            }
+          />
         </Field>
       )}
       <ColorRow {...props} k="title" label="Màu tiêu đề" />
+    </>
+  );
+}
+
+export function TextScreen(props: ScreenProps) {
+  const { draft, update, locked } = props;
+  const theme = resolveStyle(draft);
+  const base = STYLES[draft.styleId];
+  return (
+    <div className="grid gap-4">
+      <Field label="Phông chữ trang" htmlFor="theme-font">
+        <FontSelect
+          id="theme-font"
+          value={theme.font}
+          locked={locked}
+          onChange={(font) =>
+            update((d) => {
+              if (font === base.font) delete d.style.font;
+              else d.style.font = font;
+            })
+          }
+        />
+      </Field>
+      <ColorRow {...props} k="text" label="Màu chữ trang" />
+      <TitleStyleFields {...props} />
       <Scale draft={draft} update={update} k="fontSize" />
     </div>
   );

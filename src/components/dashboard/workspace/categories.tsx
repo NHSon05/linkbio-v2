@@ -228,9 +228,8 @@ export function CategoryManager({
 
   return (
     <Panel
-      className="[&_[data-slot=card-title]]:text-xl [&_[data-slot=card-description]]:text-base"
+      className="**:data-[slot=card-title]:text-xl **:data-[slot=card-description]:text-base"
       title="Danh mục"
-      hint="Mỗi danh mục có trang riêng sau khi xuất bản. Tối đa 2 cấp: danh mục và danh mục con."
       actions={
         !locked && (
           <Button

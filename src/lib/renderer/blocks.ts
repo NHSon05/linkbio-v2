@@ -82,7 +82,6 @@ export const BLOCK_SPECS: Record<string, BlockSpec> = {
   },
   shop: {
     label: "Cửa hàng",
-    hint: "Hiển thị sản phẩm ở tab Sản phẩm affiliate.",
     fields: [
       { key: "title", label: "Tiêu đề", kind: "text" },
       {

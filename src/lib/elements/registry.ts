@@ -129,7 +129,6 @@ const SPECS: { [T in ElementType]: Omit<ElementSpec<T>, "schema"> } = {
   "product-grid": {
     label: "Lưới sản phẩm",
     summary: "Lưới các sản phẩm affiliate.",
-    hint: "Hiển thị sản phẩm ở tab Sản phẩm affiliate.",
     fields: [
       { key: "title", label: "Tiêu đề", kind: "text" },
       {
@@ -144,7 +143,6 @@ const SPECS: { [T in ElementType]: Omit<ElementSpec<T>, "schema"> } = {
   catalog: {
     label: "Danh mục",
     summary: "Liên kết tới các danh mục sản phẩm.",
-    hint: "Đổi ảnh bìa của từng danh mục trong tab Cửa hàng.",
     fields: [
       {
         key: "layout",

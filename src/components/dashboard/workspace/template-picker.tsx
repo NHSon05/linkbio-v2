@@ -38,7 +38,7 @@ export function TemplatePicker({
             )}
           >
             <Thumbnail>
-              <BioPage site={preview} />
+              <BioPage site={preview} preview />
             </Thumbnail>
             <span className="truncate px-1 pb-0.5 text-sm font-medium">
               {name}

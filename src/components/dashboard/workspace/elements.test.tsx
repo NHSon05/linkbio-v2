@@ -38,7 +38,6 @@ const render = (
         locked={false}
         landingUrl="https://linkbio.test"
         tab={tab}
-        onTab={() => {}}
         selected={selected}
         onSelect={() => {}}
       />
@@ -175,10 +174,8 @@ describe("Content page: ElementList (V2-57/58, Linktree-style)", () => {
     expect(html).toContain('aria-label="Thêm vào bộ sưu tập “Ưu đãi”"');
     expect(html).toContain('aria-label="Tùy chọn bộ sưu tập “Ưu đãi”"');
     expect(html).toContain('aria-label="Thu gọn bộ sưu tập “Ưu đãi”"');
-    // Non-drag alternatives: the child goes out, the top-level card goes in.
-    expect(html).toContain(
-      'aria-label="Đưa Mua ngay ra ngoài bộ sưu tập “Ưu đãi”"',
-    );
+    // A child leaves its collection by drag only (no "Đưa ra ngoài"); a top-level card can still go in by menu.
+    expect(html).not.toContain("ra ngoài");
     expect(html).toContain('aria-label="Chuyển Mua ngay vào bộ sưu tập…"');
     // A child has no "Bố cục" (the collection's layout applies) and can't move into another collection.
     expect(

@@ -8,6 +8,7 @@ import {
   TouchSensor,
   closestCenter,
   pointerWithin,
+  useDndContext,
   useDroppable,
   useSensor,
   useSensors,
@@ -34,7 +35,6 @@ import {
   EyeOff,
   Folder,
   FolderInput,
-  FolderOutput,
   GalleryHorizontal,
   GripVertical,
   LayoutGrid,
@@ -187,8 +187,8 @@ const zoneId = (collection: string) => "\u0000zone:" + collection;
  * V2-57/58, Linktree-style "Liên kết" tab: the page's element cards after the leading profile/social-links header.
  * "Thêm bộ sưu tập" and "+ Thêm" insert at the top. Each card edits its title and link in place, shows/hides with a
  * switch, deletes with an undo toast, and reorders by drag handle (pointer, touch, keyboard) or the up/down
- * buttons. Collections (one level) hold their own cards: drag cards in and out, or use "Chuyển vào bộ sưu tập…" /
- * "Đưa ra ngoài". Other registry fields sit under "Thêm tùy chọn".
+ * buttons. Collections (one level) hold their own cards: drag cards in and out, or use "Chuyển vào bộ sưu tập…".
+ * Other registry fields sit under "Thêm tùy chọn".
  */
 export function ElementList({
   draft,
@@ -358,12 +358,6 @@ export function ElementList({
       },
     });
   }
-  /** Moves `el` out of its collection, right after it. */
-  function takeOut(el: Element, parent: string) {
-    const at = locate(list, parent)!.index + 1;
-    change((l) => moveTo(l, el.id, null, at));
-  }
-
   const card = (
     el: Element,
     i: number,
@@ -420,7 +414,6 @@ export function ElementList({
           change((l) => moveTo(l, el.id, c.id, c.children.length));
           setCollapsed((prev) => without(prev, c.id));
         }}
-        onTakeOut={parent ? () => takeOut(el, parent.id) : undefined}
       />
     );
   };
@@ -583,6 +576,13 @@ function CollectionCard({
     data: { zone: el.id },
     disabled: locked,
   });
+  // A card dragged over this collection (its drop zone or one of its cards) gets a dashed outline.
+  const { active, over } = useDndContext();
+  const target =
+    !!active &&
+    active.id !== el.id &&
+    !el.children.some((c) => c.id === active.id) &&
+    (isOver || el.children.some((c) => c.id === over?.id));
   const name = collectionName(el);
   const bodyId = `el-${el.id}-body`;
   const edit = (fn: (c: Collection) => void) =>
@@ -603,6 +603,8 @@ function CollectionCard({
       className={cn(
         "grid gap-3 rounded-lg border bg-card p-2 pb-3 text-base shadow-soft",
         selected && "ring-2 ring-primary",
+        target &&
+          "bg-primary/5 outline-2 outline-offset-2 outline-primary outline-dashed",
         isDragging && "relative z-10 shadow-float",
       )}
     >
@@ -618,10 +620,6 @@ function CollectionCard({
         >
           <GripVertical />
         </Button>
-        <Folder
-          aria-hidden
-          className="size-5 shrink-0 fill-muted text-muted-foreground"
-        />
         <div
           className={cn(
             "grid min-w-0 flex-1 gap-0.5",
@@ -921,7 +919,6 @@ function ElementCard({
   onVisible,
   onRemove,
   onMoveInto,
-  onTakeOut,
   update,
 }: CardProps & {
   el: Exclude<Element, Collection>;
@@ -932,8 +929,6 @@ function ElementCard({
   targets: Collection[];
   onExpand: () => void;
   onMoveInto: (c: Collection) => void;
-  /** "Đưa ra ngoài": out of its collection. */
-  onTakeOut?: () => void;
 }) {
   const {
     setNodeRef,
@@ -948,7 +943,18 @@ function ElementCard({
   const legacy = el.type === "legacy";
   const linkOnly = el.type === "button";
   const title = legacy || linkOnly ? undefined : titleField(el.type);
-  const url = legacy ? undefined : urlField(el.type);
+  const url = linkOnly ? urlField(el.type) : undefined;
+  // The product grid's "Xem tất cả" link is not offered (existing values still render).
+  const skip = [
+    title?.key,
+    url?.key,
+    el.type === "product-grid" ? "viewAll" : undefined,
+  ];
+  const more =
+    !legacy &&
+    (ELEMENTS[el.type].fields.some((f) => !skip.includes(f.key)) ||
+      (!STANDALONE.has(el.type) && !parent) ||
+      !!ELEMENTS[el.type].hint);
   const props = el.props as Record<string, unknown>;
   const text = (key: string) =>
     typeof props[key] === "string" ? (props[key] as string) : "";
@@ -1009,11 +1015,9 @@ function ElementCard({
               label={url.label}
               value={text(url.key)}
               placeholder="Thêm liên kết"
-              startEditing={linkOnly && fresh}
+              startEditing={fresh}
               validate={urlProblem}
-              className={
-                linkOnly ? "text-lg font-medium" : "text-base text-muted-foreground"
-              }
+              className="text-lg font-medium"
               onCommit={(value) => setProp(update, el.id, url.key, value)}
             />
           )}
@@ -1034,12 +1038,12 @@ function ElementCard({
           />
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-0.5 px-2 pb-1.5 sm:pl-10">
-        {!legacy && (
+      <div className="flex flex-wrap items-center gap-0.5 pr-2 pb-1.5 pl-10.5">
+        {more && (
           <Button
             variant="ghost"
             size="sm"
-            className="text-base text-muted-foreground"
+            className="-ml-2.5 text-base text-muted-foreground"
             aria-expanded={expanded}
             aria-controls={`el-${el.id}-more`}
             onClick={onExpand}
@@ -1072,18 +1076,6 @@ function ElementCard({
             </DropdownMenuContent>
           </DropdownMenu>
         )}
-        {onTakeOut && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-base text-muted-foreground"
-            onClick={onTakeOut}
-            aria-label={`Đưa ${label} ra ngoài ${parent ? collectionName(parent) : "bộ sưu tập"}`}
-          >
-            <FolderOutput />
-            <span className="hidden sm:inline">Đưa ra ngoài</span>
-          </Button>
-        )}
         <Button
           variant="ghost"
           size="icon-sm"
@@ -1094,14 +1086,14 @@ function ElementCard({
           <Trash2 className="size-4.5" />
         </Button>
       </div>
-      {expanded && !legacy && (
+      {expanded && more && (
         <div
           id={`el-${el.id}-more`}
           className="grid gap-4 border-t px-3 pt-3 pb-4"
         >
           <ElementFields
             el={el}
-            skip={[title?.key, url?.key]}
+            skip={skip}
             nested={!!parent}
             update={update}
           />

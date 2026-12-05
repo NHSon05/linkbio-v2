@@ -20,15 +20,27 @@ test("dashboard tabs preserve the draft and EOS-SOFT links open the same editor"
   const path = "/dashboard/" + slug;
   await setProfileName(page, "Bản nháp URL");
 
+  // The Liên kết | Cửa hàng tabs switch in place: same URL, no history entry.
+  const history = await page.evaluate(() => window.history.length);
   await page.getByRole("tab", { name: "Cửa hàng", exact: true }).click();
-  await expect(page).toHaveURL(path + "/shop");
-  await page.goBack();
-  await expect(page).toHaveURL(path + "/content");
+  await expect(
+    page.getByRole("tabpanel", { name: "Cửa hàng", exact: true }),
+  ).toBeVisible();
+  expect(await page.evaluate(() => window.location.pathname)).toBe(
+    path + "/content",
+  );
+  await page.getByRole("tab", { name: "Liên kết", exact: true }).click();
+  expect(await page.evaluate(() => window.location.pathname)).toBe(
+    path + "/content",
+  );
+  expect(await page.evaluate(() => window.history.length)).toBe(history);
   await expect(profileName(page)).toHaveText("Bản nháp URL");
-  await page.goForward();
-  await expect(page).toHaveURL(path + "/shop");
-  await expect(profileName(page)).toHaveText("Bản nháp URL");
+  // A deep link to /shop still opens on Cửa hàng.
   await save(page);
+  await page.goto(path + "/shop");
+  await expect(
+    page.getByRole("tab", { name: "Cửa hàng", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
 
   const { data: stored, error } = await admin()
     .from("pages")

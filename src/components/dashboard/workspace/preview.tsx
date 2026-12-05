@@ -174,7 +174,7 @@ export function PreviewScreen({
           disabled={!!dragDisabled || !result.page}
         />
       ) : (
-        <BioPage site={page} />
+        <BioPage site={page} preview />
       )}
     </div>
   ) : (
@@ -188,13 +188,19 @@ export function PreviewScreen({
   );
   if (desktop === undefined) return content;
   return (
-    <PreviewDevice
-      desktop={desktop}
-      address={new URL(landingUrl).host + "/" + slug}
-      compact={compact}
+    // The frame eases in when it first renders and when Điện thoại/Máy tính switches it (the key remounts it).
+    <div
+      key={desktop ? "desktop" : "phone"}
+      className="duration-300 ease-out motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-95 motion-safe:slide-in-from-bottom-2"
     >
-      {content}
-    </PreviewDevice>
+      <PreviewDevice
+        desktop={desktop}
+        address={new URL(landingUrl).host + "/" + slug}
+        compact={compact}
+      >
+        {content}
+      </PreviewDevice>
+    </div>
   );
 }
 

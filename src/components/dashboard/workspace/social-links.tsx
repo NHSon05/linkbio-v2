@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { ArrowLeft, Plus } from "lucide-react";
+import { ArrowLeft, Plus, X } from "lucide-react";
 import { addElement } from "@/lib/elements/list";
 import {
   PLATFORMS,
@@ -23,6 +23,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { UpdateDraft } from "./products";
@@ -125,20 +131,8 @@ export function SocialQuickAdd({
               onSave={(url) => {
                 const { index, platform } = open;
                 update((d) => {
-                  if (index === undefined) {
-                    d.profile.socials.push({ type: platform.type, url });
-                    // A page without the social-links element would not show the icon: add it after the profile.
-                    if (!d.elements.some((e) => e.type === "social-links")) {
-                      const at = d.elements.findIndex(
-                        (e) => e.type === "profile",
-                      );
-                      d.elements = addElement(
-                        d.elements,
-                        "social-links",
-                        at + 1,
-                      ).list;
-                    }
-                  } else d.profile.socials[index].url = url;
+                  if (index === undefined) writeSocial(d, platform.type, url);
+                  else d.profile.socials[index].url = url;
                 });
                 setOpen(null);
               }}
@@ -187,6 +181,237 @@ export function SocialQuickAdd({
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+/**
+ * Sets the draft's link for `type` (the first entry of that type): `null` removes it; a new one is appended, and a
+ * page without the social-links element gets one after the profile, else the icon would not show.
+ */
+export function writeSocial(d: PageView, type: string, url: string | null) {
+  const i = d.profile.socials.findIndex((s) => s.type === type);
+  if (url === null) {
+    if (i >= 0) d.profile.socials.splice(i, 1);
+    return;
+  }
+  if (i >= 0) {
+    d.profile.socials[i].url = url;
+    return;
+  }
+  d.profile.socials.push({ type, url });
+  if (!d.elements.some((e) => e.type === "social-links")) {
+    const at = d.elements.findIndex((e) => e.type === "profile");
+    d.elements = addElement(d.elements, "social-links", at + 1).list;
+  }
+}
+
+/** What a typed row value means: the normalized link to save, `null` = remove (empty), or an error (save nothing). */
+export function parseSocial(
+  socials: PageView["profile"]["socials"],
+  type: string,
+  text: string,
+): { url: string | null } | { error: string } {
+  if (!text.trim()) return { url: null };
+  const result = socialUrl(platformOf(type), text);
+  if ("error" in result) return result;
+  if (!socials.some((s) => s.type === type) && socials.length >= MAX_SOCIALS)
+    return { error: `Tối đa ${MAX_SOCIALS} biểu tượng mạng xã hội.` };
+  return result;
+}
+
+/** The Header screen's rows: the pinned three, every platform with a link (list order), rows just added, then unknown stored types. */
+export function socialRowTypes(
+  socials: PageView["profile"]["socials"],
+  added: string[] = [],
+  /** Rows the user closed with X: hidden unless they have a link (shortcut: kept until reload, not saved). */
+  removed: string[] = [],
+): string[] {
+  const linked = new Set(socials.map((s) => s.type));
+  const known = PLATFORMS.map((p) => p.type);
+  return [
+    ...known.filter(
+      (t) =>
+        linked.has(t) ||
+        added.includes(t) ||
+        (PINNED.has(t) && !removed.includes(t)),
+    ),
+    ...[...linked].filter((t) => !known.includes(t)),
+  ];
+}
+
+/**
+ * Design › Header: one row per social, [icon + name] | input. The input takes a username or a link (socialUrl, like
+ * the dialog) and commits on blur or Enter; empty removes the link. "Thêm mạng xã hội" adds a row for another platform.
+ */
+export function SocialRows({
+  draft,
+  update,
+  locked,
+}: {
+  draft: PageView;
+  update: UpdateDraft;
+  locked: boolean;
+}) {
+  const socials = draft.profile.socials;
+  const [added, setAdded] = useState<string[]>([]);
+  const [removed, setRemoved] = useState<string[]>([]);
+  // The platform just picked: its input gets focus once the menu has closed.
+  const [focus, setFocus] = useState<string | null>(null);
+  const rows = socialRowTypes(socials, added, removed);
+  const choices = PLATFORMS.filter((p) => !rows.includes(p.type));
+  return (
+    <div className="grid gap-3">
+      <ul className="grid gap-3">
+        {rows.map((type) => {
+          const saved = socials.find((s) => s.type === type)?.url;
+          return (
+            <SocialRow
+              key={type}
+              platform={platformOf(type)}
+              saved={saved}
+              locked={locked}
+              onCommit={(text) => {
+                const r = parseSocial(socials, type, text);
+                if ("error" in r) return r.error;
+                if (r.url !== (saved ?? null))
+                  update((d) => writeSocial(d, type, r.url));
+                return null;
+              }}
+              // Every row can go: its link is deleted and the row hidden ("Thêm mạng xã hội" brings it back).
+              onRemove={() => {
+                setAdded((list) => list.filter((t) => t !== type));
+                setRemoved((list) => [...list, type]);
+                if (saved !== undefined)
+                  update((d) => writeSocial(d, type, null));
+              }}
+            />
+          );
+        })}
+      </ul>
+      {!locked && socials.length < MAX_SOCIALS && choices.length > 0 && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              className="w-full"
+            >
+              <Plus />
+              Thêm mạng xã hội
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="start"
+            className="max-h-72"
+            // Focus goes to the new row's input, not back to this button.
+            onCloseAutoFocus={(e) => {
+              if (!focus) return;
+              e.preventDefault();
+              document.getElementById(`header-social-${focus}`)?.focus();
+              setFocus(null);
+            }}
+          >
+            {choices.map((p) => (
+              <DropdownMenuItem
+                key={p.type}
+                onSelect={() => {
+                  setAdded((list) => [...list, p.type]);
+                  setRemoved((list) => list.filter((t) => t !== p.type));
+                  setFocus(p.type);
+                }}
+              >
+                <SocialIcon type={p.type} className="size-4" />
+                {p.name}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+    </div>
+  );
+}
+
+function SocialRow({
+  platform: p,
+  saved,
+  locked,
+  onCommit,
+  onRemove,
+}: {
+  platform: Platform;
+  saved?: string;
+  locked: boolean;
+  /** Returns an error to show (nothing saved), or null. */
+  onCommit: (text: string) => string | null;
+  onRemove: () => void;
+}) {
+  const [text, setText] = useState(saved ?? "");
+  const [error, setError] = useState<string | null>(null);
+  // The saved link changed elsewhere (undo/redo, the Content tab): show it.
+  const [seen, setSeen] = useState(saved);
+  if (saved !== seen) {
+    setSeen(saved);
+    setText(saved ?? "");
+    setError(null);
+  }
+  const id = `header-social-${p.type}`;
+  const commit = () => {
+    // Untouched: nothing to save (an older stored link may not pass today's rules).
+    if (text === (saved ?? "")) return setError(null);
+    const problem = onCommit(text);
+    setError(problem || null);
+  };
+  return (
+    <li className="grid gap-1">
+      <div className="grid grid-cols-[8rem_minmax(0,1fr)_auto] items-center gap-2">
+        <label
+          id={`${id}-name`}
+          htmlFor={id}
+          className="flex min-w-0 items-center gap-2 text-sm font-medium"
+        >
+          <SocialIcon type={p.type} className="size-5 shrink-0" />
+          <span className="truncate">{p.name}</span>
+        </label>
+        <Input
+          id={id}
+          aria-label={`${p.name} URL`}
+          placeholder={p.example.replace(/^Ví dụ: /, "")}
+          autoComplete="off"
+          disabled={locked}
+          value={text}
+          aria-invalid={!!error || undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
+          onChange={(e) => setText(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              commit();
+            }
+          }}
+        />
+        {!locked ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label={`Xóa ${p.name}`}
+            className="text-muted-foreground"
+            onClick={onRemove}
+          >
+            <X />
+          </Button>
+        ) : (
+          <span aria-hidden className="size-6" />
+        )}
+      </div>
+      {error && (
+        <p id={`${id}-error`} className="text-xs text-destructive">
+          {error}
+        </p>
+      )}
+    </li>
   );
 }
 

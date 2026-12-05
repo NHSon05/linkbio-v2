@@ -1,3 +1,4 @@
+import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
@@ -5,7 +6,9 @@ vi.mock("@/app/(dashboard)/actions", () => ({ uploadImage: vi.fn() }));
 
 import { pageViewFromConfig, type PageView } from "@/lib/schemas/to-v2";
 import { Design, designRows, pickStyle, setHeaderLayout } from "./design";
-import { resolveStyle } from "@/lib/schemas/page-v2";
+import { FONTS, resolveStyle } from "@/lib/schemas/page-v2";
+import { PLATFORMS } from "@/lib/elements/socials";
+import { parseSocial, socialRowTypes, writeSocial } from "./social-links";
 import {
   ButtonsScreen,
   ColorsScreen,
@@ -162,6 +165,217 @@ describe("Design: Header", () => {
     expect(html.match(/role="radio"/g)).toHaveLength(3);
     expect(html).not.toContain("Ảnh bìa");
     expect(html).not.toContain('aria-checked="true"');
+  });
+});
+
+/** Depth-first search of a rendered element tree (host and component elements, without calling components). */
+function find(
+  node: ReactNode,
+  match: (el: ReactElement<Record<string, unknown>>) => boolean,
+): ReactElement<Record<string, unknown>> | undefined {
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const hit = find(child, match);
+      if (hit) return hit;
+    }
+    return undefined;
+  }
+  if (!isValidElement<Record<string, unknown>>(node)) return undefined;
+  if (match(node)) return node;
+  return find(node.props.children as ReactNode, match);
+}
+/** Runs a hook-free component element and returns what it renders. */
+const expand = (el: ReactElement<Record<string, unknown>>) =>
+  (el.type as (props: Record<string, unknown>) => ReactNode)(el.props);
+
+describe("Design: Header profile fields", () => {
+  const live = () => {
+    const d = draft();
+    const update = (fn: (x: PageView) => void) => fn(d);
+    return { d, props: { draft: d, update, locked: false } };
+  };
+
+  it("renders avatar, name, bio, socials and the title font and colour", () => {
+    const { d, props } = live();
+    d.profile.subtitle = "Xin chào";
+    const html = renderToStaticMarkup(<HeaderScreen {...props} />);
+    for (const label of [
+      "Ảnh đại diện",
+      "Mạng xã hội",
+      "Phông chữ tiêu đề riêng",
+      "Màu tiêu đề",
+    ])
+      expect(html).toContain(label);
+    expect(html).toMatch(/<label[^>]*for="header-title"[^>]*>Tên<\/label>/);
+    expect(html).toMatch(/<input[^>]*id="header-title"[^>]*value="Shop"/);
+    expect(html).toMatch(/<label[^>]*for="header-bio"[^>]*>Bio<\/label>/);
+    expect(html).toMatch(
+      /<textarea[^>]*id="header-bio"[^>]*>Xin chào<\/textarea>/,
+    );
+    expect(html).toContain('aria-label="Instagram URL"');
+    expect(html).not.toContain('type="url"'); // avatar is upload only
+  });
+
+  it("editing Tên and Bio updates the profile", () => {
+    const { d, props } = live();
+    const tree = HeaderScreen(props);
+    const title = find(tree, (el) => el.props.id === "header-title")!;
+    (title.props.onChange as (e: unknown) => void)({
+      target: { value: "Shop mới" },
+    });
+    expect(d.profile.title).toBe("Shop mới");
+    const bio = find(tree, (el) => el.props.id === "header-bio")!;
+    (bio.props.onChange as (e: unknown) => void)({ target: { value: "a\nb" } });
+    expect(d.profile.subtitle).toBe("a b");
+  });
+
+  it("title font and colour set in Header show in the Text screen", () => {
+    const { d, props } = live();
+    const fields = () =>
+      expand(
+        find(
+          HeaderScreen(props),
+          (el) =>
+            typeof el.type === "function" &&
+            (el.type as { name: string }).name === "TitleStyleFields",
+        )!,
+      );
+    const toggle = find(fields(), (el) => el.props.id === "theme-alt-title")!;
+    (toggle.props.onCheckedChange as (on: boolean) => void)(true);
+    const font = find(fields(), (el) => el.props.id === "theme-title-font")!;
+    (font.props.onChange as (f: string) => void)(FONTS[3]);
+    const color = find(fields(), (el) => el.props.k === "title")!;
+    const chip = expand(color) as ReactElement<{ set: (v: string) => void }>;
+    chip.props.set("#123456");
+    expect(d.style).toMatchObject({ titleFont: FONTS[3], title: "#123456" });
+    const text = renderToStaticMarkup(<TextScreen {...props} />);
+    expect(text).toMatch(
+      /id="theme-alt-title"[^>]*aria-checked="true"|aria-checked="true"[^>]*id="theme-alt-title"/,
+    );
+    // The title font select shows the chosen font (its trigger draws in it).
+    expect(text).toMatch(
+      new RegExp(
+        `id="theme-title-font"[^>]*style="font-family:[^"]*${FONTS[3]}`,
+      ),
+    );
+    expect(text).toContain('value="#123456"');
+  });
+
+  it("viewers get disabled profile controls", () => {
+    const { props } = live();
+    const html = renderToStaticMarkup(<HeaderScreen {...props} locked />);
+    expect(html).toMatch(/<input[^>]*id="header-title"[^>]*disabled/);
+    expect(html).toMatch(/<textarea[^>]*id="header-bio"[^>]*disabled/);
+    expect(html).toMatch(/<input[^>]*aria-label="Instagram URL"[^>]*disabled/);
+    expect(html).not.toContain("Thêm mạng xã hội");
+  });
+});
+
+describe("Design: Header social rows", () => {
+  const live = () => {
+    const d = draft();
+    return {
+      d,
+      props: {
+        draft: d,
+        update: (fn: (x: PageView) => void) => fn(d),
+        locked: false,
+      },
+    };
+  };
+  const instagram = (d: PageView) =>
+    d.profile.socials.find((s) => s.type === "instagram")?.url;
+
+  it("shows Instagram, TikTok and Facebook rows without links, then the add button", () => {
+    const { props } = live();
+    expect(socialRowTypes([]).sort()).toEqual([
+      "facebook",
+      "instagram",
+      "tiktok",
+    ]);
+    const html = renderToStaticMarkup(<HeaderScreen {...props} />);
+    for (const name of ["Instagram", "TikTok", "Facebook"]) {
+      expect(html).toMatch(
+        new RegExp(`<input[^>]*aria-label="${name} URL"[^>]*value=""`),
+      );
+      expect(html).toContain(`aria-label="Xóa ${name}"`); // every row has X
+    }
+    expect(html).toContain("Thêm mạng xã hội");
+    expect(html).not.toContain('aria-label="Thêm biểu tượng mạng xã hội"'); // no icon row
+  });
+
+  it('"@son" in Instagram saves the normalized URL; clearing it removes the link', () => {
+    const { d } = live();
+    const r = parseSocial(d.profile.socials, "instagram", "@son");
+    expect(r).toEqual({ url: "https://www.instagram.com/son" });
+    writeSocial(d, "instagram", (r as { url: string }).url);
+    expect(instagram(d)).toBe("https://www.instagram.com/son");
+    // The saved URL itself (what the input shows) parses back unchanged.
+    expect(parseSocial(d.profile.socials, "instagram", instagram(d)!)).toEqual(
+      r,
+    );
+    const html = renderToStaticMarkup(
+      <HeaderScreen draft={d} update={() => {}} locked={false} />,
+    );
+    expect(html).toMatch(
+      /aria-label="Instagram URL"[^>]*value="https:\/\/www.instagram.com\/son"/,
+    );
+    expect(html).toContain('aria-label="Xóa Instagram"');
+    const cleared = parseSocial(d.profile.socials, "instagram", "  ");
+    expect(cleared).toEqual({ url: null });
+    writeSocial(d, "instagram", null);
+    expect(instagram(d)).toBeUndefined();
+    expect(socialRowTypes(d.profile.socials)).toContain("instagram"); // pinned row stays
+  });
+
+  it("an added platform gets its own row; a linked one keeps it", () => {
+    const other = PLATFORMS.find(
+      (p) => !["instagram", "tiktok", "facebook"].includes(p.type),
+    )!;
+    expect(socialRowTypes([])).not.toContain(other.type);
+    expect(socialRowTypes([], [other.type])).toContain(other.type);
+    expect(
+      socialRowTypes([{ type: other.type, url: "https://x.test" }]),
+    ).toContain(other.type);
+    // Rows keep the platform list order.
+    const rows = socialRowTypes([], [other.type]);
+    const order = PLATFORMS.map((p) => p.type).filter((t) => rows.includes(t));
+    expect(rows).toEqual(order);
+  });
+
+  it("X hides a row, even a pinned one, unless it still has a link", () => {
+    expect(socialRowTypes([], [], ["tiktok"])).not.toContain("tiktok");
+    expect(
+      socialRowTypes(
+        [{ type: "tiktok", url: "https://www.tiktok.com/@a" }],
+        [],
+        ["tiktok"],
+      ),
+    ).toContain("tiktok");
+    expect(socialRowTypes([], ["tiktok"], ["tiktok"])).toContain("tiktok"); // picked again
+  });
+
+  it("invalid input returns an error and saves nothing", () => {
+    const { d } = live();
+    const before = JSON.stringify(d);
+    const r = parseSocial(d.profile.socials, "instagram", "tên có dấu!");
+    expect(r).toHaveProperty("error");
+    expect((r as { error: string }).error).not.toBe("");
+    expect(JSON.stringify(d)).toBe(before);
+    expect(
+      parseSocial(d.profile.socials, "instagram", "https://evil.test/son"),
+    ).toHaveProperty("error");
+  });
+
+  it("a first link adds the social-links element so the icon shows", () => {
+    const { d } = live();
+    expect(d.elements.some((e) => e.type === "social-links")).toBe(false);
+    writeSocial(d, "tiktok", "https://www.tiktok.com/@son");
+    expect(d.elements.map((e) => e.type)).toEqual([
+      "profile",
+      "social-links",
+      "text",
+    ]);
   });
 });
 

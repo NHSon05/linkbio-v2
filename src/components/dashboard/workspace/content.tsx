@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { headerLength, toggleVisible } from "@/lib/elements/list";
 import type { PageView } from "@/lib/schemas/to-v2";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -11,16 +12,15 @@ export type ContentTab = "links" | "shop";
 
 /**
  * Linktree-style "Nội dung" page: the profile header with the social quick-add, then "Liên kết" (the element cards
- * and collections) | "Cửa hàng" (affiliate products and catalog categories). The tab follows the
- * page ID and tab in the URL so reload and deep links keep the same section.
+ * and collections) | "Cửa hàng" (affiliate products and catalog categories). Switching tabs stays on the same URL
+ * (no history entry); /dashboard/{slug}/shop only picks the tab the page opens on.
  */
 export function ContentPage({
   draft,
   update,
   locked,
   landingUrl,
-  tab,
-  onTab,
+  tab: urlTab,
   selected,
   onSelect,
 }: {
@@ -28,11 +28,18 @@ export function ContentPage({
   update: UpdateDraft;
   locked: boolean;
   landingUrl: string;
+  /** The tab the URL asks for: /content or /shop. */
   tab: ContentTab;
-  onTab: (tab: ContentTab) => void;
   selected: string | null;
   onSelect: (id: string | null) => void;
 }) {
+  const [tab, setTab] = useState(urlTab);
+  // The URL moved to the other tab (the sidebar, search, back/forward): follow it.
+  const [seen, setSeen] = useState(urlTab);
+  if (urlTab !== seen) {
+    setSeen(urlTab);
+    setTab(urlTab);
+  }
   const list = draft.elements;
   const head = list.slice(0, headerLength(list));
   const social = head.find((e) => e.type === "social-links");
@@ -55,7 +62,7 @@ export function ContentPage({
           }
         />
       </fieldset>
-      <Tabs value={tab} onValueChange={(v) => onTab(v as ContentTab)}>
+      <Tabs value={tab} onValueChange={(v) => setTab(v as ContentTab)}>
         <TabsList
           variant="line"
           className="h-10! w-full justify-start border-b pb-0"

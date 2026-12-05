@@ -15,7 +15,7 @@ import { Design } from "@/components/dashboard/workspace/design";
 import { ContentPage } from "@/components/dashboard/workspace/content";
 import { HomeOverview } from "@/components/dashboard/workspace/home";
 import { WorkspaceShell } from "@/components/dashboard/workspace/navigation";
-import { navigateWorkspace, parseWorkspacePath } from "@/lib/dashboard-url";
+import { parseWorkspacePath } from "@/lib/dashboard-url";
 import { SitePreview } from "@/components/dashboard/workspace/preview";
 import type { UpdateDraft } from "@/components/dashboard/workspace/products";
 import { PageSettings } from "@/components/dashboard/workspace/page-settings";
@@ -128,6 +128,20 @@ export default function Editor({
     window.addEventListener("keydown", keydown);
     return () => window.removeEventListener("keydown", keydown);
   });
+  // Clicking the page background clears the selected card; cards, preview blocks and open menus/dialogs keep it.
+  useEffect(() => {
+    function pointerdown(e: PointerEvent) {
+      const target = e.target as Element | null;
+      if (
+        !target?.closest(
+          "[data-element-id],[data-preview-block],[role=dialog],[role=menu],[role=listbox],[data-radix-popper-content-wrapper],[data-sonner-toaster]",
+        )
+      )
+        setSelected(null);
+    }
+    document.addEventListener("pointerdown", pointerdown);
+    return () => document.removeEventListener("pointerdown", pointerdown);
+  }, []);
   function reorderPreview(id: string, overId: string) {
     update((current) => {
       const from = locate(current.elements, id);
@@ -268,12 +282,6 @@ export default function Editor({
                         locked={locked}
                         landingUrl={landingUrl}
                         tab={view === "products" ? "shop" : "links"}
-                        onTab={(next) =>
-                          navigateWorkspace(
-                            next === "shop" ? "products" : "bio",
-                            slug,
-                          )
-                        }
                         selected={selected}
                         onSelect={setSelected}
                       />

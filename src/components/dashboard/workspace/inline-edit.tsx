@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Pencil } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -90,10 +89,6 @@ export function InlineEdit({
         >
           {value || placeholder}
         </span>
-        <Pencil
-          aria-hidden
-          className="size-3.5 shrink-0 text-muted-foreground group-hover/inline:text-foreground group-disabled/inline:hidden"
-        />
       </button>
     );
 

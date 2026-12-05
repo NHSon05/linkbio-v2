@@ -196,9 +196,12 @@ export function BioPage({
   site: page,
   view,
   wrapPreviewBlock,
+  preview = false,
 }: {
   site: PageView;
   view?: CategoryMatch;
+  /** Dashboard previews leave out the floating page nav (the public page keeps it). */
+  preview?: boolean;
   /** Surrounds the rendered blocks with editing controls in the draft preview. */
   wrapPreviewBlock?: WrapPreviewBlock;
 }) {
@@ -411,7 +414,7 @@ export function BioPage({
       ) : (
         <div className={column}>{flow(shown)}</div>
       )}
-      {cards && !view && (
+      {cards && !view && !preview && (
         <PageNav
           blocks={shown
             .flatMap((el) =>
@@ -911,7 +914,9 @@ function CategoryView({
               {profile.title.trim().charAt(0).toUpperCase()}
             </span>
           )}
-          <span className="text-sm font-semibold">{profile.title}</span>
+          <span className="min-w-0 truncate text-sm font-semibold">
+            {profile.title}
+          </span>
         </Link>
       </header>
       <nav aria-label="Breadcrumb">
@@ -1025,7 +1030,7 @@ function ProfileHeader({
             />
           )}
           {/* Over the faded bottom, where the page background already shows through. */}
-          <h1 className="absolute inset-x-5 bottom-3 text-3xl leading-[1.1] font-bold tracking-tight @5xl:text-4xl">
+          <h1 className="absolute inset-x-5 bottom-3 text-3xl leading-[1.1] font-bold tracking-tight wrap-anywhere @5xl:text-4xl">
             {profile.title}
           </h1>
         </div>
@@ -1110,7 +1115,8 @@ function ProfileHeader({
         ))}
       {!hero && (
         <h1
-          className={
+          className={cn(
+            "max-w-full wrap-anywhere",
             burst
               ? "mt-1 text-2xl font-bold tracking-tight @5xl:text-3xl"
               : coverLayout
@@ -1122,21 +1128,22 @@ function ProfileHeader({
                     )
                   : bento
                     ? "mt-2 text-3xl font-bold tracking-tight"
-                    : "text-xl font-semibold tracking-tight @5xl:text-3xl"
-          }
+                    : "text-xl font-semibold tracking-tight @5xl:text-3xl",
+          )}
         >
           {profile.title}
         </h1>
       )}
       {profile.subtitle && (
         <p
-          className={
+          className={cn(
+            "max-w-full wrap-anywhere",
             bento
               ? "max-w-xs text-sm text-balance text-(--bio-muted)"
               : coverLayout
                 ? "max-w-sm text-sm font-medium text-balance wrap-anywhere"
-                : cn(cards ? "text-xl" : "text-sm", "text-(--bio-muted)")
-          }
+                : cn(cards ? "text-xl" : "text-sm", "text-(--bio-muted)"),
+          )}
         >
           {profile.subtitle}
         </p>

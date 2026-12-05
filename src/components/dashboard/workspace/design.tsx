@@ -5,6 +5,7 @@ import type { PageView } from "@/lib/schemas/to-v2";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/dashboard/panel";
 import { cn } from "@/lib/utils";
+import { takeDesignScreen } from "./design-screen";
 import type { UpdateDraft } from "./products";
 import {
   BUTTON_STYLE_LABELS,
@@ -152,7 +153,8 @@ export function Design({
   update: UpdateDraft;
   locked: boolean;
 }) {
-  const [open, setOpen] = useState<ScreenId | null>(null);
+  // Opened from "Chỉnh sửa header" on the Content tab: start on that sub-screen. The URL never carries it.
+  const [open, setOpen] = useState<ScreenId | null>(takeDesignScreen);
   const heading = useRef<HTMLHeadingElement>(null);
   const rowRefs = useRef<Partial<Record<ScreenId, HTMLButtonElement | null>>>(
     {},

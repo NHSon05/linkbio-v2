@@ -149,6 +149,7 @@ export function SortablePreview({
     >
       <SortableContext items={elements.map((element) => element.id)}>
         <BioPage
+          preview
           site={page}
           wrapPreviewBlock={(element, content, style) => (
             <PreviewBlock element={element} style={style} disabled={disabled}>

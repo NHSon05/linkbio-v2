@@ -263,6 +263,32 @@ Source: `docs/linktree-requirements-2026-11-30.md` (its T01–T14 map to V2-50..
 - Review follow-ups: the conflict banner makes “Tải bản mới” the default and warns that saving over replaces the newer version (a stale tab after browser Back must not overwrite newer saved edits). “Lưu nháp” no longer resends a draft an autosave just sent. Undo/redo retries a failed draft. Cmd+Y no longer redoes on macOS (only Ctrl+Y). Declared `video/x-m4v` and brands iso7–iso9 and mp71 are accepted. `saveDraft` conflict tests added (latestRevision from `readDraft`, and none when it can't be read).
 - Product decisions (approved, see ARCHITECTURE “Product decisions 2026-12-05”): no Lá xanh stock photo (`public/img/sage-cover.webp` deleted); no discard button; the Bento featured row follows the button style.
 
+**DEPLOY-READINESS (2026-12-05):** Pre-merge checks for `feat/review` (`6bc111b`, `f15f0eb`) and the two EOS-SOFT branches.
+- **`src/components/ui/dialog.tsx`:** the uncommitted `break-words` → `wrap-break-word` is Tailwind v4's newer name for the same CSS (`overflow-wrap: break-word`, compiled and compared). It is not part of any commit.
+- **Clean checkout of `f15f0eb`:** lint, typecheck, 496 Vitest and build pass. No uncommitted file was used.
+- **EOS-SOFT branches**, both rebased on origin/main `6df473cb`, local only:
+  - `feat/linktree-media-video` `d979fbbd`: `20261205090000_linktree_media_video.sql`.
+  - `feat/linktree-picker-activity-2` `b31b9307` + `7c0b94f1`: `20261205090100_linktree_picker_activity.sql`. The rebase rewrote the already-pushed commits, so publishing needs a force push.
+  - Migration tests pass (24 and 25).
+- **Migrations match staging:**
+  - Both files are byte-identical to the applied commits.
+  - Staging history records `20261205090000 linktree_media_video` and `20261205090100 linktree_picker_activity`.
+  - The live bucket and check constraint match the file.
+  - Both picker function bodies equal the file text; SECURITY INVOKER, EXECUTE for authenticated only.
+- **Overwrite safety:** “Lưu đè” saves with `p_expected_revision` = the revision read at conflict time. `linktree_save_draft` locks the page row (`FOR UPDATE`), refuses a different current revision (REVISION_CONFLICT), and `page_versions` is unique on (page_id, revision). Verified on staging: a stale revision is refused; of two concurrent saves on the same revision exactly one wins. A newer save after the conflict makes the overwrite conflict again, with the new revision shown (new Vitest case).
+- **Media authorization**, verified on staging with signed-in users A/B, a deactivated user C and anonymous; publishable key, RLS applied; all fixtures removed:
+  - Allowed: own MP4 upload with its media_assets row.
+  - Refused for another user's page: upload, media_assets insert, owner_id spoof, list, delete, upsert and row delete.
+  - Bucket refuses video/quicktime, text/html, image/gif, application/octet-stream and video over 20 MB.
+  - media_assets refuses images over 5 MB, video over 20 MB and video/quicktime.
+  - `..` paths, anonymous upload/read and the deactivated user are refused.
+  - Known gap: storage alone accepts a 6 MB image object (the bucket limit is 20 MB for every type). Only the media_assets row is refused, so such an object stays unrecorded until removed.
+- **EOS-SOFT main's 28 migrations not on staging** (audit; read-only, nothing applied):
+  - No LinkBio objects are touched, and there is no dependency on the two 20261205 versions either way.
+  - Applying them (`db push --include-all`) is schema-safe, but it starts pg_cron `spin-x-content` (every 5 min: marks Video Gen requests stuck over 10 min as failed; posts a Vault service key to `app.settings.api_url`, falling back to a hard-coded project) and `content-library-auto-publish-sweep` (every 30 min).
+  - Staging has no `app.settings.api_url` and none of those Vault secrets, so today the X spin call returns early, but the sweep runs.
+  - They change several RPC return types and signatures (`get_scoped_post_view_stats`, `get_scoped_daily_post_views`, `get_scoped_post_content`, `insert_x_spin_engage_job_if_active`, `finish_content_library_auto_publish`), so the Eosoft app, worker and Edge Function must be deployed first.
+
 ## Handoff checklist
 
 Changed files; schema/API changes; migrations; commands executed and results; screenshots if UI; tests; risks; next dependencies. Avoid simultaneous edits to shared files without orchestrator approval.

@@ -116,6 +116,23 @@ describe("draft autosave", () => {
     expect(calls[2]).toMatchObject({ revision: 6, draft: { name: "later" } });
   });
 
+  it("an overwrite still sends a revision: a newer save after the conflict makes it conflict again", async () => {
+    const { calls, onError, saver } = setup();
+    saver.schedule({ name: "b" });
+    await vi.advanceTimersByTimeAsync(1000);
+    calls[0].resolve({ error: "conflict", conflict: true, latestRevision: 5 });
+    await vi.advanceTimersByTimeAsync(0);
+    // Someone saves revision 6 before the user clicks "Lưu đè": the overwrite (expecting 5) is refused.
+    const done = saver.overwrite({ name: "mine" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls[1].revision).toBe(5);
+    calls[1].resolve({ error: "conflict", conflict: true, latestRevision: 6 });
+    expect(await done).toBeUndefined();
+    expect(saver.state.conflict).toEqual({ latestRevision: 6 });
+    expect(saver.state.saved).toEqual({ name: "a" });
+    expect(onError).toHaveBeenCalledTimes(2);
+  });
+
   it("does not retry a failed draft until the next edit, and reports a network error once", async () => {
     const { save, onError, saver } = setup();
     save.mockRejectedValueOnce(new Error("offline"));

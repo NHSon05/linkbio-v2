@@ -62,6 +62,7 @@ Update this file after each completed task: date, task ID, changed files, verifi
 - 2026-12-05 AUTOSAVE: drafts save themselves 1 s after the last edit, without locking the editor; publish waits for it. Lint, typecheck, Vitest, build pass; e2e not run.
 - 2026-12-05 UNDO-REDO: undo/redo buttons and shortcuts for editor steps (quick edits merge, 100 steps). Lint, typecheck, Vitest, build pass.
 - 2026-12-05 REVIEW-6bc111b: autosave stops on revision conflict with recovery banner; saver/shortcut/MOV tests; EOS-SOFT migrations re-timestamped after a version clash (staging history renamed with approval). Browser check on staging passed (autosave, undo/redo, shortcuts, publish during autosave, conflict and recovery, MOV refused, MP4 upload and playback). Lint, typecheck, 496 Vitest, build pass.
+- 2026-12-05 DEPLOY-READINESS: clean f15f0eb passes all checks. EOS-SOFT branches rebased, migrations committed locally and matched to staging. Media RLS, storage limits and revision checks verified with real users on staging (fixtures removed). The 28 pending EOS-SOFT migrations were audited (cron side effects, signature changes). Nothing pushed.
 
 - 2026-11-30 V2-24c and V2-24d implemented (commit `87f7c16`, branch `feat/v2-24cd-social-pages`, not pushed).
   - `/` is now a social-page picker. Elevated users also get "Tất cả Linktree". `?page=` opens one editor and `?social=` is the deep link.

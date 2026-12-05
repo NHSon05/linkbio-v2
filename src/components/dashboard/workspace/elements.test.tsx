@@ -58,9 +58,19 @@ describe("Content page: ElementList (V2-57/58, Linktree-style)", () => {
     expect(html).toContain('aria-label="Sửa Tên"');
     expect(html).toContain("Shop");
     expect(html).toContain('aria-label="Sửa Mô tả ngắn"');
-    // Social quick-add: Facebook is added (edit), the others show "+" (add), and "+" lists them all.
+    // Social quick-add: Facebook is added (edit), Instagram and TikTok always show "+" (add), other platforms
+    // only once they have a link, and "+" lists them all.
     expect(html).toContain('aria-label="Sửa Facebook"');
     expect(html).toContain('aria-label="Thêm Instagram"');
+    expect(html).toContain('aria-label="Thêm TikTok"');
+    expect(html).not.toContain('aria-label="Thêm WhatsApp"');
+    expect(html).not.toContain('aria-label="Thêm YouTube"');
+    const withYoutube = structuredClone(draft);
+    withYoutube.profile.socials.push({
+      type: "youtube",
+      url: "https://youtube.com/@shop",
+    });
+    expect(render(withYoutube)).toContain('aria-label="Sửa YouTube"');
     expect(html).toContain('aria-label="Thêm biểu tượng mạng xã hội"');
     expect(html).toMatch(
       /role="switch"[^>]*aria-checked="true"[^>]*aria-label="Hiện\/Ẩn Mạng xã hội"/,

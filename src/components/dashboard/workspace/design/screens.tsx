@@ -15,10 +15,22 @@ import {
   type ResolvedStyle,
   type StyleId,
   type StyleOverrides,
+  GRADIENT_PRESETS,
+  GRADIENT_PRESET_IDS,
+  PATTERN_IDS,
+  WALLPAPER_TYPES,
+  type GradientPreset,
+  type PatternId,
+  type Wallpaper,
+  type WallpaperType,
 } from "@/lib/schemas/page-v2";
+import { gradientStops, wallpaperCss } from "@/lib/renderer/wallpaper";
+import { Clapperboard, Image as ImageIcon } from "lucide-react";
+import { ImageField } from "../image-field";
 import { luminance } from "@/lib/schemas/site";
 import type { PageView } from "@/lib/schemas/to-v2";
-import { SAGE_COVER, fontStack } from "@/lib/renderer/BioPage";
+import { BioPage, fontStack } from "@/lib/renderer/BioPage";
+import { Thumbnail } from "../template-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -97,6 +109,7 @@ const STYLE_KEYS = [
   "text",
   "title",
   "titleFont",
+  "wallpaper",
 ] as const;
 
 /** True when the page overrides any style-owned token, so it no longer matches its style. */
@@ -107,6 +120,13 @@ export const isCustom = (style: StyleOverrides) =>
 export function pickStyle(draft: PageView, id: StyleId) {
   draft.styleId = id;
   for (const k of STYLE_KEYS) delete draft.style[k];
+}
+
+/** A copy of the draft with theme `id` applied, for its preview card. */
+function withStyle(draft: PageView, id: StyleId): PageView {
+  const copy = structuredClone(draft);
+  pickStyle(copy, id);
+  return copy;
 }
 
 export function ThemeScreen({ draft, update, locked }: ScreenProps) {
@@ -154,41 +174,10 @@ export function ThemeScreen({ draft, update, locked }: ScreenProps) {
                 active && "bg-card ring-2 ring-primary",
               )}
             >
-              {id === "sage" ? (
-                <span
-                  aria-hidden
-                  className="grid h-24 justify-items-center overflow-hidden rounded-md border p-2"
-                  style={{ backgroundColor: s.bg }}
-                >
-                  <span
-                    className="h-9 w-full rounded-md rounded-tr-2xl rounded-bl-2xl bg-cover bg-center"
-                    style={{ backgroundImage: `url(${SAGE_COVER})` }}
-                  />
-                  <span className="-mt-2 size-5 rounded-full bg-white ring-2 ring-white/40" />
-                  <span className="mt-1 h-2 w-3/4 rounded-xs bg-white" />
-                  <span className="h-2 w-3/4 rounded-xs bg-white" />
-                </span>
-              ) : (
-                <span
-                  aria-hidden
-                  className="grid h-24 place-items-center content-center gap-2 rounded-md border"
-                  style={{ background: s.bg, color: s.ink ?? onColor(s.bg) }}
-                >
-                  <span
-                    className="text-xl font-semibold"
-                    style={{ fontFamily: fontStack(s.font) }}
-                  >
-                    Aa
-                  </span>
-                  <span
-                    className={cn(
-                      "h-3 w-14",
-                      s.button === "pill" ? "rounded-full" : "rounded-sm",
-                    )}
-                    style={{ background: s.accent }}
-                  />
-                </span>
-              )}
+              {/* The user's own page in this theme, as pickStyle would leave it. */}
+              <Thumbnail className="aspect-[3/4] rounded-md">
+                <BioPage site={withStyle(draft, id)} />
+              </Thumbnail>
               {s.name}
             </Button>
           );
@@ -205,6 +194,8 @@ export const LAYOUT_LABELS: Record<HeaderLayout, string> = {
   burst: "Burst",
   cover: "Ảnh bìa",
 };
+/** "Ảnh bìa" is no longer offered; pages and the Lá xanh theme that use it keep rendering it. */
+const PICKABLE_LAYOUTS = HEADER_LAYOUTS.filter((l) => l !== "cover");
 // Decorative swatch for the thumbnails (not the page's colours).
 const SWATCH = "bg-[conic-gradient(#f9a8d4,#c4b5fd,#93c5fd,#fde68a,#f9a8d4)]";
 const BURST_THUMB =
@@ -291,14 +282,14 @@ export function HeaderScreen({ draft, update, locked }: ScreenProps) {
       <ToggleGroup
         type="single"
         aria-label="Bố cục header"
-        className="grid w-full grid-cols-2"
+        className={OPTION_GRID}
         value={headerLayoutOf(draft)}
         disabled={locked || !hasProfile}
         onValueChange={(value) =>
           value && update((d) => void setHeaderLayout(d, value as HeaderLayout))
         }
       >
-        {HEADER_LAYOUTS.map((l) => (
+        {PICKABLE_LAYOUTS.map((l) => (
           <ToggleGroupItem key={l} value={l} className={OPTION}>
             <LayoutThumb layout={l} />
             {LAYOUT_LABELS[l]}
@@ -355,27 +346,33 @@ function Field({
   );
 }
 
+type ChipProps = {
+  locked: boolean;
+  label: string;
+  /** The colour drawn now. */
+  value: string;
+  set: (color: string) => void;
+  /** Clears the override; missing = nothing to reset. */
+  reset?: () => void;
+};
+
 /** Swatch (opens the native colour picker) + editable #rrggbb field + "Đặt lại" to clear the override. */
 function ColorChip({
-  draft,
-  update,
   locked,
-  k,
   label,
+  value,
+  set: setColor,
+  reset,
   id,
-}: ScreenProps & { k: ColorKey; label: string; id: string }) {
-  const value = effectiveColors(draft)[k];
+}: ChipProps & { id: string }) {
   // The text being typed while it is not a valid colour yet; null = show the current value.
   const [typed, setTyped] = useState<string | null>(null);
   const invalid = typed !== null && !ColorSchema.safeParse(typed).success;
-  const set = (v: string) =>
-    update((d) => {
-      d.style[k] = v.toLowerCase();
-    });
+  const set = (v: string) => setColor(v.toLowerCase());
   return (
     <div className="grid justify-items-end gap-1">
       <div className="flex items-center gap-2">
-        {draft.style[k] && (
+        {reset && (
           <Button
             variant="link"
             size="xs"
@@ -383,9 +380,7 @@ function ColorChip({
             aria-label={`Đặt lại ${label}`}
             onClick={() => {
               setTyped(null);
-              update((d) => {
-                delete d.style[k];
-              });
+              reset();
             }}
           >
             Đặt lại
@@ -438,7 +433,7 @@ function ColorChip({
 }
 
 /** A colour row: the visible label names the hex field. */
-function ColorRow(props: ScreenProps & { k: ColorKey; label: string }) {
+function ColorField(props: ChipProps) {
   const id = useId();
   return (
     <div className="flex items-start justify-between gap-3">
@@ -451,17 +446,322 @@ function ColorRow(props: ScreenProps & { k: ColorKey; label: string }) {
   );
 }
 
+/** A colour row for a style token. */
+function ColorRow({
+  draft,
+  update,
+  locked,
+  k,
+  label,
+}: ScreenProps & { k: ColorKey; label: string }) {
+  return (
+    <ColorField
+      locked={locked}
+      label={label}
+      value={effectiveColors(draft)[k]}
+      set={(v) =>
+        update((d) => {
+          d.style[k] = v;
+        })
+      }
+      reset={
+        draft.style[k]
+          ? () =>
+              update((d) => {
+                delete d.style[k];
+              })
+          : undefined
+      }
+    />
+  );
+}
+
 const defaultsHint = (draft: PageView) => (
   <p className="text-sm text-muted-foreground">
     Đặt lại = mặc định của chủ đề {STYLES[draft.styleId].name}.
   </p>
 );
 
-export function WallpaperScreen(props: ScreenProps) {
+// ---------- Wallpaper ----------
+export const WALLPAPER_LABELS: Record<WallpaperType, string> = {
+  fill: "Màu",
+  gradient: "Chuyển màu",
+  blur: "Làm mờ",
+  pattern: "Họa tiết",
+  image: "Ảnh",
+  video: "Video",
+};
+const PRESET_LABELS: Record<GradientPreset, string> = {
+  "pink-lilac": "Hồng tím",
+  orange: "Cam",
+  "green-yellow": "Xanh vàng",
+  lime: "Xanh chanh",
+  "red-indigo": "Đỏ chàm",
+  "violet-night": "Tím đêm",
+  "dark-violet-glow": "Tím phát sáng",
+  "sunset-sky": "Hoàng hôn",
+  "red-green": "Đỏ xanh",
+};
+const PATTERN_LABELS: Record<PatternId, string> = {
+  dots: "Chấm",
+  grid: "Lưới",
+  stripes: "Sọc",
+  checks: "Ô vuông",
+  zigzag: "Răng cưa",
+};
+
+/** A small picture of wallpaper `w` in the page's colours (option tiles and the Design row). */
+export function WallpaperSwatch({
+  draft,
+  wallpaper: w,
+  className,
+}: {
+  draft: PageView;
+  wallpaper?: Wallpaper;
+  className?: string;
+}) {
+  const theme = resolveStyle(draft);
+  const Icon = w?.type === "image" ? ImageIcon : Clapperboard;
   return (
-    <div className="grid gap-3">
-      <p className="text-sm text-muted-foreground">Màu nền phủ toàn trang.</p>
-      <ColorRow {...props} k="bg" label="Màu nền" />
+    <span
+      aria-hidden
+      className={cn(
+        "grid place-items-center overflow-hidden text-muted-foreground",
+        w?.type === "blur" && cn(SWATCH, "blur-[2px]"),
+        (w?.type === "image" || w?.type === "video") && "bg-muted",
+        className,
+      )}
+      style={
+        w?.type === "blur" || w?.type === "image" || w?.type === "video"
+          ? undefined
+          : (wallpaperCss(w ?? { type: "fill" }, theme) ?? {
+              background: theme.bg,
+            })
+      }
+    >
+      {(w?.type === "image" || w?.type === "video") && (
+        <Icon className="size-4" />
+      )}
+    </span>
+  );
+}
+
+export function WallpaperScreen(props: ScreenProps) {
+  const { draft, update, locked } = props;
+  const theme = resolveStyle(draft);
+  const w: Wallpaper = draft.style.wallpaper ?? { type: "fill" };
+  const premade = !!w.preset && !w.from && !w.to;
+  const edit = (change: (w: Wallpaper) => void) =>
+    update((d) => {
+      const next = { ...(d.style.wallpaper ?? { type: "fill" as const }) };
+      change(next);
+      for (const k of Object.keys(next) as (keyof Wallpaper)[])
+        if (next[k] === undefined || next[k] === false) delete next[k];
+      // A plain fill is today's solid background: store nothing.
+      if (next.type === "fill" && Object.keys(next).length === 1)
+        delete d.style.wallpaper;
+      else d.style.wallpaper = next;
+    });
+  const stop = (k: "from" | "to", label: string) => (
+    <ColorField
+      locked={locked}
+      label={label}
+      value={gradientStops(w, theme)[k === "from" ? 0 : 1]}
+      set={(v) =>
+        edit((n) => {
+          // Pinning one stop keeps the other where it is drawn now.
+          const [from, to] = gradientStops(n, theme);
+          n.from ??= from;
+          n.to ??= to;
+          n[k] = v;
+          delete n.preset;
+        })
+      }
+    />
+  );
+  return (
+    <div className="grid gap-4">
+      <div className="grid gap-1.5">
+        <Label id="theme-wallpaper-type">Kiểu hình nền</Label>
+        <ToggleGroup
+          type="single"
+          aria-labelledby="theme-wallpaper-type"
+          className={OPTION_GRID}
+          value={w.type}
+          disabled={locked}
+          onValueChange={(value) =>
+            value &&
+            edit((n) => {
+              n.type = value as WallpaperType;
+            })
+          }
+        >
+          {WALLPAPER_TYPES.map((t) => (
+            <ToggleGroupItem key={t} value={t} className={CARD_OPTION}>
+              <WallpaperSwatch
+                draft={draft}
+                wallpaper={t === w.type ? w : { type: t }}
+                className="h-12 w-full rounded-md"
+              />
+              {WALLPAPER_LABELS[t]}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </div>
+      {(w.type === "fill" || w.type === "pattern") && (
+        <ColorRow {...props} k="bg" label="Màu nền" />
+      )}
+      {w.type === "gradient" && (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Label id="theme-gradient-style">Kiểu chuyển màu</Label>
+            <Segmented
+              aria-labelledby="theme-gradient-style"
+              options={[
+                { value: "custom", label: "Tùy chỉnh" },
+                { value: "premade", label: "Có sẵn" },
+              ]}
+              value={premade ? "premade" : "custom"}
+              onValueChange={(value) =>
+                edit((n) => {
+                  if (value === "premade") {
+                    delete n.from;
+                    delete n.to;
+                    n.preset ??= GRADIENT_PRESET_IDS[0];
+                  } else {
+                    const [from, to] = gradientStops(
+                      { type: "gradient" },
+                      theme,
+                    );
+                    n.from = from;
+                    n.to = to;
+                    delete n.preset;
+                  }
+                })
+              }
+            />
+          </div>
+          {premade ? (
+            <ToggleGroup
+              type="single"
+              aria-label="Chuyển màu có sẵn"
+              className="flex w-full flex-wrap justify-start gap-2"
+              value={w.preset}
+              disabled={locked}
+              onValueChange={(value) =>
+                value &&
+                edit((n) => {
+                  n.preset = value as GradientPreset;
+                })
+              }
+            >
+              {GRADIENT_PRESET_IDS.map((p) => (
+                <ToggleGroupItem
+                  key={p}
+                  value={p}
+                  aria-label={PRESET_LABELS[p]}
+                  title={PRESET_LABELS[p]}
+                  className="size-9 min-w-0 flex-none rounded-full! border p-0 data-[state=on]:ring-2 data-[state=on]:ring-primary data-[state=on]:ring-offset-2"
+                  style={{
+                    backgroundImage: `linear-gradient(135deg, ${GRADIENT_PRESETS[p].join(", ")})`,
+                  }}
+                />
+              ))}
+            </ToggleGroup>
+          ) : (
+            <>
+              {stop("from", "Màu bắt đầu")}
+              {stop("to", "Màu kết thúc")}
+            </>
+          )}
+          <Field label="Chuyển động" htmlFor="theme-wallpaper-animate">
+            <Switch
+              id="theme-wallpaper-animate"
+              checked={!!w.animate}
+              disabled={locked}
+              onCheckedChange={(on) =>
+                edit((n) => {
+                  n.animate = on;
+                })
+              }
+            />
+          </Field>
+        </>
+      )}
+      {w.type === "pattern" && (
+        <ToggleGroup
+          type="single"
+          aria-label="Họa tiết"
+          className={OPTION_GRID}
+          value={w.pattern ?? "dots"}
+          disabled={locked}
+          onValueChange={(value) =>
+            value &&
+            edit((n) => {
+              n.pattern = value as PatternId;
+            })
+          }
+        >
+          {PATTERN_IDS.map((p) => (
+            <ToggleGroupItem key={p} value={p} className={CARD_OPTION}>
+              <WallpaperSwatch
+                draft={draft}
+                wallpaper={{ type: "pattern", pattern: p }}
+                className="h-10 w-full rounded-md"
+              />
+              {PATTERN_LABELS[p]}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      )}
+      {w.type === "blur" && (
+        <p className="text-sm text-muted-foreground">
+          {draft.profile.avatar
+            ? "Ảnh đại diện được làm mờ phủ toàn trang."
+            : "Thêm ảnh đại diện ở phần Hồ sơ để dùng kiểu này."}
+        </p>
+      )}
+      {(w.type === "image" || w.type === "video") && (
+        <ImageField
+          id={`theme-wallpaper-${w.type}`}
+          label={
+            w.type === "image"
+              ? "Ảnh nền"
+              : "Video nền (MP4, WebM, tối đa 20 MB)"
+          }
+          video={w.type === "video"}
+          value={w[w.type] ?? ""}
+          onChange={(url) =>
+            edit((n) => {
+              n[w.type as "image" | "video"] = url || undefined;
+            })
+          }
+        />
+      )}
+      <Field
+        label="Hạt nhiễu"
+        htmlFor="theme-wallpaper-noise"
+        hint={
+          <p
+            id="theme-wallpaper-noise-hint"
+            className="text-xs text-muted-foreground"
+          >
+            Thêm lớp hạt mịn
+          </p>
+        }
+      >
+        <Switch
+          id="theme-wallpaper-noise"
+          aria-describedby="theme-wallpaper-noise-hint"
+          checked={!!w.noise}
+          disabled={locked}
+          onCheckedChange={(on) =>
+            edit((n) => {
+              n.noise = on;
+            })
+          }
+        />
+      </Field>
     </div>
   );
 }
@@ -542,6 +842,9 @@ const STYLE_PREVIEW: Record<ButtonStyle, string> = {
   glass: "border border-white bg-white/50",
   outline: "border-2 border-white",
 };
+/** Picker tiles: 3 per row, wrapping in order, at half the panel width (never under 18rem so labels fit). */
+const OPTION_GRID = "grid w-1/2 max-w-full min-w-72 grid-cols-3";
+
 const CARD_OPTION =
   "h-auto flex-1 flex-col gap-2 rounded-lg! border bg-card p-1.5 pb-2.5 text-sm font-medium hover:bg-muted/50 data-[state=on]:ring-2 data-[state=on]:ring-primary";
 
@@ -556,7 +859,7 @@ export function ButtonsScreen(props: ScreenProps) {
         <ToggleGroup
           type="single"
           aria-labelledby="theme-button-style"
-          className="w-full"
+          className={OPTION_GRID}
           value={theme.buttonStyle}
           disabled={locked}
           onValueChange={(value) =>

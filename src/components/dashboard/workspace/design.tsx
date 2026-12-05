@@ -16,7 +16,9 @@ import {
   PageLayoutScreen,
   TextScreen,
   ThemeScreen,
+  WALLPAPER_LABELS,
   WallpaperScreen,
+  WallpaperSwatch,
   fontStack,
   headerLayoutOf,
   isCustom,
@@ -77,9 +79,13 @@ export function designRows(draft: PageView): Record<ScreenId, Row> {
     },
     wallpaper: {
       label: "Hình nền",
-      value: "Màu nền",
+      value: WALLPAPER_LABELS[theme.wallpaper?.type ?? "fill"],
       tile: (
-        <span className="block size-full" style={{ background: theme.bg }} />
+        <WallpaperSwatch
+          draft={draft}
+          wallpaper={theme.wallpaper}
+          className="size-full"
+        />
       ),
       Screen: WallpaperScreen,
     },

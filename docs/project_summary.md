@@ -52,6 +52,15 @@ Update this file after each completed task: date, task ID, changed files, verifi
 
 - 2026-12-01 V2-26a: Applied all seven Linktree migrations from EOS-SOFT `main` (`81454ac`) to the Supabase project configured in LinkBio. Verified the migration history, RLS on all nine Linktree tables, five templates, the `linktree-media` bucket and service-role-only published reads. The GA4 job is disabled. The Data API returned `406 PGRST106` for `linktree`. App E2E is pending.
 - 2026-12-04 CREATE-INSTANT: “+ Tạo Linktree” opens the create dialog in place (presets loaded with the picker lists); `/?social=…` stays as the link and URL fallback; “Tạo trang” shows a spinner while creating. Lint, typecheck, Vitest, build and a headless-Chrome behaviour check pass. Pending: signed-in e2e.
+- 2026-12-04 NAV-FADE: dashboard navigations that change only the query (`/?create=1`, `/?social=…`, closing the create dialog) now fade like path changes; the editor-view fallback fade uses the same curve. Lint, typecheck, Vitest, build and a headless-Chrome transition check pass.
+- 2026-12-04 HEADER-COVER-HIDE: “Ảnh bìa” is no longer offered in “Bố cục header”; existing cover headers (incl. Lá xanh's default) still render. Lint, typecheck, Vitest, build pass.
+- 2026-12-04 SAGE-NO-COVER: Lá xanh no longer adds the stock leaf cover photo; pages show their own cover or none. Lint, typecheck, Vitest, build pass.
+- 2026-12-04 SOCIAL-ROW: social quick-add row shows Facebook, Instagram, TikTok plus linked platforms; “+” lists all. Lint, typecheck, Vitest, build pass.
+- 2026-12-04 THEME-PREVIEW: theme cards preview the user's own page in each theme (real renderer, 3:4 crop). Lint, typecheck, Vitest, build and a visual check pass.
+- 2026-12-04 BUTTONS-ALL: button style, shadow and text colour now apply to Bento's cards, banner and hero row too; pill corners on rows and banner, cards keep the page radius; other templates already did. Default Bento unchanged. Lint, typecheck, Vitest, build pass.
+- 2026-12-04 WALLPAPER: Linktree-style wallpaper (fill, gradient presets/custom + animate, blur, pattern, image, video, noise) as optional `style.wallpaper`; video ≤20 MB via browser upload. EOS-SOFT media-video migration applied to staging only. Lint, typecheck, Vitest, build pass.
+- 2026-12-05 AUTOSAVE: drafts save themselves 1 s after the last edit, without locking the editor; publish waits for it. Lint, typecheck, Vitest, build pass; e2e not run.
+- 2026-12-05 UNDO-REDO: undo/redo buttons and shortcuts for editor steps (quick edits merge, 100 steps). Lint, typecheck, Vitest, build pass.
 
 - 2026-11-30 V2-24c and V2-24d implemented (commit `87f7c16`, branch `feat/v2-24cd-social-pages`, not pushed).
   - `/` is now a social-page picker. Elevated users also get "Tất cả Linktree". `?page=` opens one editor and `?social=` is the deep link.

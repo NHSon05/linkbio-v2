@@ -725,7 +725,8 @@ describe("BioPage Lá xanh style", () => {
     );
     expect(out).toContain('data-style="sage"');
     expect(out).toContain('data-header-layout="cover"');
-    expect(out).toContain('src="/img/sage-cover.webp"');
+    // No stock photo: without its own cover the header is just the avatar.
+    expect(out).not.toContain("<img");
     expect(out).toContain(">S</span>");
     expect(out).toContain("--bio-accent:#FCFCF7");
     expect(out).toContain('aria-label="Instagram"');
@@ -826,6 +827,46 @@ describe("BioPage button, text and colour settings (Linktree-style)", () => {
     expect(outline).not.toContain("bg-(--bio-surface)");
   });
 
+  it("bento cards, banner and the featured row take the button settings too", () => {
+    const tiles = [
+      el("c", "card", { text: "Card", url: "https://example.com/c" }),
+      el("b", "banner", { text: "Banner", url: "https://example.com/b" }),
+      el("f", "button", { text: "Top", url: "https://a.vn", featured: true }),
+    ];
+    const tile = (out: string, id: string) =>
+      new RegExp(`<a [^>]*data-block-id="${id}"[^>]*class="([^"]*)"`).exec(
+        out,
+      )![1];
+    // Default: each tile keeps its own surface and the page radius (22px).
+    const plain = page({}, "bento", tiles);
+    expect(tile(plain, "c")).toContain("bg-linear-to-br from-(--bio-ink)");
+    expect(tile(plain, "f")).toContain("from-(--bio-accent)");
+    expect(root(plain)).toContain("--bio-tile-radius:22px");
+    // Kính + strong shadow + button text colour + Viên thuốc: on every tile, replacing its surface.
+    const glass = page(
+      {
+        buttonStyle: "glass",
+        buttonShadow: "strong",
+        buttonText: "#112233",
+        button: "pill",
+      },
+      "bento",
+      tiles,
+    );
+    for (const id of ["c", "b", "f"]) {
+      const cls = tile(glass, id);
+      expect(cls).toContain("backdrop-blur-md");
+      expect(cls).toContain("shadow-[0_8px_24px_rgb(0_0_0/0.25)]");
+      expect(cls).toContain("text-(color:--bio-button-text)");
+      expect(cls).not.toMatch(/bg-linear-to/);
+    }
+    // Rows and the banner become pills; cards keep the page radius so they never turn into ovals.
+    expect(tile(glass, "f")).toContain("rounded-(--bio-tile-radius)");
+    expect(tile(glass, "b")).toContain("rounded-(--bio-tile-radius)");
+    expect(tile(glass, "c")).toContain("rounded-(--bio-radius)");
+    expect(root(glass)).toContain("--bio-tile-radius:999px");
+  });
+
   it("applies the page text, title colour and title font", () => {
     const out = page({
       font: "DM Sans",
@@ -863,5 +904,109 @@ describe("BioPage button, text and colour settings (Linktree-style)", () => {
     expect(out).toMatch(
       /<div style="--bio-accent:#112233;[^"]*" class="contents"><a [^>]*class="[^"]*border-\(--bio-accent\)/,
     );
+  });
+});
+
+describe("BioPage wallpaper (Hình nền)", () => {
+  /** Built valid, then the wallpaper set directly, so unsafe values reach the renderer too. */
+  const page = (wallpaper: object | undefined, avatar?: string) => {
+    const p = v2(PROFILE, {
+      styleId: "light",
+      profile: { title: "Son", avatar },
+    });
+    p.style.wallpaper = wallpaper as PageView["style"]["wallpaper"];
+    return html(p);
+  };
+  const layer = (out: string) =>
+    /<div aria-hidden="true" data-wallpaper="[^"]*"[^>]*>.*?<\/div>(?=<div class="mx-auto)/.exec(
+      out,
+    )?.[0];
+  const root = (out: string) => /^<div [^>]*>/.exec(out)![0];
+
+  it("draws nothing extra without a wallpaper or for a plain fill", () => {
+    const plain = page(undefined);
+    expect(plain).not.toContain("data-wallpaper");
+    expect(root(plain)).not.toContain("isolate");
+    expect(page({ type: "fill" })).not.toContain("data-wallpaper");
+    // A fill keeps the solid background colour on the root.
+    expect(root(page({ type: "fill" }))).toContain("background:#F7F7F7");
+  });
+
+  it("gradient: preset stops, custom stops with bg/accent defaults", () => {
+    expect(layer(page({ type: "gradient", preset: "orange" }))).toContain(
+      "linear-gradient(135deg, #fdba74, #ea580c)",
+    );
+    expect(
+      layer(page({ type: "gradient", preset: "orange", from: "#112233" })),
+    ).toContain("linear-gradient(135deg, #112233, #CBD77E)");
+    expect(layer(page({ type: "gradient" }))).toContain(
+      "linear-gradient(135deg, #F7F7F7, #CBD77E)",
+    );
+    const out = page({ type: "gradient", preset: "orange" });
+    expect(root(out)).toContain("relative isolate");
+    expect(layer(out)).toContain("absolute inset-0 -z-10");
+  });
+
+  it("animate: only on gradients, behind motion-safe", () => {
+    const anim = layer(page({ type: "gradient", animate: true }))!;
+    expect(anim).toContain(
+      "motion-safe:animate-[bio-wallpaper_15s_ease_infinite]",
+    );
+    expect(anim).toContain("background-size:200% 200%");
+    expect(anim).not.toMatch(/(^|[" ])animate-\[/);
+    expect(
+      layer(page({ type: "pattern", animate: true, noise: true })),
+    ).not.toContain("animate-");
+  });
+
+  it("pattern: tinted from the accent over bg", () => {
+    const out = layer(page({ type: "pattern", pattern: "stripes" }))!;
+    expect(out).toContain("repeating-linear-gradient(45deg");
+    expect(out).toContain("color-mix(in srgb, #CBD77E 45%, transparent)");
+  });
+
+  it("noise: a grain layer for any type", () => {
+    for (const type of ["fill", "gradient", "image"]) {
+      const out = page({ type, noise: true });
+      expect(out, type).toMatch(
+        /data-noise="true"[^>]*pointer-events|class="absolute inset-0 opacity-25 mix-blend-overlay"/,
+      );
+      expect(out).toContain("feTurbulence");
+    }
+    expect(page({ type: "gradient" })).not.toContain("feTurbulence");
+  });
+
+  it("blur: the avatar, blurred; no avatar = plain fill", () => {
+    const out = layer(
+      page({ type: "blur" }, "https://cdn.example.com/me.jpg"),
+    )!;
+    expect(out).toMatch(
+      /<img alt="" src="https:\/\/cdn.example.com\/me.jpg"[^>]*blur-3xl/,
+    );
+    expect(page({ type: "blur" })).not.toContain("data-wallpaper");
+  });
+
+  it("image and video: safe URLs only", () => {
+    expect(
+      layer(page({ type: "image", image: "https://cdn.example.com/bg.jpg" })),
+    ).toMatch(
+      /<img alt="" src="https:\/\/cdn.example.com\/bg.jpg"[^>]*object-cover/,
+    );
+    const video = layer(
+      page({ type: "video", video: "https://cdn.example.com/bg.mp4" }),
+    )!;
+    expect(video).toMatch(
+      /<video aria-hidden="true" autoPlay="" muted="" loop="" playsInline="" preload="metadata" src="https:\/\/cdn.example.com\/bg.mp4"/,
+    );
+    for (const w of [
+      { type: "image", image: "javascript:alert(1)" },
+      { type: "video", video: "javascript:alert(1)" },
+      { type: "image" },
+      { type: "video", video: "data:video/mp4;base64,AAAA" },
+    ]) {
+      const out = page(w);
+      expect(out, JSON.stringify(w)).not.toContain("data-wallpaper");
+      expect(out).not.toContain("javascript:");
+    }
   });
 });

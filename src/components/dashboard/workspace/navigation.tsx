@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   ArrowUpRight,
   Globe2,
@@ -124,15 +125,19 @@ function ShellContents({
     previousView.current = view;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     if (content.current?.style.viewTransitionName) return;
+    // Same curve as ::view-transition-new(.linktree-page-fade) in globals.css.
     const animation = content.current?.animate(
-      [{ opacity: 0.55 }, { opacity: 1 }],
+      [{ opacity: 0 }, { opacity: 1 }],
       {
-        duration: 180,
+        duration: 160,
         easing: "ease-out",
       },
     );
     return () => animation?.cancel();
   }, [view]);
+  // Next keeps a page mounted when only its search params change (/ → /?create=1), so it would update
+  // without animating; a new key makes it enter like any other page.
+  const search = useSearchParams().toString();
   const { setOpenMobile } = useSidebar();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -142,7 +147,8 @@ function ShellContents({
   };
   useEffect(() => {
     function keydown(e: KeyboardEvent) {
-      if (e.key.toLowerCase() === "k" && (e.ctrlKey || e.metaKey)) {
+      // Chrome's autofill fires keydown events without a key.
+      if (e.key?.toLowerCase() === "k" && (e.ctrlKey || e.metaKey)) {
         e.preventDefault();
         showSearch();
       }
@@ -281,6 +287,7 @@ function ShellContents({
           )}
         </header>
         <PageTransition
+          key={search}
           update={{
             [WORKSPACE_NAVIGATION]: "linktree-page-fade",
             default: "none",

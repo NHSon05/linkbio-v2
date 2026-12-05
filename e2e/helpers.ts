@@ -54,15 +54,13 @@ export async function createUser(prefix: string) {
   const { id } = data.user;
   const socialPageId = randomUUID();
   const [employee, socialPage] = await Promise.all([
-    eos
-      .from("users")
-      .upsert({
-        id,
-        email,
-        fullname: name,
-        status: "active",
-        permission: ["user"],
-      }),
+    eos.from("users").upsert({
+      id,
+      email,
+      fullname: name,
+      status: "active",
+      permission: ["user"],
+    }),
     eos.from("social_pages").insert({
       id: socialPageId,
       fullname: name,
@@ -104,15 +102,13 @@ export async function signIn(page: Page, user: User) {
   if (error) throw error;
   if (!sessionCookies.length)
     throw new Error("Local sign-in did not produce a session cookie.");
-  await page
-    .context()
-    .addCookies(
-      sessionCookies.map(({ name, value }) => ({
-        name,
-        value,
-        url: e2eBaseUrl,
-      })),
-    );
+  await page.context().addCookies(
+    sessionCookies.map(({ name, value }) => ({
+      name,
+      value,
+      url: e2eBaseUrl,
+    })),
+  );
 }
 
 export async function signUp(page: Page, user: User) {
@@ -188,7 +184,10 @@ async function act(page: Page, button: string, toast: string | RegExp) {
   await expect(done).toBeVisible();
 }
 
-export const save = (page: Page) => act(page, "Lưu nháp", "Đã lưu bản nháp.");
+/** Waits for the editor's autosave (about a second after the last edit) to store the draft. */
+export async function save(page: Page) {
+  await expect(page.getByText(/^Đã lưu · /)).toBeVisible();
+}
 
 export const publish = (page: Page) => act(page, "Xuất bản", /^Đã xuất bản \//);
 

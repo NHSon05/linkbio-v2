@@ -37,6 +37,7 @@ import {
 } from "@/templates/catalog";
 import { cn } from "@/lib/utils";
 import { safeMailto, safeUrl, videoEmbed } from "./blocks";
+import { WallpaperLayer } from "./wallpaper";
 import { CatalogCarousel, type CategoryLink } from "./catalog-carousel";
 import { SocialIcon } from "./social-icons";
 
@@ -103,7 +104,13 @@ export const fontStack = (font: Font) =>
   `"${font}", var(${fontVar(font)}), system-ui, sans-serif`;
 
 /** Extra classes for button-like links: the button style's fill and the page's shadow choice. */
-type Btn = { fill: string; shadow?: string; linkClass?: string };
+type Btn = {
+  fill: string;
+  shadow?: string;
+  linkClass?: string;
+  /** "Kính"/"Viền": surfaces with their own background (Bento tiles) drop it for the fill. */
+  restyled?: boolean;
+};
 const NO_BTN: Btn = { fill: "" };
 // Fixed class lists keyed by the schema enums: no user value reaches a class name.
 const BUTTON_FILL = {
@@ -128,8 +135,13 @@ export function buttonLook(theme: ResolvedStyle, style: StyleOverrides): Btn {
       theme.buttonText && "text-(color:--bio-button-text)",
     ),
     shadow: style.buttonShadow && BUTTON_SHADOW[style.buttonShadow],
+    restyled: theme.buttonStyle !== "solid",
   };
 }
+
+/** A Bento tile with the button settings: its own `surface` unless the style replaces it, then fill and shadow. */
+const tileLook = (base: string, surface: string, btn: Btn, shadow?: string) =>
+  cn(base, !btn.restyled && surface, btn.fill, btn.shadow ?? shadow);
 
 /** `base` with the button look; unchanged (same string) when there is none. */
 const withBtn = (base: string, btn: Btn) =>
@@ -142,8 +154,6 @@ export type WrapPreviewBlock = (
   style?: CSSProperties,
 ) => ReactNode;
 type Layout = NonNullable<Drawn["styles"]["layout"]>;
-
-export const SAGE_COVER = "/img/sage-cover.webp";
 
 /** Elements that place page-level content; they never join a layout group. */
 const STANDALONE = new Set<string>([
@@ -220,6 +230,7 @@ export function BioPage({
       "--bio-on-ink": dark ? "#282828" : "#ffffff",
     }),
     ...(bento && {
+      "--bio-tile-radius": theme.button === "pill" ? "999px" : `${radius}px`,
       "--bio-frame": dark ? "rgb(255 255 255 / 0.08)" : "rgb(40 40 40 / 0.05)",
       "--bio-ink": theme.ink ?? "#282828", // #rrggbb only (ColorSchema)
       "--bio-on-accent": luminance(accent) < 0.6 ? "#ffffff" : "#282828",
@@ -358,10 +369,17 @@ export function BioPage({
         "@container min-h-full w-full",
         // clip, not hidden: the shapes must not scroll sideways, and the sticky desktop column must keep working.
         bento && "relative isolate overflow-x-clip",
+        // The wallpaper layers sit behind the content inside this root.
+        theme.wallpaper && "relative isolate",
         theme.title && "[&_:is(h1,h2)]:text-(color:--bio-title)",
         theme.titleFont && "[&_:is(h1,h2)]:font-(family-name:--bio-title-font)",
       )}
     >
+      <WallpaperLayer
+        wallpaper={theme.wallpaper}
+        colors={theme}
+        avatar={page.profile.avatar}
+      />
       {bento && (
         <div
           aria-hidden
@@ -967,8 +985,7 @@ function ProfileHeader({
   const hero = layout === "hero";
   const burst = layout === "burst";
   const coverLayout = layout === "cover";
-  const cover =
-    safeUrl(profile.cover) ?? (sage && coverLayout ? SAGE_COVER : undefined);
+  const cover = safeUrl(profile.cover);
   const heroImage = cover ?? avatar;
   const initial = profile.title.trim().charAt(0).toUpperCase();
   const coverAvatar = cn(
@@ -1480,9 +1497,11 @@ function BentoBlock({
         <MaybeLink
           url={block.url}
           trackId={block.id}
-          className={cn(
+          className={tileLook(
+            // Square-ish tiles: the corner steps but never the pill, which would turn them into ovals.
             "flex min-h-36 flex-col gap-4 rounded-(--bio-radius) p-5",
             tile,
+            btn,
           )}
         >
           <span className="flex items-start justify-between gap-2">
@@ -1515,7 +1534,11 @@ function BentoBlock({
         <MaybeLink
           url={block.url}
           trackId={block.id}
-          className="col-span-full flex items-center gap-4 overflow-hidden rounded-(--bio-radius) bg-linear-to-br from-(--bio-ink) to-[color-mix(in_oklab,var(--bio-ink),black_35%)] p-6 text-(--bio-on-ink)"
+          className={tileLook(
+            "col-span-full flex items-center gap-4 overflow-hidden rounded-(--bio-tile-radius) p-6",
+            "bg-linear-to-br from-(--bio-ink) to-[color-mix(in_oklab,var(--bio-ink),black_35%)] text-(--bio-on-ink)",
+            btn,
+          )}
         >
           <span className="grid min-w-0 flex-1 gap-2">
             <strong className="text-2xl leading-tight font-bold">
@@ -1570,13 +1593,13 @@ function BentoRow({
     <MaybeLink
       url={block.url}
       trackId={block.id}
-      className={cn(
-        "col-span-full flex items-center gap-4 rounded-(--bio-radius) p-4",
-        btn.shadow ?? "shadow-soft",
-        // The featured row keeps its accent gradient; plain rows take the button style.
+      className={tileLook(
+        "col-span-full flex items-center gap-4 rounded-(--bio-tile-radius) p-4",
         featured
           ? "bg-linear-to-r from-(--bio-accent) to-[color-mix(in_oklab,var(--bio-accent),white_25%)] text-(--bio-on-accent)"
-          : cn("bg-(--bio-surface)", btn.fill),
+          : "bg-(--bio-surface)",
+        btn,
+        "shadow-soft",
       )}
     >
       <BlockIcon

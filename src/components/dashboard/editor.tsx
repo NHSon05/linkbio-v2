@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowUpRight, Undo2 } from "lucide-react";
+import { ArrowUpRight, Redo2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { publishPage, saveDraft } from "@/app/(dashboard)/actions";
 import type { DashboardAccount } from "@/lib/auth";
@@ -21,6 +21,7 @@ import type { UpdateDraft } from "@/components/dashboard/workspace/products";
 import { PageSettings } from "@/components/dashboard/workspace/page-settings";
 import { UploadPage } from "@/components/dashboard/workspace/image-field";
 import { locate, moveTo } from "@/lib/elements/list";
+import { record, redo, startHistory, undo } from "@/lib/history";
 
 const headings = {
   home: "Tổng quan",
@@ -30,9 +31,12 @@ const headings = {
   products: "Nội dung",
 };
 
+/** Quiet time after the last edit before the draft saves itself. */
+const AUTOSAVE_MS = 1000;
+
 /**
- * Dashboard editor of one Linktree (V2-24c): the v2 draft (V2-57) lives in state until "Lưu nháp" calls
- * linktree_save_draft() (FE-04). Everyone who can open a page (holder of its social page, or elevated) has
+ * Dashboard editor of one Linktree (V2-24c): the v2 draft (V2-57) saves itself through linktree_save_draft()
+ * (FE-04) a moment after each edit; "Lưu nháp" saves at once. Everyone who can open a page (holder of its social page, or elevated) has
  * full rights on it; the database checks access on every call.
  */
 export default function Editor({
@@ -50,12 +54,22 @@ export default function Editor({
   const view = parseWorkspacePath(usePathname())?.view ?? "home";
   const slug = page.site.slug;
   const [saved, setSaved] = useState<PageView>(page.site);
-  const [draft, setDraft] = useState<PageView>(page.site);
+  // The draft with its undo/redo steps.
+  const [history, setHistory] = useState(() => startHistory(page.site));
+  const draft = history.present;
   const [revision, setRevision] = useState(page.revision);
   // A draft that didn't parse on load (pages.ts shows a stand-in): unsaved until the stand-in is saved.
   const [invalid, setInvalid] = useState(page.invalid);
   const [live, setLive] = useState(page.live);
   const [saving, setSaving] = useState(false);
+  // Autosave runs in the background and never locks the editor.
+  const [autosaving, setAutosaving] = useState(false);
+  // Latest saved revision/snapshot for saves that start after an earlier one finished.
+  const revisionRef = useRef(page.revision);
+  const savedRef = useRef<PageView>(page.site);
+  const pendingSave = useRef<Promise<unknown> | null>(null);
+  // The draft whose autosave failed: not retried until the next edit, so a conflict can't loop.
+  const failedDraft = useRef<PageView | null>(null);
   // V2-57: the element open in the list, outlined in the preview.
   const [selected, setSelected] = useState<string | null>(null);
   const locked = saving;
@@ -66,12 +80,33 @@ export default function Editor({
 
   const update: UpdateDraft = (fn) => {
     if (locked) return;
-    setDraft((prev) => {
-      const next = structuredClone(prev);
+    setHistory((h) => {
+      const next = structuredClone(h.present);
       fn(next);
-      return next;
+      return record(h, next, Date.now());
     });
   };
+  const canUndo = history.past.length > 0 && !locked;
+  const canRedo = history.future.length > 0 && !locked;
+  const stepBack = () => canUndo && setHistory(undo);
+  const stepForward = () => canRedo && setHistory(redo);
+  // ⌘/Ctrl+Z undoes, ⇧⌘/Ctrl+Shift+Z or Ctrl+Y redoes; text fields keep their own undo.
+  useEffect(() => {
+    function keydown(e: KeyboardEvent) {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable]")) return;
+      const key = e.key?.toLowerCase();
+      const back = key === "z" && !e.shiftKey;
+      const forward = (key === "z" && e.shiftKey) || key === "y";
+      if (!back && !forward) return;
+      e.preventDefault();
+      if (back) stepBack();
+      else stepForward();
+    }
+    window.addEventListener("keydown", keydown);
+    return () => window.removeEventListener("keydown", keydown);
+  });
   function reorderPreview(id: string, overId: string) {
     update((current) => {
       const from = locate(current.elements, id);
@@ -86,11 +121,13 @@ export default function Editor({
     // The slug is the page's address, not part of its config.
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { slug: _, ...config } = current;
-    const result = await saveDraft(page.id, revision, config);
+    const result = await saveDraft(page.id, revisionRef.current, config);
     if ("error" in result) {
       toast.error(result.error);
       return undefined;
     }
+    revisionRef.current = result.revision;
+    savedRef.current = current;
     setRevision(result.revision);
     setSaved(current);
     setInvalid(false);
@@ -100,6 +137,7 @@ export default function Editor({
     if (saving) return;
     setSaving(true);
     try {
+      await pendingSave.current;
       await task(draft);
     } catch {
       toast.error("Không kết nối được máy chủ. Vui lòng thử lại.");
@@ -114,7 +152,9 @@ export default function Editor({
   // PUB-01: unsaved edits are saved first, so visitors see exactly what the preview shows.
   const publish = () =>
     run(async (current) => {
-      const published = dirty ? await persist(current) : revision;
+      const changed =
+        invalid || JSON.stringify(savedRef.current) !== JSON.stringify(current);
+      const published = changed ? await persist(current) : revisionRef.current;
       if (!published) return;
       const result = await publishPage(page.id, published);
       if ("error" in result) {
@@ -124,6 +164,36 @@ export default function Editor({
       setLive({ revision: published, site: current });
       toast.success("Đã xuất bản /" + slug);
     });
+
+  // Autosave: a moment after the last edit. A stored draft that failed to parse is left for an explicit save.
+  useEffect(() => {
+    if (!edited || saving || autosaving || failedDraft.current === draft)
+      return;
+    const timer = setTimeout(() => {
+      setAutosaving(true);
+      const task = persist(draft)
+        .then((ok) => {
+          if (!ok) failedDraft.current = draft;
+        })
+        .catch(() => {
+          failedDraft.current = draft;
+          toast.error("Không kết nối được máy chủ. Vui lòng thử lại.");
+        })
+        .finally(() => {
+          pendingSave.current = null;
+          setAutosaving(false);
+        });
+      pendingSave.current = task;
+    }, AUTOSAVE_MS);
+    return () => clearTimeout(timer);
+  });
+  // Closing the tab inside the autosave delay would drop the last edit: ask first.
+  useEffect(() => {
+    if (!dirty && !autosaving) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty, autosaving]);
 
   const designView = view === "slug";
   const heading = (
@@ -191,8 +261,9 @@ export default function Editor({
             )
           ) : (
             <>
-              <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(310px,1fr)]">
-                <div className="grid min-w-0 gap-5">
+              {/* Content and preview side by side in equal halves from lg; stacked below. */}
+              <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
+                <div className="grid min-w-0 gap-5 lg:flex-1 lg:basis-0">
                   {heading}
                   {/* FE-05: uploads go to this page's folder. */}
                   <UploadPage value={page.id}>
@@ -223,8 +294,8 @@ export default function Editor({
                     )}
                   </UploadPage>
                 </div>
-                <div className="flex min-w-0 flex-col gap-5 xl:self-stretch">
-                  <div className="min-w-0 xl:sticky xl:top-20">
+                <div className="flex min-w-0 flex-col gap-5 lg:min-w-[310px] lg:flex-1 lg:basis-0 lg:self-stretch">
+                  <div className="min-w-0 lg:sticky lg:top-20">
                     <SitePreview
                       site={draft}
                       landingUrl={landingUrl}
@@ -241,27 +312,37 @@ export default function Editor({
                 <StatusPill dirty={!upToDate}>
                   {invalid
                     ? "Bản nháp đã lưu bị lỗi · lưu lại để sửa"
-                    : dirty
-                      ? "Có thay đổi chưa lưu"
-                      : upToDate
-                        ? "Đã xuất bản"
-                        : live
-                          ? "Đã lưu · có thay đổi chưa xuất bản"
-                          : "Đã lưu · chưa xuất bản"}
+                    : autosaving
+                      ? "Đang lưu…"
+                      : dirty
+                        ? "Có thay đổi chưa lưu"
+                        : upToDate
+                          ? "Đã xuất bản"
+                          : live
+                            ? "Đã lưu · có thay đổi chưa xuất bản"
+                            : "Đã lưu · chưa xuất bản"}
                 </StatusPill>
                 <div className="ml-auto flex flex-wrap gap-1.5">
-                  {dirty && (
-                    <Button
-                      variant="ghost"
-                      title="Bỏ thay đổi"
-                      aria-label="Bỏ thay đổi"
-                      size="icon"
-                      disabled={saving}
-                      onClick={() => setDraft(saved)}
-                    >
-                      <Undo2 />
-                    </Button>
-                  )}
+                  <Button
+                    variant="ghost"
+                    title="Hoàn tác (⌘Z)"
+                    aria-label="Hoàn tác"
+                    size="icon"
+                    disabled={!canUndo}
+                    onClick={stepBack}
+                  >
+                    <Undo2 />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    title="Làm lại (⇧⌘Z)"
+                    aria-label="Làm lại"
+                    size="icon"
+                    disabled={!canRedo}
+                    onClick={stepForward}
+                  >
+                    <Redo2 />
+                  </Button>
                   <Button
                     variant="outline"
                     disabled={!dirty || saving}

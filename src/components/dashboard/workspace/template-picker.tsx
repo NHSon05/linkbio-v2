@@ -64,8 +64,15 @@ export function TemplatePicker({
   );
 }
 
-/** 9:16 phone frame: lays the page out at phone width, top-aligned, scaled to the card width. */
-function Thumbnail({ children }: { children: React.ReactNode }) {
+/** 9:16 phone frame: lays the page out at phone width, top-aligned, scaled to the card width. A className with
+ * another aspect ratio crops it from the top (theme cards). */
+export function Thumbnail({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0);
 
@@ -84,7 +91,10 @@ function Thumbnail({ children }: { children: React.ReactNode }) {
       ref={box}
       aria-hidden
       inert
-      className="relative aspect-[9/16] w-full overflow-hidden rounded-lg bg-background ring-1 ring-foreground/5"
+      className={cn(
+        "relative aspect-[9/16] w-full overflow-hidden rounded-lg bg-background ring-1 ring-foreground/5",
+        className,
+      )}
     >
       <div
         className={cn(

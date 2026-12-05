@@ -33,6 +33,61 @@ const multiline = z.string().max(2000);
 export const STYLE_IDS = ["light", "dark", "bento", "sage"] as const;
 export type StyleId = (typeof STYLE_IDS)[number];
 
+// ---------- Wallpaper ----------
+export const WALLPAPER_TYPES = [
+  "fill",
+  "gradient",
+  "blur",
+  "pattern",
+  "image",
+  "video",
+] as const;
+export type WallpaperType = (typeof WALLPAPER_TYPES)[number];
+/** Pre-made gradients: fixed colour stops keyed by id, so no user string reaches the CSS. */
+export const GRADIENT_PRESETS = {
+  "pink-lilac": ["#f9a8d4", "#c4b5fd"],
+  orange: ["#fdba74", "#ea580c"],
+  "green-yellow": ["#4ade80", "#fde047"],
+  lime: ["#d9f99d", "#65a30d"],
+  "red-indigo": ["#ef4444", "#4338ca"],
+  "violet-night": ["#7c3aed", "#0f172a"],
+  "dark-violet-glow": ["#1e1b4b", "#a21caf"],
+  "sunset-sky": ["#fb7185", "#fbbf24", "#38bdf8"],
+  "red-green": ["#dc2626", "#16a34a"],
+} as const satisfies Record<string, readonly string[]>;
+export type GradientPreset = keyof typeof GRADIENT_PRESETS;
+export const GRADIENT_PRESET_IDS = Object.keys(GRADIENT_PRESETS) as [
+  GradientPreset,
+  ...GradientPreset[],
+];
+/** Simple CSS patterns, tinted from the page's bg and accent by the renderer. */
+export const PATTERN_IDS = [
+  "dots",
+  "grid",
+  "stripes",
+  "checks",
+  "zigzag",
+] as const;
+export type PatternId = (typeof PATTERN_IDS)[number];
+
+/** Page background beyond the solid `bg`. Missing or "fill" = the solid `bg`, as before. */
+export const WallpaperSchema = z.strictObject({
+  type: z.enum(WALLPAPER_TYPES),
+  /** Pre-made gradient; used when type=gradient and no custom colours are set. */
+  preset: z.enum(GRADIENT_PRESET_IDS).optional(),
+  /** Custom gradient colours; a missing one falls back to bg (from) or accent (to). */
+  from: ColorSchema.optional(),
+  to: ColorSchema.optional(),
+  pattern: z.enum(PATTERN_IDS).optional(),
+  image: UrlSchema.optional(),
+  video: UrlSchema.optional(),
+  /** Slow gradient shift; only affects gradients, off under prefers-reduced-motion. */
+  animate: z.boolean().optional(),
+  /** Subtle grain over any wallpaper. */
+  noise: z.boolean().optional(),
+});
+export type Wallpaper = z.infer<typeof WallpaperSchema>;
+
 /** Page `style` overrides: v1 ThemeSchema token names plus `look`. */
 export const StyleOverridesSchema = z.strictObject({
   bg: ColorSchema.optional(),
@@ -55,6 +110,7 @@ export const StyleOverridesSchema = z.strictObject({
   title: ColorSchema.optional(),
   /** h1/h2 font. Missing = the page font. */
   titleFont: z.enum(FONTS).optional(),
+  wallpaper: WallpaperSchema.optional(),
 });
 export type StyleOverrides = z.infer<typeof StyleOverridesSchema>;
 

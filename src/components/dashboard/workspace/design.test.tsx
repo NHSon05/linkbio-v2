@@ -1,5 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("@/app/(dashboard)/actions", () => ({ uploadImage: vi.fn() }));
+
 import { pageViewFromConfig, type PageView } from "@/lib/schemas/to-v2";
 import { Design, designRows, pickStyle, setHeaderLayout } from "./design";
 import { resolveStyle } from "@/lib/schemas/page-v2";
@@ -10,6 +13,7 @@ import {
   ROUNDNESS,
   TextScreen,
   ThemeScreen,
+  WallpaperScreen,
   effectiveColors,
   isCustom,
   roundnessOf,
@@ -46,7 +50,7 @@ describe("Design: menu rows", () => {
     expect(values(d)).toEqual({
       theme: "Tối",
       header: "Burst",
-      wallpaper: "Màu nền",
+      wallpaper: "Màu",
       buttons: "Đặc · Viên thuốc",
       text: "Sora",
       colors: undefined,
@@ -148,6 +152,17 @@ describe("Design: Header", () => {
     expect(html).toMatch(/role="radio" aria-checked="true"[^>]*>.*?Hero</);
     expect(html).toMatch(/role="radio" aria-checked="false"[^>]*>.*?Classic</);
   });
+
+  it("does not offer Ảnh bìa, and checks nothing on a page that still uses it", () => {
+    const d = draft();
+    setHeaderLayout(d, "cover");
+    const html = renderToStaticMarkup(
+      <HeaderScreen draft={d} update={() => {}} locked={false} />,
+    );
+    expect(html.match(/role="radio"/g)).toHaveLength(3);
+    expect(html).not.toContain("Ảnh bìa");
+    expect(html).not.toContain('aria-checked="true"');
+  });
 });
 
 describe("Design: buttons, text and colours", () => {
@@ -228,5 +243,59 @@ describe("Design: buttons, text and colours", () => {
     for (const label of ["Nền", "Nút", "Chữ trên nút", "Chữ trang", "Tiêu đề"])
       expect(colors).toContain(`>${label}</label>`);
     expect(colors).toContain('value="#F7F7F7"');
+  });
+});
+
+describe("Design: Hình nền", () => {
+  const screen = (d: PageView) =>
+    renderToStaticMarkup(
+      <WallpaperScreen draft={d} update={() => {}} locked={false} />,
+    );
+
+  it("offers the six wallpaper styles, Màu checked by default", () => {
+    const out = screen(draft());
+    for (const label of [
+      "Màu",
+      "Chuyển màu",
+      "Làm mờ",
+      "Họa tiết",
+      "Ảnh",
+      "Video",
+    ])
+      expect(out).toMatch(
+        new RegExp(`<button[^>]*role="radio"[^>]*>.*?${label}</button>`),
+      );
+    expect(out).toMatch(/aria-checked="true"[^>]*>.*?Màu<\/button>/);
+    expect(out).toContain("Hạt nhiễu");
+    expect(out).toContain("Thêm lớp hạt mịn");
+  });
+
+  it("shows the gradient controls only for gradients", () => {
+    expect(screen(draft())).not.toContain("Kiểu chuyển màu");
+    const d = draft();
+    d.style.wallpaper = { type: "gradient", preset: "lime" };
+    const out = screen(d);
+    expect(out).toContain("Kiểu chuyển màu");
+    expect(out).toContain("Chuyển động");
+    expect(out).toMatch(
+      /aria-label="Xanh chanh"[^>]*aria-checked="true"|aria-checked="true"[^>]*aria-label="Xanh chanh"/,
+    );
+    d.style.wallpaper = { type: "gradient", from: "#112233" };
+    expect(screen(d)).toContain("Màu bắt đầu");
+    d.style.wallpaper = { type: "pattern" };
+    expect(screen(d)).not.toContain("Kiểu chuyển màu");
+  });
+
+  it("shows the type in the menu row; a theme switch clears the wallpaper", () => {
+    const d = draft();
+    d.style.wallpaper = {
+      type: "video",
+      video: "https://cdn.example.com/a.mp4",
+    };
+    expect(designRows(d).wallpaper.value).toBe("Video");
+    expect(isCustom(d.style)).toBe(true);
+    pickStyle(d, "light");
+    expect(d.style.wallpaper).toBeUndefined();
+    expect(designRows(d).wallpaper.value).toBe("Màu");
   });
 });

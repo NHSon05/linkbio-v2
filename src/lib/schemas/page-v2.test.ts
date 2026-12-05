@@ -622,3 +622,54 @@ describe("Linktree-style style fields", () => {
     },
   );
 });
+
+describe("style.wallpaper (Hình nền)", () => {
+  const parse = (wallpaper: object) =>
+    PageConfigV2Schema.safeParse({
+      ...toV2(v1Starters.get("classic")),
+      style: { wallpaper },
+    }).success;
+
+  it("accepts each type and its settings", () => {
+    for (const type of [
+      "fill",
+      "gradient",
+      "blur",
+      "pattern",
+      "image",
+      "video",
+    ])
+      expect(parse({ type, noise: true }), type).toBe(true);
+    expect(
+      parse({ type: "gradient", preset: "sunset-sky", animate: true }),
+    ).toBe(true);
+    expect(parse({ type: "gradient", from: "#112233", to: "#AABBCC" })).toBe(
+      true,
+    );
+    expect(parse({ type: "pattern", pattern: "zigzag" })).toBe(true);
+    expect(
+      parse({ type: "image", image: "https://cdn.example.com/a.jpg" }),
+    ).toBe(true);
+    expect(
+      parse({ type: "video", video: "https://cdn.example.com/a.mp4" }),
+    ).toBe(true);
+  });
+
+  it("rejects unknown keys and values, bad colours and unsafe URLs", () => {
+    for (const w of [
+      { type: "html" },
+      {},
+      { type: "fill", css: "background:red" },
+      { type: "gradient", preset: "rainbow" },
+      { type: "gradient", from: "red" },
+      { type: "gradient", to: "#fff" },
+      { type: "gradient", from: "#000000;color:red" },
+      { type: "pattern", pattern: "url(x)" },
+      { type: "image", image: "javascript:alert(1)" },
+      { type: "video", video: "javascript:alert(1)" },
+      { type: "image", image: "data:image/png;base64,AAAA" },
+      { type: "fill", animate: "yes" },
+    ])
+      expect(parse(w), JSON.stringify(w)).toBe(false);
+  });
+});

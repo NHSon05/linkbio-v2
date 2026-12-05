@@ -34,10 +34,13 @@ type Step =
   { step: "list" } | { step: "form"; platform: Platform; index?: number };
 
 /**
- * Linktree-style social quick-add: one icon per supported platform (a "+" badge until it is added) and a "+" that
- * lists them all. Clicking an icon opens the platform's form: a username, phone or address, not a URL. The app
+ * Linktree-style social quick-add: Facebook, Instagram and TikTok (a "+" badge until added), every other platform
+ * once it has a link, and a "+" that lists them all. Clicking an icon opens the platform's form: a username, phone or address, not a URL. The app
  * builds the URL (socials.ts). Socials stay in `profile.socials`.
  */
+/** Always in the row; any other platform appears once it has a link, and "+" lists every platform. */
+const PINNED = new Set(["facebook", "instagram", "tiktok"]);
+
 export function SocialQuickAdd({
   draft,
   update,
@@ -68,6 +71,7 @@ export function SocialQuickAdd({
       >
         {PLATFORMS.map((p) => {
           const added = indexOf(p.type) >= 0;
+          if (!added && !PINNED.has(p.type)) return null;
           return (
             <li key={p.type}>
               <IconButton
@@ -153,12 +157,9 @@ export function SocialQuickAdd({
           ) : (
             <>
               <DialogHeader>
-                <DialogTitle>Thêm biểu tượng mạng xã hội</DialogTitle>
+                <DialogTitle>Mạng xã hội</DialogTitle>
               </DialogHeader>
               <DialogBody>
-                <DialogDescription>
-                  Biểu tượng hiện dưới tên của bạn trên trang bio.
-                </DialogDescription>
                 <ul className="grid gap-1">
                   {PLATFORMS.map((p) => {
                     const added = indexOf(p.type) >= 0;
@@ -312,7 +313,7 @@ function SocialForm({
       <DialogFooter>
         {onRemove && (
           <Button type="button" variant="destructive" onClick={onRemove}>
-            Xóa biểu tượng {p.name}
+            Xóa
           </Button>
         )}
         <Button type="submit" disabled={!("url" in result) || blocked}>

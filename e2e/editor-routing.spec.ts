@@ -88,7 +88,7 @@ test("a deep editor route requires both a session and a visible Social Page", as
   }
 });
 
-test("the picker and editor switch directly between pages, protecting unsaved edits", async ({
+test("the picker and editor switch directly between pages, keeping autosaved edits", async ({
   page,
 }) => {
   const [owner, otherOwner] = await Promise.all([
@@ -114,7 +114,8 @@ test("the picker and editor switch directly between pages, protecting unsaved ed
   await edit.click();
   await expect(page).toHaveURL("/dashboard/" + first);
   await page.getByRole("link", { name: "Nội dung", exact: true }).click();
-  await setProfileName(page, "Thay đổi chưa lưu");
+  await setProfileName(page, "Tự lưu");
+  await save(page);
 
   async function openSwitcher(slug: string) {
     await page
@@ -123,6 +124,7 @@ test("the picker and editor switch directly between pages, protecting unsaved ed
     return page.getByRole("dialog", { name: "Đổi trang" });
   }
 
+  // Autosaved edits need no confirmation and are still there after switching away and back.
   const options = await openSwitcher(first);
   await options.getByRole("searchbox", { name: "Tìm trang" }).fill(second);
   const next = options.getByRole("link", { name: "/" + second, exact: true });
@@ -131,34 +133,19 @@ test("the picker and editor switch directly between pages, protecting unsaved ed
     "/dashboard/" + second + "/content",
   );
   await next.click();
-  const confirmation = page.getByRole("dialog", {
-    name: "Bỏ thay đổi chưa lưu?",
-  });
-  await confirmation.getByRole("button", { name: "Tiếp tục sửa" }).click();
-  await expect(
-    options.getByRole("searchbox", { name: "Tìm trang" }),
-  ).toHaveValue(second);
-  await page.keyboard.press("Escape");
-  await expect(page).toHaveURL("/dashboard/" + first + "/content");
-  await expect(profileName(page)).toHaveText("Thay đổi chưa lưu");
-
-  await openSwitcher(first);
-  await next.click();
-  await confirmation
-    .getByRole("link", { name: "Bỏ thay đổi và chuyển" })
-    .click();
   await expect(page).toHaveURL("/dashboard/" + second + "/content");
 
   const back = await openSwitcher(second);
   await back.getByRole("link", { name: "/" + first, exact: true }).click();
   await expect(page).toHaveURL("/dashboard/" + first + "/content");
-  await expect(profileName(page)).not.toHaveText("Thay đổi chưa lưu");
+  await expect(profileName(page)).toHaveText("Tự lưu");
 
   await setProfileName(page, "Giữ bản nháp");
   await page.getByRole("link", { name: "Tổng quan", exact: true }).click();
   const cards = page.getByRole("region", { name: "Linktree của bạn" });
   await expect(cards.getByRole("listitem")).toHaveCount(2);
-  const cardEdit = (slug: string) => cards.locator(`a[href="/dashboard/${slug}/content"]`);
+  const cardEdit = (slug: string) =>
+    cards.locator(`a[href="/dashboard/${slug}/content"]`);
   page.once("dialog", (dialog) => dialog.dismiss());
   await cardEdit(second).click();
   await expect(page).toHaveURL("/dashboard/" + first);
@@ -241,7 +228,9 @@ test("the overview shares published pages, shows the account avatar, and opens c
     .getByRole("region", { name: "Linktree của bạn" })
     .getByRole("button", { name: /^Sao chép liên kết / })
     .click();
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(publicUrl);
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe(publicUrl);
   await share.click();
   await expect(
     sheet.getByRole("heading", { name: "Chia sẻ Linktree", exact: true }),
@@ -259,7 +248,9 @@ test("the overview shares published pages, shows the account avatar, and opens c
   ).toBeVisible();
   await page.setViewportSize({ width: 375, height: 750 });
   await expect(sheet).toBeVisible();
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBe(375);
   await page.setViewportSize({ width: 1440, height: 950 });
   await sheet.getByRole("button", { name: "Đóng", exact: true }).click();
   await expect(sheet).toBeHidden();

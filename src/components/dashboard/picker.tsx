@@ -2,7 +2,13 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+} from "lucide-react";
 import type {
   AnyLinktree,
   Holder,
@@ -345,6 +351,23 @@ function EmptyRow({
   );
 }
 
+/** A published page's public address, in a new tab (drafts have nothing to open). */
+const OpenPage = ({
+  live,
+  slug,
+}: {
+  live: boolean | null;
+  slug: string | null;
+}) =>
+  live && slug && isValidGlobalSlug(slug) ? (
+    <Button asChild variant="default">
+      <Link href={"/" + slug} target="_blank" rel="noreferrer" prefetch={false}>
+        Mở trang
+        <ArrowUpRight />
+      </Link>
+    </Button>
+  ) : null;
+
 const CreateOrOpen = ({
   pageId,
   slug,
@@ -421,7 +444,9 @@ export function SocialPagePicker({
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<LinktreeFilter>("any");
   const [holder, setHolder] = useState<string>(ALL);
-  const [platform, setPlatform] = useState<string>(creating ? ALL : DEFAULT_PLATFORM);
+  const [platform, setPlatform] = useState<string>(
+    creating ? ALL : DEFAULT_PLATFORM,
+  );
   const [niche, setNiche] = useState<string>(ALL);
   const [status, setStatus] = useState<StatusFilter>(initialStatus);
   const [page, setPage] = useState(1);
@@ -499,7 +524,9 @@ export function SocialPagePicker({
         />
       )}
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="workspace-title">{creating ? "Tạo Linktree" : "Chọn trang"}</h1>
+        <h1 className="workspace-title">
+          {creating ? "Tạo Linktree" : "Chọn trang"}
+        </h1>
         {all.length > 0 && (
           <Segmented
             aria-label="Danh sách"
@@ -613,8 +640,16 @@ export function SocialPagePicker({
       {tab === "mine" ? (
         mine.length === 0 ? (
           <Panel
-            title={creating ? "Chưa có trang để tạo Linktree" : "Bạn chưa được giao trang mạng xã hội nào"}
-            hint={creating ? "Chọn một trang mạng xã hội đang hoạt động và chưa có Linktree trong EOS-SOFT." : "Khi quản trị viên giao cho bạn một trang mạng xã hội đang hoạt động, trang đó sẽ hiện ở đây."}
+            title={
+              creating
+                ? "Chưa có trang để tạo Linktree"
+                : "Bạn chưa được giao trang mạng xã hội nào"
+            }
+            hint={
+              creating
+                ? "Chọn một trang mạng xã hội đang hoạt động và chưa có Linktree trong EOS-SOFT."
+                : "Khi quản trị viên giao cho bạn một trang mạng xã hội đang hoạt động, trang đó sẽ hiện ở đây."
+            }
           />
         ) : (
           <ul className="grid gap-2.5" aria-label="Trang mạng xã hội của bạn">
@@ -646,6 +681,7 @@ export function SocialPagePicker({
                   socialPageId={row.social_page_id}
                   onCreate={openCreate(row)}
                 />
+                <OpenPage live={row.is_live} slug={row.slug} />
               </li>
             ))}
             {!mineRows.length && (
@@ -703,7 +739,10 @@ export function SocialPagePicker({
                             : undefined
                         }
                       >
-                        <DashboardAvatar name={holderName(h)} url={h.avatar_url} />
+                        <DashboardAvatar
+                          name={holderName(h)}
+                          url={h.avatar_url}
+                        />
                         {holderName(h)}
                         {i < row.holders.length - 1 && ","}
                       </span>
@@ -728,6 +767,7 @@ export function SocialPagePicker({
                 socialPageId={row.social_page_id}
                 onCreate={openCreate(row)}
               />
+              <OpenPage live={row.is_live} slug={row.slug} />
             </li>
           ))}
           {!allRows.length && (

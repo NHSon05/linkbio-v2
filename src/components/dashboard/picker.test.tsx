@@ -392,6 +392,21 @@ describe("SocialPagePicker, Tất cả Linktree", () => {
     />,
   );
 
+  it("offers Mở trang (new tab) for a published page only", () => {
+    const open = html.match(/<a [^>]*>Mở trang/)?.[0] ?? "";
+    expect(open).toContain('href="/shop"');
+    expect(open).toContain('target="_blank"');
+    expect(open).toContain('rel="noreferrer"');
+    const draftOnly = renderToStaticMarkup(
+      <SocialPagePicker
+        mine={[]}
+        all={[{ ...fbWithPage, is_live: false }]}
+        initialStatus="any"
+      />,
+    );
+    expect(draftOnly).not.toContain("Mở trang");
+  });
+
   it("links a Linktree to its editor and a social page without one to the create form", () => {
     expect(html).toContain('href="/dashboard/shop"');
     expect(html).toContain("Chỉnh sửa");
